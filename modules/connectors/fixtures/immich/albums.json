@@ -1,0 +1,28 @@
+[
+  {
+    "albumName": "Homelab build",
+    "description": "Rack, cables and the NAS",
+    "albumThumbnailAssetId": "7c2e8b41-9d3f-4a6b-b1e5-3f8a0d6c2e74",
+    "createdAt": "2026-03-01T12:00:00.000Z",
+    "updatedAt": "2026-03-14T19:30:00.000Z",
+    "id": "b5e3c1d2-6f4a-4b8e-9c7d-1a2b3c4d5e6f",
+    "ownerId": "8f3a1b62-4c2d-4e8f-9a17-2b6c5d0e9f41",
+    "owner": {
+      "id": "8f3a1b62-4c2d-4e8f-9a17-2b6c5d0e9f41",
+      "email": "victor@example.com",
+      "name": "Victor",
+      "profileImagePath": "",
+      "avatarColor": "orange",
+      "profileChangedAt": "2026-11-30T15:00:00.000Z"
+    },
+    "albumUsers": [],
+    "shared": false,
+    "hasSharedLink": false,
+    "startDate": "2026-03-02T10:05:41.000Z",
+    "endDate": "2026-03-14T19:22:05.000Z",
+    "assetCount": 2,
+    "isActivityEnabled": true,
+    "order": "desc",
+    "lastModifiedAssetTimestamp": "2026-03-14T19:22:05.000Z"
+  }
+]

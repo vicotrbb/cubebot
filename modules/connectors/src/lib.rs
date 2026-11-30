@@ -30,6 +30,7 @@ pub mod gotify;
 pub mod home_assistant;
 pub mod http_api;
 pub mod hubspot;
+pub mod immich;
 pub mod linear;
 pub mod matrix;
 pub mod microsoft;

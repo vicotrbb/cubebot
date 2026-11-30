@@ -1,0 +1,37 @@
+{
+  "config": {
+    "url": "{origin}"
+  },
+  "credential": {
+    "kind": "fields",
+    "fields": {
+      "token": "immich-api-key"
+    }
+  },
+  "account": "victor@example.com",
+  "exchanges": [
+    {
+      "method": "GET",
+      "path": "/api/users/me",
+      "body": {
+        "id": "8f3a1b62-4c2d-4e8f-9a17-2b6c5d0e9f41",
+        "email": "victor@example.com",
+        "name": "Victor",
+        "profileImagePath": "",
+        "avatarColor": "orange",
+        "profileChangedAt": "2026-11-30T15:00:00.000Z",
+        "storageLabel": "admin",
+        "shouldChangePassword": false,
+        "isAdmin": true,
+        "createdAt": "2026-11-30T15:00:00.000Z",
+        "deletedAt": null,
+        "updatedAt": "2026-11-30T15:00:00.000Z",
+        "oauthId": "",
+        "quotaSizeInBytes": null,
+        "quotaUsageInBytes": 0,
+        "status": "active",
+        "license": null
+      }
+    }
+  ]
+}

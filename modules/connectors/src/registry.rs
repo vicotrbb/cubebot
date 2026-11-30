@@ -34,6 +34,7 @@ static ALL: &[&dyn Connector] = &[
     &crate::nextcloud::Nextcloud,
     &crate::paperless::Paperless,
     &crate::dropbox::Dropbox,
+    &crate::immich::Immich,
     &crate::cal_com::CalCom,
     &crate::zoom::Zoom,
     &crate::stripe::Stripe,
