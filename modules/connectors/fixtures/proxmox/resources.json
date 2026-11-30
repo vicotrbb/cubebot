@@ -1,0 +1,41 @@
+{
+  "data": [
+    {
+      "id": "qemu/101",
+      "type": "qemu",
+      "node": "pve",
+      "vmid": 101,
+      "name": "truenas",
+      "status": "running",
+      "cpu": 0.0412,
+      "maxcpu": 4,
+      "mem": 7381975040,
+      "maxmem": 8589934592,
+      "disk": 0,
+      "maxdisk": 34359738368,
+      "diskread": 0,
+      "diskwrite": 0,
+      "netin": 1,
+      "netout": 1,
+      "uptime": 432000,
+      "template": 0,
+      "tags": "storage"
+    },
+    {
+      "id": "lxc/200",
+      "type": "lxc",
+      "node": "pve",
+      "vmid": 200,
+      "name": "jellyfin",
+      "status": "stopped",
+      "cpu": 0,
+      "maxcpu": 2,
+      "mem": 0,
+      "maxmem": 2147483648,
+      "disk": 0,
+      "maxdisk": 17179869184,
+      "uptime": 0,
+      "template": 0
+    }
+  ]
+}

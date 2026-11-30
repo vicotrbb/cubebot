@@ -40,6 +40,7 @@ pub mod ntfy;
 pub mod paperless;
 pub mod portainer;
 pub mod prometheus;
+pub mod proxmox;
 pub mod pushover;
 pub mod readwise;
 pub mod rss;

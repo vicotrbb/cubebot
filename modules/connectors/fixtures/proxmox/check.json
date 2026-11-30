@@ -1,0 +1,26 @@
+{
+  "config": {
+    "url": "{origin}"
+  },
+  "credential": {
+    "kind": "fields",
+    "fields": {
+      "token_id": "cubebot@pve!agents",
+      "token": "5f1c9c0e-3b7a-4d2e-9f61-8a0b2c4d6e8f"
+    }
+  },
+  "account": "cubebot@pve!agents on Proxmox VE 9.1.1",
+  "exchanges": [
+    {
+      "method": "GET",
+      "path": "/api2/json/version",
+      "body": {
+        "data": {
+          "version": "9.1.1",
+          "release": "9.1",
+          "repoid": "42d8b5d4e7cf4e3a"
+        }
+      }
+    }
+  ]
+}

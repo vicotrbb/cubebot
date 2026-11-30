@@ -1,0 +1,17 @@
+{
+  "data": [
+    {
+      "name": "before-upgrade",
+      "description": "Before TrueNAS 25.10",
+      "snaptime": 1795900000,
+      "vmstate": 0
+    },
+    {
+      "name": "current",
+      "digest": "f3a9c1",
+      "parent": "before-upgrade",
+      "running": 1,
+      "description": "You are here!"
+    }
+  ]
+}

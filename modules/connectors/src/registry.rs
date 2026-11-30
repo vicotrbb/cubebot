@@ -31,6 +31,7 @@ static ALL: &[&dyn Connector] = &[
     &crate::rss::Rss,
     &crate::calendly::Calendly,
     &crate::home_assistant::HomeAssistant,
+    &crate::proxmox::Proxmox,
     &crate::prometheus::Prometheus,
     &crate::portainer::Portainer,
     &crate::nextcloud::Nextcloud,
