@@ -160,11 +160,33 @@ static MANIFEST: Manifest = Manifest {
             ),
         },
     ],
-    events: &[EventSpec {
-        kind: "todo.created",
-        description: "A new to-do: an assignment, a mention, a review request or a failed pipeline.",
-        product: None,
-    }],
+    events: &[
+        EventSpec {
+            kind: "issue.assigned",
+            description: "An issue or merge request was assigned to the account.",
+            product: None,
+        },
+        EventSpec {
+            kind: "review.requested",
+            description: "The account was asked to review a merge request.",
+            product: None,
+        },
+        EventSpec {
+            kind: "pipeline.failed",
+            description: "A pipeline the account started or owns failed.",
+            product: None,
+        },
+        EventSpec {
+            kind: "comment.mentioned",
+            description: "Someone mentioned the account in an issue, merge request or comment.",
+            product: None,
+        },
+        EventSpec {
+            kind: "todo.created",
+            description: "Any other new to-do, such as a merge request that can no longer merge.",
+            product: None,
+        },
+    ],
     level: Level::Full,
     guide: &[Step {
         title: "Create an access token",
@@ -580,10 +602,21 @@ async fn comment(cx: &Context, input: Value) -> Result<Value, Error> {
     Ok(json!({"id": made["id"]}))
 }
 
+/// GitLab files every notice for the account as a to-do; its action names the kind.
+fn kind(action: &str) -> &'static str {
+    match action {
+        "assigned" => "issue.assigned",
+        "review_requested" => "review.requested",
+        "build_failed" => "pipeline.failed",
+        "mentioned" | "directly_addressed" => "comment.mentioned",
+        _ => "todo.created",
+    }
+}
+
 fn event(todo: &Value) -> Event {
     let target = &todo["target"];
     Event {
-        kind: "todo.created",
+        kind: kind(todo["action_name"].as_str().unwrap_or_default()),
         id: todo["id"].to_string(),
         summary: format!(
             "{} in {}: {}",
@@ -848,11 +881,29 @@ mod tests {
         let polled = Gitlab.poll(&cx, started.cursor.as_deref()).await.unwrap();
         assert_eq!(polled.cursor.as_deref(), Some("2"));
         assert_eq!(polled.events.len(), 1);
+        assert_eq!(polled.events[0].kind, "todo.created");
         assert_eq!(
             polled.events[0].summary,
             "marked in root/homelab: Backups stopped running"
         );
         fixture.finish().await;
+    }
+
+    #[test]
+    fn each_to_do_action_becomes_a_declared_event() {
+        let declared: Vec<&str> = MANIFEST.events.iter().map(|spec| spec.kind).collect();
+        for (action, expected) in [
+            ("assigned", "issue.assigned"),
+            ("review_requested", "review.requested"),
+            ("build_failed", "pipeline.failed"),
+            ("directly_addressed", "comment.mentioned"),
+            ("unmergeable", "todo.created"),
+        ] {
+            assert_eq!(kind(action), expected);
+            assert!(declared.contains(&expected));
+        }
+        let recorded = recorded("todos.json");
+        assert_eq!(event(&recorded[1]).kind, "issue.assigned");
     }
 
     #[tokio::test]

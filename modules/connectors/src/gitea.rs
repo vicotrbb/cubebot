@@ -113,11 +113,23 @@ static MANIFEST: Manifest = Manifest {
             input: r#"{"type":"object","properties":{"repo":{"type":"string","description":"owner/name"},"title":{"type":"string"},"head":{"type":"string","description":"The branch with the changes."},"base":{"type":"string","description":"The branch to merge into."},"body":{"type":"string"}},"required":["repo","title","head","base"],"additionalProperties":false}"#,
         },
     ],
-    events: &[EventSpec {
-        kind: "notification.received",
-        description: "A new or updated notification: a mention, an assignment or a review request.",
-        product: None,
-    }],
+    events: &[
+        EventSpec {
+            kind: "notification.received",
+            description: "A new or updated notification: a mention, a comment or activity on a watched repository.",
+            product: None,
+        },
+        EventSpec {
+            kind: "issue.assigned",
+            description: "An open issue was assigned to the account.",
+            product: None,
+        },
+        EventSpec {
+            kind: "review.requested",
+            description: "The account was asked to review a pull request.",
+            product: None,
+        },
+    ],
     level: Level::Full,
     guide: &[
         Step {
@@ -236,36 +248,7 @@ impl Connector for Gitea {
 
     /// New notifications since the newest one seen.
     fn poll<'a>(&'a self, cx: &'a Context, cursor: Option<&'a str>) -> Answer<'a, Poll> {
-        Box::pin(async move {
-            let Some(since) = cursor else {
-                let request = api(cx, Method::GET, "/notifications")?
-                    .query(&[("all", "true"), ("limit", "1")]);
-                let newest = cx.json(request).await?;
-                let cursor = newest[0]["updated_at"].as_str().unwrap_or(EPOCH);
-                return Ok(Poll {
-                    events: Vec::new(),
-                    cursor: Some(cursor.into()),
-                });
-            };
-            // shortcut: one page of 50 per poll; more in one interval are skipped, page if that bites.
-            let request = api(cx, Method::GET, "/notifications")?.query(&[
-                ("since", since),
-                ("all", "true"),
-                ("limit", "50"),
-            ]);
-            let found = cx.json(request).await?;
-            let list = found.as_array().map(Vec::as_slice).unwrap_or_default();
-            let newest = list
-                .iter()
-                .filter_map(|thread| thread["updated_at"].as_str())
-                .max()
-                .unwrap_or(since);
-            Ok(Poll {
-                // `since` is inclusive; the event id makes a repeat recognised.
-                events: list.iter().map(event).collect(),
-                cursor: Some(newest.into()),
-            })
-        })
+        Box::pin(poll(cx, cursor))
     }
 }
 
@@ -314,6 +297,115 @@ fn notification(thread: &Value) -> Value {
         "url": thread["subject"]["html_url"],
         "repo": thread["repository"]["full_name"],
     })
+}
+
+/// Where the last poll left off: the newest notification, and the open issues assigned to the
+/// account and pull requests awaiting its review, so only new ones are reported.
+#[derive(Deserialize, Serialize)]
+struct Seen {
+    since: String,
+    assigned: Vec<u64>,
+    reviews: Vec<u64>,
+}
+
+async fn poll(cx: &Context, cursor: Option<&str>) -> Result<Poll, Error> {
+    // An unreadable cursor starts over quietly rather than reporting everything as new.
+    let seen: Option<Seen> = cursor.and_then(|cursor| serde_json::from_str(cursor).ok());
+    let (since, mut events) = match &seen {
+        Some(seen) => notifications(cx, &seen.since).await?,
+        None => (newest_notification(cx).await?, Vec::new()),
+    };
+    let assigned = open_items(cx, "issues", "assigned").await?;
+    let reviews = open_items(cx, "pulls", "review_requested").await?;
+    if let Some(seen) = &seen {
+        events.extend(fresh(&assigned, &seen.assigned, "issue.assigned"));
+        events.extend(fresh(&reviews, &seen.reviews, "review.requested"));
+    }
+    let ids = |items: &[Value]| {
+        items
+            .iter()
+            .filter_map(|item| item["id"].as_u64())
+            .collect()
+    };
+    let seen = Seen {
+        since,
+        assigned: ids(&assigned),
+        reviews: ids(&reviews),
+    };
+    Ok(Poll {
+        events,
+        cursor: Some(json!(seen).to_string()),
+    })
+}
+
+async fn newest_notification(cx: &Context) -> Result<String, Error> {
+    let request = api(cx, Method::GET, "/notifications")?.query(&[("all", "true"), ("limit", "1")]);
+    let newest = cx.json(request).await?;
+    Ok(newest[0]["updated_at"].as_str().unwrap_or(EPOCH).into())
+}
+
+/// Notifications updated since the cursor, and the newest time among them.
+async fn notifications(cx: &Context, since: &str) -> Result<(String, Vec<Event>), Error> {
+    // shortcut: one page of 50 per poll; more in one interval are skipped, page if that bites.
+    let request = api(cx, Method::GET, "/notifications")?.query(&[
+        ("since", since),
+        ("all", "true"),
+        ("limit", "50"),
+    ]);
+    let found = cx.json(request).await?;
+    let list = found.as_array().map(Vec::as_slice).unwrap_or_default();
+    let newest = list
+        .iter()
+        .filter_map(|thread| thread["updated_at"].as_str())
+        .max()
+        .unwrap_or(since);
+    // `since` is inclusive; the event id makes a repeat recognised.
+    Ok((newest.into(), list.iter().map(event).collect()))
+}
+
+/// Open issues assigned to the account, or open pull requests awaiting its review.
+async fn open_items(cx: &Context, kind: &str, filter: &str) -> Result<Vec<Value>, Error> {
+    // shortcut: the 50 most recently updated; a longer backlog only misses older ones.
+    let query = [
+        ("type", kind),
+        (filter, "true"),
+        ("state", "open"),
+        ("limit", "50"),
+    ];
+    let found = cx
+        .json(api(cx, Method::GET, "/repos/issues/search")?.query(&query))
+        .await?;
+    Ok(found.as_array().cloned().unwrap_or_default())
+}
+
+fn fresh(items: &[Value], seen: &[u64], kind: &'static str) -> Vec<Event> {
+    let what = if kind == "issue.assigned" {
+        "Assigned"
+    } else {
+        "Review requested"
+    };
+    items
+        .iter()
+        .filter(|item| item["id"].as_u64().is_some_and(|id| !seen.contains(&id)))
+        .map(|item| Event {
+            kind,
+            // Assigned again after being unassigned is a new event.
+            id: format!(
+                "{}@{kind}@{}",
+                item["id"],
+                item["updated_at"].as_str().unwrap_or_default()
+            ),
+            summary: format!(
+                "{what} in {}: {}",
+                item["repository"]["full_name"].as_str().unwrap_or("Gitea"),
+                item["title"].as_str().unwrap_or_default()
+            )
+            .chars()
+            .take(200)
+            .collect(),
+            data: issue(item),
+        })
+        .collect()
 }
 
 fn event(thread: &Value) -> Event {
@@ -669,8 +761,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn poll_starts_at_the_newest_notification_then_reports_newer_ones() {
+    async fn poll_starts_at_the_newest_then_reports_notifications_assignments_and_reviews() {
         let all = recorded("notifications.json");
+        let assigned = "/api/v1/repos/issues/search?type=issues&assigned=true&state=open&limit=50";
+        let reviews =
+            "/api/v1/repos/issues/search?type=pulls&review_requested=true&state=open&limit=50";
         let fixture = Fixture::start(vec![
             Exchange::new(
                 "GET",
@@ -678,26 +773,73 @@ mod tests {
                 200,
                 json!([all[1]]),
             ),
+            Exchange::new("GET", assigned, 200, json!([])),
+            Exchange::new("GET", reviews, 200, json!([])),
             Exchange::new(
                 "GET",
                 "/api/v1/notifications?since=2026-11-30T14%3A59%3A58Z&all=true&limit=50",
                 200,
                 all,
             ),
+            Exchange::new("GET", assigned, 200, recorded("assigned.json")),
+            Exchange::new("GET", reviews, 200, recorded("reviews.json")),
         ])
         .await;
         let cx = cx(&fixture);
         let started = Gitea.poll(&cx, None).await.unwrap();
         assert!(started.events.is_empty());
-        let since = started.cursor.unwrap();
-        assert_eq!(since, "2026-11-30T14:59:58Z");
-        let polled = Gitea.poll(&cx, Some(&since)).await.unwrap();
-        assert_eq!(polled.cursor.as_deref(), Some("2026-11-30T15:03:14Z"));
+        let cursor = started.cursor.unwrap();
+        assert!(cursor.contains("2026-11-30T14:59:58Z"));
+        let polled = Gitea.poll(&cx, Some(&cursor)).await.unwrap();
+        assert!(polled.cursor.unwrap().contains("2026-11-30T15:03:14Z"));
+        let kinds: Vec<&str> = polled.events.iter().map(|event| event.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                "notification.received",
+                "notification.received",
+                "issue.assigned",
+                "review.requested"
+            ]
+        );
         assert_eq!(polled.events[0].id, "3@2026-11-30T15:03:14Z");
         assert_eq!(
             polled.events[0].summary,
             "Pull in victor/homelab: Upgrade Immich to v2.2.0"
         );
+        assert_eq!(
+            polled.events[2].summary,
+            "Assigned in victor/homelab: Nightly backup failed"
+        );
+        assert_eq!(polled.events[3].data["author"], "ana");
+        let declared: Vec<&str> = MANIFEST.events.iter().map(|spec| spec.kind).collect();
+        assert!(kinds.iter().all(|kind| declared.contains(kind)));
+        fixture.finish().await;
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_cursor_starts_over_without_reporting_anything() {
+        let fixture = Fixture::start(vec![
+            Exchange::new(
+                "GET",
+                "/api/v1/notifications?all=true&limit=1",
+                200,
+                json!([]),
+            ),
+            Exchange::new(
+                "GET",
+                "/api/v1/repos/issues/search*",
+                200,
+                recorded("assigned.json"),
+            ),
+            Exchange::new("GET", "/api/v1/repos/issues/search*", 200, json!([])),
+        ])
+        .await;
+        let polled = Gitea
+            .poll(&cx(&fixture), Some("2026-11-30T14:59:58Z"))
+            .await
+            .unwrap();
+        assert!(polled.events.is_empty());
         fixture.finish().await;
     }
 
