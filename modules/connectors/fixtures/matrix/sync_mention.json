@@ -13,9 +13,7 @@
               "content": {
                 "body": "cubebot: is the NAS backed up?",
                 "m.mentions": {
-                  "user_ids": [
-                    "@cubebot:lab.local"
-                  ]
+                  "user_ids": ["@cubebot:lab.local"]
                 },
                 "msgtype": "m.text"
               },

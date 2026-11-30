@@ -149,17 +149,17 @@ Two sign-ins were added for them, once and generically: the client-credentials g
 
 **Wave 7 (built 2026-11-30): the self-hosting and developer stack, chosen from the [connector roadmap research](https://claude.ai/artifact/5zP2ciw7JuGQnk72yfYud1).**
 
-| Connector                   | Sign-in                                                  | Default level | Events                |
-| --------------------------- | -------------------------------------------------------- | ------------- | --------------------- |
-| Gitea, Forgejo, Codeberg    | URL + access token                                       | Full          | notification received |
-| GitLab                      | Access token, URL for self-managed                       | Full          | to-do created         |
-| Sentry                      | Auth token + organization, URL for self-hosted           | Write         | issue created         |
-| Matrix                      | Homeserver URL + access token                            | Full          | message, room invite  |
-| Web search                  | SearXNG URL, or a Brave or Tavily key                    | Read          |                       |
-| Proxmox VE                  | URL + API token, optional pinned certificate fingerprint | Read          | task failed           |
-| Prometheus and Alertmanager | URL, optional basic or bearer auth                       | Read          | alert firing          |
-| Docker through Portainer    | URL + access token                                       | Read          | container down        |
-| Immich                      | URL + API key                                            | Read          |                       |
+| Connector                   | Sign-in                                                  | Default level | Events                                                                    |
+| --------------------------- | -------------------------------------------------------- | ------------- | ------------------------------------------------------------------------- |
+| Gitea, Forgejo, Codeberg    | URL + access token                                       | Full          | notification, issue assigned, review requested                            |
+| GitLab                      | Access token, URL for self-managed                       | Full          | issue assigned, review requested, pipeline failed, mentioned, other to-do |
+| Sentry                      | Auth token + organization, URL for self-hosted           | Write         | issue created, regressed, escalating                                      |
+| Matrix                      | Homeserver URL + access token                            | Full          | message, mention, room invite                                             |
+| Web search                  | SearXNG URL, or a Brave or Tavily key                    | Read          |                                                                           |
+| Proxmox VE                  | URL + API token, optional pinned certificate fingerprint | Read          | task failed, guest stopped, node offline                                  |
+| Prometheus and Alertmanager | URL, optional basic or bearer auth                       | Read          | alert firing, alert resolved, target down                                 |
+| Docker through Portainer    | URL + access token                                       | Read          | container stopped, unhealthy, recovered                                   |
+| Immich                      | URL + API key                                            | Read          |                                                                           |
 
 Proxmox brought the one new mechanism: a self-signed server is trusted by pinning its certificate's SHA-256 fingerprint, never by turning verification off. Local models (Ollama and any OpenAI-compatible server) came in the same release as a provider, not a connector.
 
