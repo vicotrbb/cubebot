@@ -1,0 +1,58 @@
+[
+  {
+    "Id": 1,
+    "Name": "homelab",
+    "Type": 1,
+    "ContainerEngine": "",
+    "URL": "unix:///var/run/docker.sock",
+    "GroupId": 1,
+    "PublicURL": "",
+    "Gpus": [],
+    "TLSConfig": {
+      "TLS": false,
+      "TLSSkipVerify": false
+    },
+    "AzureCredentials": {
+      "ApplicationID": "",
+      "TenantID": "",
+      "AuthenticationKey": ""
+    },
+    "TagIds": [],
+    "Status": 1,
+    "UserAccessPolicies": {},
+    "TeamAccessPolicies": {},
+    "EdgeKey": "",
+    "EdgeCheckinInterval": 5,
+    "ComposeSyntaxMaxVersion": "3.9",
+    "SecuritySettings": {
+      "allowBindMountsForRegularUsers": true,
+      "allowPrivilegedModeForRegularUsers": true,
+      "allowVolumeBrowserForRegularUsers": false,
+      "allowHostNamespaceForRegularUsers": true,
+      "allowDeviceMappingForRegularUsers": true,
+      "allowStackManagementForRegularUsers": true,
+      "allowContainerCapabilitiesForRegularUsers": true,
+      "allowSysctlSettingForRegularUsers": true,
+      "enableHostManagementFeatures": false
+    },
+    "LastCheckInDate": 0,
+    "QueryDate": 0,
+    "Heartbeat": false,
+    "PostInitMigrations": {
+      "MigrateIngresses": false,
+      "MigrateGPUs": false
+    },
+    "Edge": {
+      "AsyncMode": false,
+      "PingInterval": 0,
+      "SnapshotInterval": 0,
+      "CommandInterval": 0
+    },
+    "Agent": {
+      "Version": ""
+    },
+    "AuthorizedUsers": null,
+    "AuthorizedTeams": null,
+    "Tags": null
+  }
+]

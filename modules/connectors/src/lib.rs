@@ -38,6 +38,7 @@ pub mod nextcloud;
 pub mod notion;
 pub mod ntfy;
 pub mod paperless;
+pub mod portainer;
 pub mod prometheus;
 pub mod pushover;
 pub mod readwise;
