@@ -147,6 +147,22 @@ Joining Google Meet is _not_ something a connection can do: no Meet API lets a b
 
 Two sign-ins were added for them, once and generically: the client-credentials grant (Zoom) and no credential (RSS).
 
+**Wave 7 (built 2026-11-30): the self-hosting and developer stack, chosen from the [connector roadmap research](https://claude.ai/artifact/5zP2ciw7JuGQnk72yfYud1).**
+
+| Connector                   | Sign-in                                                  | Default level | Events                |
+| --------------------------- | -------------------------------------------------------- | ------------- | --------------------- |
+| Gitea, Forgejo, Codeberg    | URL + access token                                       | Full          | notification received |
+| GitLab                      | Access token, URL for self-managed                       | Full          | to-do created         |
+| Sentry                      | Auth token + organization, URL for self-hosted           | Write         | issue created         |
+| Matrix                      | Homeserver URL + access token                            | Full          | message, room invite  |
+| Web search                  | SearXNG URL, or a Brave or Tavily key                    | Read          |                       |
+| Proxmox VE                  | URL + API token, optional pinned certificate fingerprint | Read          | task failed           |
+| Prometheus and Alertmanager | URL, optional basic or bearer auth                       | Read          | alert firing          |
+| Docker through Portainer    | URL + access token                                       | Read          | container down        |
+| Immich                      | URL + API key                                            | Read          |                       |
+
+Proxmox brought the one new mechanism: a self-signed server is trusted by pinning its certificate's SHA-256 fingerprint, never by turning verification off. Local models (Ollama and any OpenAI-compatible server) came in the same release as a provider, not a connector.
+
 **Not in the catalog (D3):** vendor remote-MCP servers stay in Platform › MCP servers. OAuth support for remote MCP servers is still worth doing, but as an improvement to that tab, not as Connections cards.
 
 **Avoid:** WhatsApp personal accounts (against the terms, accounts get banned), the X and LinkedIn APIs (paid or restricted; the browser plus vault already covers them), and bank aggregators (Plaid needs a registered app).

@@ -16,8 +16,8 @@ Cubebot is a self-hosted platform for a team of AI agents that live with you. Ea
 - **Rooms, teams and tasks.** Talk to one agent, mention several in a room, or group them into teams with an org chart. Describe an outcome in Tasks and the orchestrator splits the work across the right agents.
 - **Calendar and routines.** Schedule recurring work, see every agent's runs on one calendar, and layer in your own calendars.
 - **Skills and a knowledge base.** Reusable procedures with revisions that any person or agent can publish, plus shared pages and files.
-- **Any model.** Anthropic, OpenAI, Google Gemini, xAI Grok, OpenRouter and MiniMax, with a model per agent and spend tracked per agent. ChatGPT and SuperGrok plans can sign in instead of an API key.
-- **Native connectors.** 36 of them, including GitHub, Google, Microsoft 365, Slack, Notion, Linear, Devin, Jira and Home Assistant, plus any MCP server.
+- **Any model.** Anthropic, OpenAI, Google Gemini, xAI Grok, OpenRouter, MiniMax, or your own Ollama, vLLM or other OpenAI-compatible server, with a model per agent and spend tracked per agent. ChatGPT and SuperGrok plans can sign in instead of an API key.
+- **Native connectors.** 45 of them, including GitHub, GitLab, Google, Microsoft 365, Slack, Notion, Linear, Devin, Jira, Home Assistant, Proxmox and Prometheus, plus any MCP server.
 - **Voice.** Call an agent from the console and talk.
 - **You stay in control.** Grants per agent and connection, approvals for sensitive actions, an encrypted vault, an audit log, single sign-on with OpenID Connect, and backups to S3.
 
