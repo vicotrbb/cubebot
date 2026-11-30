@@ -1,7 +1,7 @@
 export const repo = 'https://github.com/vicotrbb/cubebot'
 export const sponsor = 'https://github.com/sponsors/vicotrbb'
 export const install = 'curl -fsSL https://cubebot.io/install.sh | bash'
-export const version = 'v0.7.1'
+export const version = 'v0.7.2'
 export const released = '2026-11-30'
 
 export const docs = {
@@ -158,6 +158,18 @@ export const next = [
 ] as const
 
 export const releases = [
+  {
+    tag: 'v0.7.2',
+    date: '2026-11-30',
+    title: 'Nine connectors and local models',
+    items: [
+      'Agents can think with Ollama, vLLM, LM Studio, llama.cpp or any OpenAI-compatible server: add its address on the Providers screen as Your own server',
+      'Gitea and Forgejo, GitLab, Sentry and Matrix connectors, with events for assignments, review requests, failed pipelines, regressions and mentions',
+      'Homelab connectors for Proxmox VE, Prometheus and Alertmanager, Docker through Portainer and Immich, with events for failed tasks, stopped guests, firing and resolved alerts, down targets and unhealthy containers',
+      'A web search connector over your own SearXNG, Brave Search or Tavily',
+      'A self-signed Proxmox server is trusted by pinning its certificate fingerprint, never by turning verification off',
+    ],
+  },
   {
     tag: 'v0.7.1',
     date: '2026-11-30',
