@@ -1,0 +1,5 @@
+{
+    "status": "error",
+    "errorType": "bad_data",
+    "error": "invalid parameter \"query\": 1:6: parse error: unexpected end of input"
+}

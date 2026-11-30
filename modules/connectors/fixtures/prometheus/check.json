@@ -1,0 +1,27 @@
+{
+  "config": {
+    "url": "{origin}"
+  },
+  "credential": {
+    "kind": "fields",
+    "fields": {}
+  },
+  "account": "Prometheus 3.5.0",
+  "exchanges": [
+    {
+      "method": "GET",
+      "path": "/api/v1/status/buildinfo",
+      "body": {
+        "status": "success",
+        "data": {
+          "version": "3.5.0",
+          "revision": "8be3a9560fbdd18a94dedec4b747c35178177202",
+          "branch": "HEAD",
+          "buildUser": "root@4451b64cb451",
+          "buildDate": "20250714-16:15:23",
+          "goVersion": "go1.24.5"
+        }
+      }
+    }
+  ]
+}

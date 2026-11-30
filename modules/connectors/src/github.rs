@@ -26,7 +26,7 @@ const API: &str = "https://api.github.com";
 const VERSION: &str = "2022-11-28";
 const JSON: &str = "application/vnd.github+json";
 /// The most characters of a body, file or diff the model gets.
-const LONGEST: usize = 60_000;
+pub(crate) const LONGEST: usize = 60_000;
 /// A notification cursor older than any notification.
 const EPOCH: &str = "1970-01-01T00:00:00Z";
 
@@ -602,7 +602,7 @@ fn api(cx: &Context, method: Method, path: &str) -> Result<RequestBuilder, Error
 }
 
 /// `owner/name`, refused when it could reach outside `/repos/`.
-fn repo(text: &str) -> Result<&str, Error> {
+pub(crate) fn repo(text: &str) -> Result<&str, Error> {
     let plain = |part: &str| {
         !matches!(part, "" | "." | "..")
             && part
@@ -621,14 +621,14 @@ fn limit(limit: Option<u8>, default: u8) -> String {
     limit.unwrap_or(default).clamp(1, 100).to_string()
 }
 
-fn clip(text: &str, longest: usize) -> String {
+pub(crate) fn clip(text: &str, longest: usize) -> String {
     match text.char_indices().nth(longest) {
         Some((end, _)) => format!("{}\n…[cut short]", &text[..end]),
         None => text.into(),
     }
 }
 
-fn names(list: &Value, key: &str) -> Vec<Value> {
+pub(crate) fn names(list: &Value, key: &str) -> Vec<Value> {
     let list = list.as_array().map(Vec::as_slice).unwrap_or_default();
     list.iter().map(|item| item[key].clone()).collect()
 }
@@ -788,7 +788,7 @@ async fn get_file(cx: &Context, input: Value) -> Result<Value, Error> {
     contents(&cx.json(request).await?)
 }
 
-fn contents(found: &Value) -> Result<Value, Error> {
+pub(crate) fn contents(found: &Value) -> Result<Value, Error> {
     if let Some(entries) = found.as_array() {
         let entry = |entry: &Value| json!({"name": entry["name"], "type": entry["type"], "path": entry["path"], "size": entry["size"]});
         return Ok(json!({"directory": entries.iter().map(entry).collect::<Vec<_>>()}));
@@ -806,7 +806,7 @@ fn contents(found: &Value) -> Result<Value, Error> {
         .collect();
     let bytes = STANDARD
         .decode(packed)
-        .map_err(|_| Error::Unavailable("GitHub sent content that is not base64".into()))?;
+        .map_err(|_| Error::Unavailable("the server sent content that is not base64".into()))?;
     Ok(match String::from_utf8(bytes) {
         Ok(text) => {
             json!({"path": found["path"], "sha": found["sha"], "text": clip(&text, LONGEST)})

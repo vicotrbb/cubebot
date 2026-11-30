@@ -1,0 +1,9 @@
+diff --git a/compose.yaml b/compose.yaml
+new file mode 100644
+index 0000000..6216713
+--- /dev/null
++++ b/compose.yaml
+@@ -0,0 +1,3 @@
++services:
++  immich:
++    image: ghcr.io/immich-app/immich-server:v2.2.0
