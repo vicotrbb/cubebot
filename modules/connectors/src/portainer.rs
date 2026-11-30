@@ -77,11 +77,23 @@ static MANIFEST: Manifest = Manifest {
             input: r#"{"type":"object","properties":{"environment":{"type":"integer"},"container":{"type":"string","description":"The container's name or id."},"action":{"type":"string","enum":["start","stop","restart"]}},"required":["environment","container","action"],"additionalProperties":false}"#,
         },
     ],
-    events: &[EventSpec {
-        kind: "container.down",
-        description: "A running container stopped or became unhealthy.",
-        product: None,
-    }],
+    events: &[
+        EventSpec {
+            kind: "container.stopped",
+            description: "A running container stopped or exited.",
+            product: None,
+        },
+        EventSpec {
+            kind: "container.unhealthy",
+            description: "A container's health check started failing.",
+            product: None,
+        },
+        EventSpec {
+            kind: "container.recovered",
+            description: "A stopped or unhealthy container is running and healthy again.",
+            product: None,
+        },
+    ],
     level: Level::Read,
     guide: &[
         Step {
@@ -318,15 +330,13 @@ async fn poll(cx: &Context, cursor: Option<&str>) -> Result<Poll, Error> {
     let mut events = Vec::new();
     for environment in ids {
         for item in containers(cx, environment, true).await? {
-            let down = item["state"] != "running"
-                || item["status"]
-                    .as_str()
-                    .is_some_and(|status| status.contains("(unhealthy)"));
+            let state = health(&item);
             let key = format!("{environment}/{}", item["id"].as_str().unwrap_or_default());
-            if down && seen.get(&key) == Some(&json!("ok")) {
-                events.push(event(environment, &item));
+            let before = seen.get(&key).and_then(Value::as_str);
+            if let Some(kind) = before.and_then(|before| change(before, state)) {
+                events.push(event(environment, &item, kind));
             }
-            now.insert(key, json!(if down { "down" } else { "ok" }));
+            now.insert(key, json!(state));
         }
     }
     Ok(Poll {
@@ -335,18 +345,45 @@ async fn poll(cx: &Context, cursor: Option<&str>) -> Result<Poll, Error> {
     })
 }
 
-fn event(environment: u64, item: &Value) -> Event {
+fn health(item: &Value) -> &'static str {
+    let unhealthy = item["status"]
+        .as_str()
+        .is_some_and(|status| status.contains("(unhealthy)"));
+    match (item["state"] == "running", unhealthy) {
+        (false, _) => "stopped",
+        (true, true) => "unhealthy",
+        (true, false) => "ok",
+    }
+}
+
+/// The event a move from one state to another raises, if any.
+fn change(before: &str, now: &str) -> Option<&'static str> {
+    match (before, now) {
+        (before, now) if before == now => None,
+        (_, "stopped") => Some("container.stopped"),
+        (_, "unhealthy") => Some("container.unhealthy"),
+        (_, "ok") => Some("container.recovered"),
+        _ => None,
+    }
+}
+
+fn event(environment: u64, item: &Value, kind: &'static str) -> Event {
     let name = item["name"].as_str().unwrap_or_default();
     let status = item["status"].as_str().unwrap_or_default();
     let mut data = item.clone();
     data["environment"] = json!(environment);
+    let what = match kind {
+        "container.stopped" => "stopped",
+        "container.unhealthy" => "is unhealthy",
+        _ => "recovered",
+    };
     Event {
-        kind: "container.down",
+        kind,
         id: format!(
             "{environment}/{}@{status}",
             item["id"].as_str().unwrap_or_default()
         ),
-        summary: format!("{name} is down: {status}")
+        summary: format!("{name} {what}: {status}")
             .chars()
             .take(200)
             .collect(),
@@ -460,7 +497,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn poll_reports_a_container_that_stops_or_turns_unhealthy_once() {
+    async fn poll_reports_containers_that_stop_turn_unhealthy_and_recover_once() {
         let healthy = json_of("containers");
         let mut down = healthy.clone();
         down[0]["State"] = json!("exited");
@@ -473,6 +510,13 @@ mod tests {
             Exchange::new("GET", &format!("{CONTAINERS}?all=true"), 200, down.clone()),
             Exchange::new("GET", "/api/endpoints", 200, json_of("endpoints")),
             Exchange::new("GET", &format!("{CONTAINERS}?all=true"), 200, down),
+            Exchange::new("GET", "/api/endpoints", 200, json_of("endpoints")),
+            Exchange::new(
+                "GET",
+                &format!("{CONTAINERS}?all=true"),
+                200,
+                json_of("containers"),
+            ),
         ])
         .await;
         let cx = cx(&fixture);
@@ -487,12 +531,19 @@ mod tests {
         assert_eq!(
             summaries,
             [
-                "cache-valkey-1 is down: Exited (1) 4 seconds ago",
-                "gitea is down: Up 20 minutes (unhealthy)"
+                "cache-valkey-1 stopped: Exited (1) 4 seconds ago",
+                "gitea is unhealthy: Up 20 minutes (unhealthy)"
             ]
         );
         let again = Portainer.poll(&cx, polled.cursor.as_deref()).await.unwrap();
         assert!(again.events.is_empty());
+        let back = Portainer.poll(&cx, again.cursor.as_deref()).await.unwrap();
+        let kinds: Vec<&str> = back.events.iter().map(|event| event.kind).collect();
+        assert_eq!(kinds, ["container.recovered", "container.recovered"]);
+        let declared: Vec<&str> = MANIFEST.events.iter().map(|spec| spec.kind).collect();
+        assert!(
+            declared.contains(&"container.stopped") && declared.contains(&"container.unhealthy")
+        );
         fixture.finish().await;
     }
 
