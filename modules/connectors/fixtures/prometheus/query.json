@@ -1,30 +1,24 @@
 {
-    "status": "success",
-    "data": {
-        "resultType": "vector",
-        "result": [
-            {
-                "metric": {
-                    "__name__": "up",
-                    "instance": "localhost:9090",
-                    "job": "prometheus"
-                },
-                "value": [
-                    1796051174.832,
-                    "1"
-                ]
-            },
-            {
-                "metric": {
-                    "__name__": "up",
-                    "instance": "nas.lan:9100",
-                    "job": "node"
-                },
-                "value": [
-                    1796051174.832,
-                    "0"
-                ]
-            }
-        ]
-    }
+  "status": "success",
+  "data": {
+    "resultType": "vector",
+    "result": [
+      {
+        "metric": {
+          "__name__": "up",
+          "instance": "localhost:9090",
+          "job": "prometheus"
+        },
+        "value": [1796051174.832, "1"]
+      },
+      {
+        "metric": {
+          "__name__": "up",
+          "instance": "nas.lan:9100",
+          "job": "node"
+        },
+        "value": [1796051174.832, "0"]
+      }
+    ]
+  }
 }

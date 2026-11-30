@@ -33,38 +33,9 @@ impl Endpoint {
             .get("url")
             .and_then(Value::as_str)
             .ok_or_else(invalid)?;
-        let mut base = Url::parse(url.trim()).map_err(|_| invalid())?;
-        let plain = matches!(base.scheme(), "http" | "https")
-            && base.host_str().is_some()
-            && base.username().is_empty()
-            && base.password().is_none()
-            && base.query().is_none()
-            && base.fragment().is_none();
-        if !plain {
-            return Err(invalid());
-        }
-        if base.path() == "/" {
-            base.set_path("/v1/");
-        } else if !base.path().ends_with('/') {
-            let path = format!("{}/", base.path());
-            base.set_path(&path);
-        }
-        let key = match fields.get("key") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(key)) => Some(key.trim().to_owned()).filter(|key| !key.is_empty()),
-            Some(_) => return Err(invalid()),
-        };
-        if key
-            .as_deref()
-            .is_some_and(|key| !key.bytes().all(|byte| byte.is_ascii_graphic()))
-        {
-            return Err(invalid());
-        }
+        let base = base(url).ok_or_else(invalid)?;
+        let key = key(fields.get("key")).ok_or_else(invalid)?;
         Ok(Self { base, key })
-    }
-
-    pub fn base(&self) -> &Url {
-        &self.base
     }
 
     fn url(&self, path: &str) -> Result<Url, Error> {
@@ -78,6 +49,41 @@ impl Endpoint {
             Some(key) => request.bearer_auth(key),
             None => request,
         }
+    }
+}
+
+/// A plain http(s) address, ending in `/` so paths join under it.
+fn base(url: &str) -> Option<Url> {
+    let mut base = Url::parse(url.trim()).ok()?;
+    let plain = matches!(base.scheme(), "http" | "https")
+        && base.host_str().is_some()
+        && base.username().is_empty()
+        && base.password().is_none()
+        && base.query().is_none()
+        && base.fragment().is_none();
+    if !plain {
+        return None;
+    }
+    if base.path() == "/" {
+        base.set_path("/v1/");
+    } else if !base.path().ends_with('/') {
+        let path = format!("{}/", base.path());
+        base.set_path(&path);
+    }
+    Some(base)
+}
+
+/// No key, or one that fits in a header; a blank key is no key.
+fn key(value: Option<&Value>) -> Option<Option<String>> {
+    match value {
+        None | Some(Value::Null) => Some(None),
+        Some(Value::String(key)) => {
+            let key = key.trim();
+            key.bytes()
+                .all(|byte| byte.is_ascii_graphic())
+                .then(|| Some(key.to_owned()).filter(|key| !key.is_empty()))
+        }
+        Some(_) => None,
     }
 }
 

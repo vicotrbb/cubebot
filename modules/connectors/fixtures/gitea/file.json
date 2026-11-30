@@ -1,23 +1,23 @@
 {
-    "name": "compose.yaml",
-    "path": "compose.yaml",
-    "sha": "6216713b3ae5cb45fb1a0ae09ea8cb9f6175b529",
-    "last_commit_sha": "e1269c1dcc1cd3ef803b612f2e903d278a65f757",
-    "last_committer_date": "2026-11-30T15:03:11Z",
-    "last_author_date": "2026-11-30T15:03:11Z",
-    "type": "file",
-    "size": 71,
-    "encoding": "base64",
-    "content": "c2VydmljZXM6CiAgaW1taWNoOgogICAgaW1hZ2U6IGdoY3IuaW8vaW1taWNoLWFwcC9pbW1pY2gtc2VydmVyOnYyLjIuMAo=",
-    "target": null,
-    "url": "http://localhost:3000/api/v1/repos/victor/homelab/contents/compose.yaml?ref=upgrade-immich",
-    "html_url": "http://localhost:3000/victor/homelab/src/branch/upgrade-immich/compose.yaml",
-    "git_url": "http://localhost:3000/api/v1/repos/victor/homelab/git/blobs/6216713b3ae5cb45fb1a0ae09ea8cb9f6175b529",
-    "download_url": "http://localhost:3000/victor/homelab/raw/branch/upgrade-immich/compose.yaml",
-    "submodule_git_url": null,
-    "_links": {
-        "self": "http://localhost:3000/api/v1/repos/victor/homelab/contents/compose.yaml?ref=upgrade-immich",
-        "git": "http://localhost:3000/api/v1/repos/victor/homelab/git/blobs/6216713b3ae5cb45fb1a0ae09ea8cb9f6175b529",
-        "html": "http://localhost:3000/victor/homelab/src/branch/upgrade-immich/compose.yaml"
-    }
+  "name": "compose.yaml",
+  "path": "compose.yaml",
+  "sha": "6216713b3ae5cb45fb1a0ae09ea8cb9f6175b529",
+  "last_commit_sha": "e1269c1dcc1cd3ef803b612f2e903d278a65f757",
+  "last_committer_date": "2026-11-30T15:03:11Z",
+  "last_author_date": "2026-11-30T15:03:11Z",
+  "type": "file",
+  "size": 71,
+  "encoding": "base64",
+  "content": "c2VydmljZXM6CiAgaW1taWNoOgogICAgaW1hZ2U6IGdoY3IuaW8vaW1taWNoLWFwcC9pbW1pY2gtc2VydmVyOnYyLjIuMAo=",
+  "target": null,
+  "url": "http://localhost:3000/api/v1/repos/victor/homelab/contents/compose.yaml?ref=upgrade-immich",
+  "html_url": "http://localhost:3000/victor/homelab/src/branch/upgrade-immich/compose.yaml",
+  "git_url": "http://localhost:3000/api/v1/repos/victor/homelab/git/blobs/6216713b3ae5cb45fb1a0ae09ea8cb9f6175b529",
+  "download_url": "http://localhost:3000/victor/homelab/raw/branch/upgrade-immich/compose.yaml",
+  "submodule_git_url": null,
+  "_links": {
+    "self": "http://localhost:3000/api/v1/repos/victor/homelab/contents/compose.yaml?ref=upgrade-immich",
+    "git": "http://localhost:3000/api/v1/repos/victor/homelab/git/blobs/6216713b3ae5cb45fb1a0ae09ea8cb9f6175b529",
+    "html": "http://localhost:3000/victor/homelab/src/branch/upgrade-immich/compose.yaml"
+  }
 }

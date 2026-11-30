@@ -111,129 +111,60 @@ pub(super) async fn run(
             return;
         }
     }
-    let end = match turn.provider {
+    let end = provider_turn(&turn, &mut run, &store, (tools, knowledge), cancel).await;
+    run.emit(end, None);
+}
+
+/// The turn on its provider: one arm per kind, each with its own concrete type.
+async fn provider_turn(
+    turn: &Turn,
+    run: &mut Run,
+    store: &Mutex<Store>,
+    (tools, knowledge): (Option<&Registry>, Knowledge<'_>),
+    cancel: watch::Receiver<bool>,
+) -> TurnEvent {
+    match turn.provider {
         ProviderKind::Openai => {
             let provider = configured(OpenAi::new, OpenAi::for_loopback_tests);
-            start(
-                provider,
-                &turn,
-                &mut run,
-                &store,
-                (tools, knowledge),
-                cancel,
-            )
-            .await
+            start(provider, turn, run, store, (tools, knowledge), cancel).await
         }
         ProviderKind::Anthropic => {
             let provider = configured(Anthropic::new, Anthropic::for_loopback_tests);
-            start(
-                provider,
-                &turn,
-                &mut run,
-                &store,
-                (tools, knowledge),
-                cancel,
-            )
-            .await
+            start(provider, turn, run, store, (tools, knowledge), cancel).await
         }
         ProviderKind::Openrouter => {
             let provider = configured(OpenRouter::new, OpenRouter::for_loopback_tests);
-            start(
-                provider,
-                &turn,
-                &mut run,
-                &store,
-                (tools, knowledge),
-                cancel,
-            )
-            .await
+            start(provider, turn, run, store, (tools, knowledge), cancel).await
         }
         ProviderKind::Gemini => {
             let provider = configured(Gemini::new, Gemini::for_loopback_tests);
-            start(
-                provider,
-                &turn,
-                &mut run,
-                &store,
-                (tools, knowledge),
-                cancel,
-            )
-            .await
+            start(provider, turn, run, store, (tools, knowledge), cancel).await
         }
         ProviderKind::OpenaiCompatible => {
             let provider = configured(Compatible::new, Compatible::for_loopback_tests);
-            start(
-                provider,
-                &turn,
-                &mut run,
-                &store,
-                (tools, knowledge),
-                cancel,
-            )
-            .await
+            start(provider, turn, run, store, (tools, knowledge), cancel).await
         }
         ProviderKind::Grok => {
             let provider = configured(Grok::new, Grok::for_loopback_tests);
-            start(
-                provider,
-                &turn,
-                &mut run,
-                &store,
-                (tools, knowledge),
-                cancel,
-            )
-            .await
+            start(provider, turn, run, store, (tools, knowledge), cancel).await
         }
         ProviderKind::Chatgpt => {
             let provider = configured(OpenAi::chatgpt, OpenAi::chatgpt_for_loopback_tests);
-            start(
-                provider,
-                &turn,
-                &mut run,
-                &store,
-                (tools, knowledge),
-                cancel,
-            )
-            .await
+            start(provider, turn, run, store, (tools, knowledge), cancel).await
         }
         ProviderKind::Supergrok => {
             let provider = configured(OpenAi::supergrok, OpenAi::supergrok_for_loopback_tests);
-            start(
-                provider,
-                &turn,
-                &mut run,
-                &store,
-                (tools, knowledge),
-                cancel,
-            )
-            .await
+            start(provider, turn, run, store, (tools, knowledge), cancel).await
         }
         ProviderKind::Minimax | ProviderKind::MinimaxPlan => {
             let provider = configured(Anthropic::minimax, Anthropic::minimax_for_loopback_tests);
-            start(
-                provider,
-                &turn,
-                &mut run,
-                &store,
-                (tools, knowledge),
-                cancel,
-            )
-            .await
+            start(provider, turn, run, store, (tools, knowledge), cancel).await
         }
         ProviderKind::MinimaxCn | ProviderKind::MinimaxPlanCn => {
             let provider = configured(Anthropic::minimax_cn, Anthropic::minimax_for_loopback_tests);
-            start(
-                provider,
-                &turn,
-                &mut run,
-                &store,
-                (tools, knowledge),
-                cancel,
-            )
-            .await
+            start(provider, turn, run, store, (tools, knowledge), cancel).await
         }
-    };
-    run.emit(end, None);
+    }
 }
 
 /// Runs once: a rerun finds the command among the turn's earlier events.

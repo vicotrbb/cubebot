@@ -9,9 +9,7 @@
   "updated_at": "2026-11-30T15:31:01.472Z",
   "closed_at": null,
   "closed_by": null,
-  "labels": [
-    "backup"
-  ],
+  "labels": ["backup"],
   "milestone": null,
   "assignees": [],
   "author": {

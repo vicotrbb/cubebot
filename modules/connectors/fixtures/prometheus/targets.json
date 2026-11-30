@@ -1,55 +1,55 @@
 {
-    "status": "success",
-    "data": {
-        "activeTargets": [
-            {
-                "discoveredLabels": {
-                    "__address__": "nas.lan:9100",
-                    "__metrics_path__": "/metrics",
-                    "__scheme__": "http",
-                    "__scrape_interval__": "5s",
-                    "__scrape_timeout__": "5s",
-                    "job": "node"
-                },
-                "labels": {
-                    "instance": "nas.lan:9100",
-                    "job": "node"
-                },
-                "scrapePool": "node",
-                "scrapeUrl": "http://nas.lan:9100/metrics",
-                "globalUrl": "http://nas.lan:9100/metrics",
-                "lastError": "Get \"http://nas.lan:9100/metrics\": dial tcp: lookup nas.lan on 127.0.0.11:53: no such host",
-                "lastScrape": "2026-11-30T15:06:13.800887101Z",
-                "lastScrapeDuration": 0.023079337,
-                "health": "down",
-                "scrapeInterval": "5s",
-                "scrapeTimeout": "5s"
-            },
-            {
-                "discoveredLabels": {
-                    "__address__": "localhost:9090",
-                    "__metrics_path__": "/metrics",
-                    "__scheme__": "http",
-                    "__scrape_interval__": "5s",
-                    "__scrape_timeout__": "5s",
-                    "job": "prometheus"
-                },
-                "labels": {
-                    "instance": "localhost:9090",
-                    "job": "prometheus"
-                },
-                "scrapePool": "prometheus",
-                "scrapeUrl": "http://localhost:9090/metrics",
-                "globalUrl": "http://db3365142028:9090/metrics",
-                "lastError": "",
-                "lastScrape": "2026-11-30T15:06:13.387157814Z",
-                "lastScrapeDuration": 0.004674946,
-                "health": "up",
-                "scrapeInterval": "5s",
-                "scrapeTimeout": "5s"
-            }
-        ],
-        "droppedTargets": [],
-        "droppedTargetCounts": null
-    }
+  "status": "success",
+  "data": {
+    "activeTargets": [
+      {
+        "discoveredLabels": {
+          "__address__": "nas.lan:9100",
+          "__metrics_path__": "/metrics",
+          "__scheme__": "http",
+          "__scrape_interval__": "5s",
+          "__scrape_timeout__": "5s",
+          "job": "node"
+        },
+        "labels": {
+          "instance": "nas.lan:9100",
+          "job": "node"
+        },
+        "scrapePool": "node",
+        "scrapeUrl": "http://nas.lan:9100/metrics",
+        "globalUrl": "http://nas.lan:9100/metrics",
+        "lastError": "Get \"http://nas.lan:9100/metrics\": dial tcp: lookup nas.lan on 127.0.0.11:53: no such host",
+        "lastScrape": "2026-11-30T15:06:13.800887101Z",
+        "lastScrapeDuration": 0.023079337,
+        "health": "down",
+        "scrapeInterval": "5s",
+        "scrapeTimeout": "5s"
+      },
+      {
+        "discoveredLabels": {
+          "__address__": "localhost:9090",
+          "__metrics_path__": "/metrics",
+          "__scheme__": "http",
+          "__scrape_interval__": "5s",
+          "__scrape_timeout__": "5s",
+          "job": "prometheus"
+        },
+        "labels": {
+          "instance": "localhost:9090",
+          "job": "prometheus"
+        },
+        "scrapePool": "prometheus",
+        "scrapeUrl": "http://localhost:9090/metrics",
+        "globalUrl": "http://db3365142028:9090/metrics",
+        "lastError": "",
+        "lastScrape": "2026-11-30T15:06:13.387157814Z",
+        "lastScrapeDuration": 0.004674946,
+        "health": "up",
+        "scrapeInterval": "5s",
+        "scrapeTimeout": "5s"
+      }
+    ],
+    "droppedTargets": [],
+    "droppedTargetCounts": null
+  }
 }

@@ -35,9 +35,7 @@
       "org.opencontainers.image.source": "https://github.com/valkey-io/valkey"
     },
     "Mounts": [],
-    "Names": [
-      "/cache-valkey-1"
-    ],
+    "Names": ["/cache-valkey-1"],
     "NetworkSettings": {
       "Networks": {
         "cache_default": {
@@ -127,9 +125,7 @@
         "Type": "volume"
       }
     ],
-    "Names": [
-      "/gitea"
-    ],
+    "Names": ["/gitea"],
     "NetworkSettings": {
       "Networks": {
         "bridge": {

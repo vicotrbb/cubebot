@@ -1,112 +1,112 @@
 {
-    "next_batch": "s45_14_0_1_1_1_1_3_0_1_1_1_1_1",
-    "device_one_time_keys_count": {
-        "signed_curve25519": 0
-    },
-    "device_unused_fallback_key_types": [],
-    "rooms": {
-        "join": {
-            "!UiR3otk3Dbcg2i6QiFlDlJy9mZ_bikeW2aSXB-_8RqY": {
-                "timeline": {
-                    "events": [
-                        {
-                            "content": {
-                                "body": "@cubebot restart Jellyfin please",
-                                "msgtype": "m.text"
-                            },
-                            "event_id": "$_BL9GcchNNgt1ht-BeMJz8zn3Y35a-MnQe1J647pVpE",
-                            "origin_server_ts": 1796051685036,
-                            "sender": "@victor:lab.local",
-                            "type": "m.room.message",
-                            "unsigned": {
-                                "age": 282,
-                                "membership": "join"
-                            }
-                        },
-                        {
-                            "content": {
-                                "body": "On it.",
-                                "msgtype": "m.text"
-                            },
-                            "event_id": "$adsv9IKkGHfgX70YT25-UrP-uoa0233aKOXHrN8QTP0",
-                            "origin_server_ts": 1796051685081,
-                            "sender": "@cubebot:lab.local",
-                            "type": "m.room.message",
-                            "unsigned": {
-                                "age": 237,
-                                "membership": "join",
-                                "transaction_id": "q6243"
-                            }
-                        }
-                    ],
-                    "prev_batch": "s35_14_0_1_1_1_1_3_0_1_1_1_1_1",
-                    "limited": false
-                },
-                "state": {
-                    "events": []
-                },
-                "account_data": {
-                    "events": []
-                },
-                "ephemeral": {
-                    "events": []
-                },
-                "unread_notifications": {
-                    "notification_count": 7,
-                    "highlight_count": 0
-                },
-                "summary": {}
+  "next_batch": "s45_14_0_1_1_1_1_3_0_1_1_1_1_1",
+  "device_one_time_keys_count": {
+    "signed_curve25519": 0
+  },
+  "device_unused_fallback_key_types": [],
+  "rooms": {
+    "join": {
+      "!UiR3otk3Dbcg2i6QiFlDlJy9mZ_bikeW2aSXB-_8RqY": {
+        "timeline": {
+          "events": [
+            {
+              "content": {
+                "body": "@cubebot restart Jellyfin please",
+                "msgtype": "m.text"
+              },
+              "event_id": "$_BL9GcchNNgt1ht-BeMJz8zn3Y35a-MnQe1J647pVpE",
+              "origin_server_ts": 1796051685036,
+              "sender": "@victor:lab.local",
+              "type": "m.room.message",
+              "unsigned": {
+                "age": 282,
+                "membership": "join"
+              }
+            },
+            {
+              "content": {
+                "body": "On it.",
+                "msgtype": "m.text"
+              },
+              "event_id": "$adsv9IKkGHfgX70YT25-UrP-uoa0233aKOXHrN8QTP0",
+              "origin_server_ts": 1796051685081,
+              "sender": "@cubebot:lab.local",
+              "type": "m.room.message",
+              "unsigned": {
+                "age": 237,
+                "membership": "join",
+                "transaction_id": "q6243"
+              }
             }
+          ],
+          "prev_batch": "s35_14_0_1_1_1_1_3_0_1_1_1_1_1",
+          "limited": false
         },
-        "invite": {
-            "!XdZLikUZD3Ke2c9Tw5oCh5RgdOXNNuHAobLCTw0Fsv0": {
-                "invite_state": {
-                    "events": [
-                        {
-                            "content": {
-                                "room_version": "12"
-                            },
-                            "sender": "@victor:lab.local",
-                            "state_key": "",
-                            "type": "m.room.create"
-                        },
-                        {
-                            "content": {
-                                "join_rule": "invite"
-                            },
-                            "sender": "@victor:lab.local",
-                            "state_key": "",
-                            "type": "m.room.join_rules"
-                        },
-                        {
-                            "content": {
-                                "name": "Music"
-                            },
-                            "sender": "@victor:lab.local",
-                            "state_key": "",
-                            "type": "m.room.name"
-                        },
-                        {
-                            "content": {
-                                "displayname": "victor",
-                                "membership": "join"
-                            },
-                            "sender": "@victor:lab.local",
-                            "state_key": "@victor:lab.local",
-                            "type": "m.room.member"
-                        },
-                        {
-                            "type": "m.room.member",
-                            "state_key": "@cubebot:lab.local",
-                            "content": {
-                                "displayname": "cubebot",
-                                "membership": "invite"
-                            },
-                            "sender": "@victor:lab.local"
-                        }
-                    ]
-                }
+        "state": {
+          "events": []
+        },
+        "account_data": {
+          "events": []
+        },
+        "ephemeral": {
+          "events": []
+        },
+        "unread_notifications": {
+          "notification_count": 7,
+          "highlight_count": 0
+        },
+        "summary": {}
+      }
+    },
+    "invite": {
+      "!XdZLikUZD3Ke2c9Tw5oCh5RgdOXNNuHAobLCTw0Fsv0": {
+        "invite_state": {
+          "events": [
+            {
+              "content": {
+                "room_version": "12"
+              },
+              "sender": "@victor:lab.local",
+              "state_key": "",
+              "type": "m.room.create"
+            },
+            {
+              "content": {
+                "join_rule": "invite"
+              },
+              "sender": "@victor:lab.local",
+              "state_key": "",
+              "type": "m.room.join_rules"
+            },
+            {
+              "content": {
+                "name": "Music"
+              },
+              "sender": "@victor:lab.local",
+              "state_key": "",
+              "type": "m.room.name"
+            },
+            {
+              "content": {
+                "displayname": "victor",
+                "membership": "join"
+              },
+              "sender": "@victor:lab.local",
+              "state_key": "@victor:lab.local",
+              "type": "m.room.member"
+            },
+            {
+              "type": "m.room.member",
+              "state_key": "@cubebot:lab.local",
+              "content": {
+                "displayname": "cubebot",
+                "membership": "invite"
+              },
+              "sender": "@victor:lab.local"
             }
+          ]
         }
+      }
     }
+  }
 }

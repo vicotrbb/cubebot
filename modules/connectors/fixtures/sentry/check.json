@@ -34,9 +34,7 @@
           "regionUrl": "https://us.sentry.io"
         },
         "hasAuthProvider": false,
-        "features": [
-          "performance-view"
-        ]
+        "features": ["performance-view"]
       }
     }
   ]

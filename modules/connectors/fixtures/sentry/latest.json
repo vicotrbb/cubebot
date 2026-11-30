@@ -40,12 +40,7 @@
                   "lineNo": 88,
                   "colNo": null,
                   "inApp": true,
-                  "context": [
-                    [
-                      88,
-                      "    ledger.post_entry(payment)"
-                    ]
-                  ],
+                  "context": [[88, "    ledger.post_entry(payment)"]],
                   "vars": {}
                 },
                 {
@@ -56,12 +51,7 @@
                   "lineNo": 41,
                   "colNo": null,
                   "inApp": true,
-                  "context": [
-                    [
-                      41,
-                      "    currency = payment.meta['currency']"
-                    ]
-                  ],
+                  "context": [[41, "    currency = payment.meta['currency']"]],
                   "vars": {}
                 }
               ],

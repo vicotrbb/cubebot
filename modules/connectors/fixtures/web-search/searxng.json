@@ -7,23 +7,12 @@
       "content": "Proxmox Backup Server is an enterprise backup solution, for backing up and restoring VMs, containers, and physical hosts.",
       "engine": "duckduckgo",
       "template": "default.html",
-      "parsed_url": [
-        "https",
-        "pbs.proxmox.com",
-        "/docs/",
-        "",
-        "",
-        ""
-      ],
+      "parsed_url": ["https", "pbs.proxmox.com", "/docs/", "", "", ""],
       "img_src": "",
       "thumbnail": "",
       "priority": "",
-      "engines": [
-        "duckduckgo"
-      ],
-      "positions": [
-        1
-      ],
+      "engines": ["duckduckgo"],
+      "positions": [1],
       "score": 1.0,
       "category": "general",
       "publishedDate": null
@@ -45,12 +34,8 @@
       "img_src": "",
       "thumbnail": "",
       "priority": "",
-      "engines": [
-        "duckduckgo"
-      ],
-      "positions": [
-        2
-      ],
+      "engines": ["duckduckgo"],
+      "positions": [2],
       "score": 0.5,
       "category": "general",
       "publishedDate": null
