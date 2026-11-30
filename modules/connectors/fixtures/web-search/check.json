@@ -1,0 +1,67 @@
+{
+  "config": {
+    "provider": "searxng",
+    "url": "{origin}"
+  },
+  "credential": {
+    "kind": "fields",
+    "fields": {}
+  },
+  "account": "SearXNG",
+  "exchanges": [
+    {
+      "method": "GET",
+      "path": "/search?q=cubebot&format=json",
+      "body": {
+        "query": "proxmox backup",
+        "results": [
+          {
+            "url": "https://pbs.proxmox.com/docs/",
+            "title": "Proxmox Backup Server documentation",
+            "content": "Proxmox Backup Server is an enterprise backup solution, for backing up and restoring VMs, containers, and physical hosts.",
+            "engine": "duckduckgo",
+            "template": "default.html",
+            "parsed_url": ["https", "pbs.proxmox.com", "/docs/", "", "", ""],
+            "img_src": "",
+            "thumbnail": "",
+            "priority": "",
+            "engines": ["duckduckgo"],
+            "positions": [1],
+            "score": 1.0,
+            "category": "general",
+            "publishedDate": null
+          },
+          {
+            "url": "https://forum.proxmox.com/forums/proxmox-backup-server.44/",
+            "title": "Proxmox Backup Server | Proxmox Support Forum",
+            "content": "Questions and answers about installing and running Proxmox Backup Server.",
+            "engine": "duckduckgo",
+            "template": "default.html",
+            "parsed_url": [
+              "https",
+              "forum.proxmox.com",
+              "/forums/proxmox-backup-server.44/",
+              "",
+              "",
+              ""
+            ],
+            "img_src": "",
+            "thumbnail": "",
+            "priority": "",
+            "engines": ["duckduckgo"],
+            "positions": [2],
+            "score": 0.5,
+            "category": "general",
+            "publishedDate": null
+          }
+        ],
+        "answers": [],
+        "corrections": [],
+        "infoboxes": [],
+        "suggestions": [],
+        "unresponsive_engines": [],
+        "number_of_results": 0
+      }
+    }
+  ]
+}

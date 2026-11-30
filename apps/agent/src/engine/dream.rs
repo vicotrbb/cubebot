@@ -4,8 +4,8 @@ use cubebot_protocol::runtime::{
     TokenUsage,
 };
 use cubebot_providers::{
-    Anthropic, Error, Event, Gemini, Grok, Limits, Message, OpenAi, OpenRouter, Provider, Request,
-    Usage,
+    Anthropic, Compatible, Error, Event, Gemini, Grok, Limits, Message, OpenAi, OpenRouter,
+    Provider, Request, Usage,
 };
 use futures_util::StreamExt;
 use serde::Deserialize;
@@ -140,6 +140,10 @@ async fn plan(dream: &Dream) -> (Result<Plan, String>, Option<TokenUsage>) {
         }
         ProviderKind::Grok => {
             let provider = super::turn::configured(Grok::new, Grok::for_loopback_tests);
+            reply(provider, &request).await
+        }
+        ProviderKind::OpenaiCompatible => {
+            let provider = super::turn::configured(Compatible::new, Compatible::for_loopback_tests);
             reply(provider, &request).await
         }
         ProviderKind::Chatgpt => {

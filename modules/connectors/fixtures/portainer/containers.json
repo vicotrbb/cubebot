@@ -1,0 +1,166 @@
+[
+  {
+    "Command": "tini -- docker-entrypoint.sh valkey-server",
+    "Created": 1796051852,
+    "Health": {
+      "FailingStreak": 0,
+      "Status": "healthy"
+    },
+    "HostConfig": {
+      "NetworkMode": "cache_default"
+    },
+    "Id": "f06c9ce1451882c372c236c0cd0d9970ba42b7af4d4d568b22bbab5a0c903f2f",
+    "Image": "mirror.gcr.io/valkey/valkey:8",
+    "ImageID": "sha256:5032c4dd7abe08d6fd9382054608183e2bf1f7e3895ef619b8784698454325f7",
+    "ImageManifestDescriptor": {
+      "digest": "sha256:0f26f0226b7de4b05bb8f17d684a779721af2d6a7a67dd3d33722f684c7b8dbf",
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "platform": {
+        "architecture": "amd64",
+        "os": "linux"
+      },
+      "size": 1618
+    },
+    "Labels": {
+      "com.docker.compose.config-hash": "3e4df0e73289fdf031d0e385623f49ac2b10f630ef46959fe532c09d102f580f",
+      "com.docker.compose.container-number": "1",
+      "com.docker.compose.depends_on": "",
+      "com.docker.compose.image": "sha256:5032c4dd7abe08d6fd9382054608183e2bf1f7e3895ef619b8784698454325f7",
+      "com.docker.compose.oneoff": "False",
+      "com.docker.compose.project": "cache",
+      "com.docker.compose.project.config_files": "/data/compose/1/docker-compose.yml",
+      "com.docker.compose.project.working_dir": "/data/compose/1",
+      "com.docker.compose.service": "valkey",
+      "com.docker.compose.version": "",
+      "org.opencontainers.image.source": "https://github.com/valkey-io/valkey"
+    },
+    "Mounts": [],
+    "Names": ["/cache-valkey-1"],
+    "NetworkSettings": {
+      "Networks": {
+        "cache_default": {
+          "Aliases": null,
+          "DNSNames": null,
+          "DriverOpts": null,
+          "EndpointID": "35686d3f217bce7c3c194a1ada0c19ce40de7927abeaa5364b9749a417295ef5",
+          "Gateway": "172.19.0.1",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "GwPriority": 0,
+          "IPAMConfig": null,
+          "IPAddress": "172.19.0.2",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "Links": null,
+          "MacAddress": "aa:1e:8a:04:11:57",
+          "NetworkID": "6563323ed1077070cfe4647aaac944a74fc219d18408f27bf6b04e86c0e3759e"
+        }
+      }
+    },
+    "Portainer": {
+      "ResourceControl": {
+        "Id": 1,
+        "ResourceId": "1_cache",
+        "SubResourceIds": [],
+        "Type": 6,
+        "UserAccesses": [],
+        "TeamAccesses": [],
+        "Public": false,
+        "AdministratorsOnly": true,
+        "System": false
+      }
+    },
+    "Ports": [
+      {
+        "IP": "",
+        "PrivatePort": 6379,
+        "Type": "tcp"
+      }
+    ],
+    "State": "running",
+    "Status": "Up About a minute (healthy)"
+  },
+  {
+    "Command": "/usr/bin/entrypoint /usr/bin/s6-svscan /etc/s6",
+    "Created": 1796050774,
+    "Health": {
+      "FailingStreak": 0,
+      "Status": "none"
+    },
+    "HostConfig": {
+      "NetworkMode": "bridge"
+    },
+    "Id": "f70bf06f2be3ede8f702714a9324c924a054269f99f68a8e94ffaa00351ed00a",
+    "Image": "mirror.gcr.io/gitea/gitea:1.24",
+    "ImageID": "sha256:918955f16b1e91732af6c449bb2db3a34271748dbed1ccfbae48f8a2fb5480b8",
+    "ImageManifestDescriptor": {
+      "digest": "sha256:4d53b8fc1982038e7b660b2cd86b862b985dd664747df82bafb270de237bf0f1",
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "platform": {
+        "architecture": "amd64",
+        "os": "linux"
+      },
+      "size": 1624
+    },
+    "Labels": {
+      "maintainer": "maintainers@gitea.io",
+      "org.opencontainers.image.created": "2025-10-25T00:49:19.336Z",
+      "org.opencontainers.image.description": "Git with a cup of tea! Painless self-hosted all-in-one software development service, including Git hosting, code review, team collaboration, package registry and CI/CD",
+      "org.opencontainers.image.licenses": "MIT",
+      "org.opencontainers.image.revision": "99053ce4fa2b45f1bca5837418c0c57f793ca824",
+      "org.opencontainers.image.source": "https://github.com/go-gitea/gitea",
+      "org.opencontainers.image.title": "gitea",
+      "org.opencontainers.image.url": "https://github.com/go-gitea/gitea",
+      "org.opencontainers.image.version": "1.24.7"
+    },
+    "Mounts": [
+      {
+        "Destination": "/data",
+        "Driver": "local",
+        "Mode": "",
+        "Name": "9dfe63e9808235df9228aa9fbf69dcba8ee8aa74dd40f6cc7060d5a907ab5625",
+        "Propagation": "",
+        "RW": true,
+        "Source": "",
+        "Type": "volume"
+      }
+    ],
+    "Names": ["/gitea"],
+    "NetworkSettings": {
+      "Networks": {
+        "bridge": {
+          "Aliases": null,
+          "DNSNames": null,
+          "DriverOpts": null,
+          "EndpointID": "b404b751ad769b35875e7bc3dfc716647b2ed9f8ecd98968a4057728ee37c5cc",
+          "Gateway": "172.17.0.1",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "GwPriority": 0,
+          "IPAMConfig": null,
+          "IPAddress": "172.17.0.2",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "Links": null,
+          "MacAddress": "be:75:1e:68:b1:f4",
+          "NetworkID": "47a766b09ec8b7074ce24a7a54122133908b4085b740da3f4d8731fdfbc2a59b"
+        }
+      }
+    },
+    "Ports": [
+      {
+        "IP": "",
+        "PrivatePort": 22,
+        "Type": "tcp"
+      },
+      {
+        "IP": "0.0.0.0",
+        "PrivatePort": 3000,
+        "PublicPort": 3000,
+        "Type": "tcp"
+      }
+    ],
+    "State": "running",
+    "Status": "Up 19 minutes"
+  }
+]

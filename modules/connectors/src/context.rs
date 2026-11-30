@@ -115,6 +115,29 @@ impl Context {
         self
     }
 
+    /// The same call, but trusting only the server certificate whose SHA-256 fingerprint is
+    /// `fingerprint` (hex, colons allowed): for a server with a self-signed certificate, such as
+    /// Proxmox's, without trusting every certificate.
+    pub fn pinned(&self, fingerprint: &str) -> Result<Self, Error> {
+        let pin = pin::parse(fingerprint).ok_or_else(|| {
+            Error::Invalid("the certificate fingerprint is not 64 hexadecimal digits".into())
+        })?;
+        let http = reqwest::Client::builder()
+            .use_preconfigured_tls(pin::config(pin))
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(60))
+            .user_agent(concat!("cubebot/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .map_err(|_| Error::Unavailable("no TLS client could be made".into()))?;
+        Ok(Self {
+            config: self.config.clone(),
+            credential: self.credential.clone(),
+            http,
+            origin: self.origin.clone(),
+        })
+    }
+
     pub fn config(&self) -> &Value {
         &self.config
     }
@@ -455,5 +478,174 @@ mod tests {
             .unwrap()
             .timeout(Duration::from_millis(200));
         assert_eq!(cx.json(request).await, Err(Error::Uncertain));
+    }
+}
+
+/// Trust in one certificate by its SHA-256 fingerprint, instead of in certificate authorities.
+mod pin {
+    use rustls::{
+        DigitallySignedStruct, SignatureScheme,
+        client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
+        crypto::{self, CryptoProvider},
+        pki_types::{CertificateDer, ServerName, UnixTime},
+    };
+    use sha2::{Digest, Sha256};
+    use std::sync::Arc;
+
+    pub(super) fn parse(text: &str) -> Option<[u8; 32]> {
+        let hex: String = text
+            .chars()
+            .filter(|c| *c != ':' && !c.is_whitespace())
+            .collect();
+        let mut pin = [0; 32];
+        if hex.len() != 64 {
+            return None;
+        }
+        for (at, byte) in pin.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(hex.get(at * 2..at * 2 + 2)?, 16).ok()?;
+        }
+        Some(pin)
+    }
+
+    pub(super) fn config(pin: [u8; 32]) -> rustls::ClientConfig {
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        rustls::ClientConfig::builder_with_provider(provider.clone())
+            .with_safe_default_protocol_versions()
+            .expect("ring supports the default protocol versions")
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(Pinned { pin, provider }))
+            .with_no_client_auth()
+    }
+
+    #[derive(Debug)]
+    struct Pinned {
+        pin: [u8; 32],
+        provider: Arc<CryptoProvider>,
+    }
+
+    impl ServerCertVerifier for Pinned {
+        fn verify_server_cert(
+            &self,
+            end_entity: &CertificateDer<'_>,
+            _intermediates: &[CertificateDer<'_>],
+            _server_name: &ServerName<'_>,
+            _ocsp_response: &[u8],
+            _now: UnixTime,
+        ) -> Result<ServerCertVerified, rustls::Error> {
+            // The pin names the exact certificate, so its name and dates add nothing.
+            match Sha256::digest(end_entity.as_ref()).as_slice() == self.pin {
+                true => Ok(ServerCertVerified::assertion()),
+                false => Err(rustls::Error::General(
+                    "the server's certificate does not match the pinned fingerprint".into(),
+                )),
+            }
+        }
+
+        fn verify_tls12_signature(
+            &self,
+            message: &[u8],
+            cert: &CertificateDer<'_>,
+            dss: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            let algorithms = &self.provider.signature_verification_algorithms;
+            crypto::verify_tls12_signature(message, cert, dss, algorithms)
+        }
+
+        fn verify_tls13_signature(
+            &self,
+            message: &[u8],
+            cert: &CertificateDer<'_>,
+            dss: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            let algorithms = &self.provider.signature_verification_algorithms;
+            crypto::verify_tls13_signature(message, cert, dss, algorithms)
+        }
+
+        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+            self.provider
+                .signature_verification_algorithms
+                .supported_schemes()
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use crate::{Context, Credential, Error};
+        use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+        use serde_json::json;
+        use std::sync::Arc;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        /// A self-signed certificate for `pve.lan` and the fingerprint `openssl x509 -fingerprint
+        /// -sha256` prints for it.
+        const FINGERPRINT: &str = "34:81:96:33:64:B0:DF:A6:1E:54:A4:D7:15:40:39:1F:16:0A:C0:B5:33:EE:81:66:C9:88:E0:24:18:21:71:BF";
+
+        /// A TLS server with that certificate that answers one request with `{}`.
+        async fn server() -> u16 {
+            let read = |name: &str| {
+                std::fs::read(format!(
+                    "{}/fixtures/pinned/{name}",
+                    env!("CARGO_MANIFEST_DIR")
+                ))
+                .unwrap()
+            };
+            let certificate = CertificateDer::from(read("cert.der"));
+            let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(read("key.der")));
+            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            let config = rustls::ServerConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(vec![certificate], key)
+                .unwrap();
+            let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            tokio::spawn(async move {
+                while let Ok((socket, _)) = listener.accept().await {
+                    let Ok(mut tls) = acceptor.accept(socket).await else {
+                        continue;
+                    };
+                    let mut buffer = [0; 4096];
+                    let _ = tls.read(&mut buffer).await;
+                    let answer = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}";
+                    let _ = tls.write_all(answer.as_bytes()).await;
+                    let _ = tls.shutdown().await;
+                }
+            });
+            port
+        }
+
+        #[tokio::test]
+        async fn only_the_pinned_certificate_is_trusted() {
+            let port = server().await;
+            let url = format!("https://127.0.0.1:{port}/");
+            let cx = Context::new(
+                json!({}),
+                Credential::Fields {
+                    fields: Default::default(),
+                },
+            );
+            let unpinned = cx.json(cx.get(&url).unwrap()).await;
+            assert!(
+                matches!(unpinned, Err(Error::Unavailable(_))),
+                "{unpinned:?}"
+            );
+            let pinned = cx.pinned(FINGERPRINT).unwrap();
+            assert_eq!(pinned.json(pinned.get(&url).unwrap()).await, Ok(json!({})));
+            let other = cx.pinned(&"AB".repeat(32)).unwrap();
+            let refused = other.json(other.get(&url).unwrap()).await;
+            assert!(matches!(refused, Err(Error::Unavailable(_))), "{refused:?}");
+        }
+
+        #[test]
+        fn a_fingerprint_reads_with_or_without_colons() {
+            let colons = "AB:".repeat(31) + "CD";
+            let pin = super::parse(&colons).unwrap();
+            assert_eq!((pin[0], pin[31]), (0xab, 0xcd));
+            assert_eq!(super::parse(&colons.replace(':', "")), Some(pin));
+            assert_eq!(super::parse("AB:CD"), None);
+            assert_eq!(super::parse(&"zz".repeat(32)), None);
+        }
     }
 }

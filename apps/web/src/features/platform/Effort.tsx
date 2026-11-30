@@ -19,6 +19,7 @@ export const EFFORTS: Record<Provider, Effort[]> = {
   minimax_cn: [],
   minimax_plan: [],
   minimax_plan_cn: [],
+  openai_compatible: ['low', 'medium', 'high'],
 }
 
 export const EFFORT_NAMES: Record<Effort, string> = {

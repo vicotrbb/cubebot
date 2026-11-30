@@ -64,6 +64,8 @@ pub enum Category {
     Notifications,
     /// Databases, object storage and file servers.
     Data,
+    /// Searching and reading the web.
+    Web,
 }
 
 #[derive(Debug, Serialize)]

@@ -4,6 +4,7 @@ use serde_json::Value;
 use std::{collections::VecDeque, time::Duration};
 
 mod anthropic;
+mod compatible;
 mod completions;
 mod gemini;
 mod grok;
@@ -14,6 +15,7 @@ mod prices;
 mod sse;
 mod supergrok;
 pub use anthropic::Anthropic;
+pub use compatible::{Compatible, Endpoint};
 pub use gemini::Gemini;
 pub use grok::Grok;
 pub use openai::OpenAi;

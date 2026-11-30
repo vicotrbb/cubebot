@@ -1,0 +1,23 @@
+{
+  "chunk": [
+    {
+      "age": 72238,
+      "content": {
+        "body": "Is the NAS backup done?",
+        "msgtype": "m.text"
+      },
+      "event_id": "$M9pRakwP3kOXJMh1s58_PjQ8_ndNiPkeVsCaJO_V8MQ",
+      "origin_server_ts": 1796051365785,
+      "room_id": "!UiR3otk3Dbcg2i6QiFlDlJy9mZ_bikeW2aSXB-_8RqY",
+      "sender": "@victor:lab.local",
+      "type": "m.room.message",
+      "unsigned": {
+        "age": 72238,
+        "membership": "join"
+      },
+      "user_id": "@victor:lab.local"
+    }
+  ],
+  "start": "t11-12_0_0_0_0_0_0_0_0_0_0_0_0_0",
+  "end": "t11-11_0_0_0_0_0_0_0_0_0_0_0_0_0"
+}

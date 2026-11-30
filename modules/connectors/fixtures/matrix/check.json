@@ -1,0 +1,23 @@
+{
+  "config": {
+    "url": "{origin}"
+  },
+  "credential": {
+    "kind": "fields",
+    "fields": {
+      "token": "syt_Y3ViZWJvdA_matrix-access-token"
+    }
+  },
+  "account": "@cubebot:lab.local",
+  "exchanges": [
+    {
+      "method": "GET",
+      "path": "/_matrix/client/v3/account/whoami",
+      "body": {
+        "user_id": "@cubebot:lab.local",
+        "is_guest": false,
+        "device_id": "MZEAFRWRXC"
+      }
+    }
+  ]
+}

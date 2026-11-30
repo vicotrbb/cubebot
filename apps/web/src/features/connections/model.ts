@@ -20,6 +20,7 @@ export const CATEGORIES: Record<Category, string> = {
   finance: 'Finance',
   notifications: 'Notifications',
   data: 'Data',
+  web: 'Web',
 }
 
 export const LEVELS: { id: Level; label: string; meaning: string }[] = [

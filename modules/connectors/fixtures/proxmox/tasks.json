@@ -1,0 +1,30 @@
+{
+  "data": [
+    {
+      "upid": "UPID:pve:0003A1F2:01C3D4E5:67F0A1B0:vzdump:101:root@pam:",
+      "node": "pve",
+      "pid": 237042,
+      "pstart": 29611237,
+      "starttime": 1796040000,
+      "endtime": 1796040312,
+      "type": "vzdump",
+      "id": "101",
+      "user": "root@pam",
+      "status": "ERROR: job failed with err -5 - Input/output error",
+      "saved": "1"
+    },
+    {
+      "upid": "UPID:pve:0003A0C1:01C3C2B1:67F09F20:qmstart:101:root@pam:",
+      "node": "pve",
+      "pid": 236993,
+      "pstart": 29610001,
+      "starttime": 1796039000,
+      "endtime": 1796039004,
+      "type": "qmstart",
+      "id": "101",
+      "user": "root@pam",
+      "status": "OK",
+      "saved": "1"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+[
+  {
+    "id": "4f1d9a3e-2b7c-4d1e-8f6a-0c3b5e7d9a12",
+    "success": true
+  },
+  {
+    "id": "7c2e8b41-9d3f-4a6b-b1e5-3f8a0d6c2e74",
+    "success": false,
+    "error": "duplicate"
+  }
+]

@@ -1,0 +1,21 @@
+{
+  "status": "success",
+  "data": {
+    "alerts": [
+      {
+        "labels": {
+          "alertname": "TargetDown",
+          "instance": "nas.lan:9100",
+          "job": "node",
+          "severity": "critical"
+        },
+        "annotations": {
+          "summary": "nas.lan:9100 is down"
+        },
+        "state": "firing",
+        "activeAt": "2026-11-30T15:04:59.739606596Z",
+        "value": "0e+00"
+      }
+    ]
+  }
+}

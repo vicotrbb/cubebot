@@ -1,0 +1,34 @@
+[
+  {
+    "Id": 1,
+    "Name": "cache",
+    "Type": 2,
+    "EndpointId": 1,
+    "SwarmId": "",
+    "EntryPoint": "docker-compose.yml",
+    "Env": null,
+    "ResourceControl": {
+      "Id": 1,
+      "ResourceId": "1_cache",
+      "SubResourceIds": [],
+      "Type": 6,
+      "UserAccesses": [],
+      "TeamAccesses": [],
+      "Public": false,
+      "AdministratorsOnly": true,
+      "System": false
+    },
+    "Status": 1,
+    "ProjectPath": "/data/compose/1",
+    "CreationDate": 1796051852,
+    "CreatedBy": "admin",
+    "UpdateDate": 0,
+    "UpdatedBy": "",
+    "AdditionalFiles": null,
+    "AutoUpdate": null,
+    "Option": null,
+    "GitConfig": null,
+    "FromAppTemplate": false,
+    "Namespace": ""
+  }
+]

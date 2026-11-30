@@ -60,6 +60,11 @@ const PROVIDERS: {
     note: 'Keys from platform.minimaxi.com, served from api.minimax.cn.',
     plan: 'minimax_plan_cn',
   },
+  {
+    id: 'openai_compatible',
+    name: 'Your own server',
+    note: 'Ollama, vLLM, LM Studio or llama.cpp, on hardware you run.',
+  },
 ]
 const NAMES = {
   ...Object.fromEntries(PROVIDERS.map(({ id, name }) => [id, name])),
@@ -67,7 +72,16 @@ const NAMES = {
   supergrok: 'your Grok plan',
   minimax_plan: 'your MiniMax plan',
   minimax_plan_cn: 'your MiniMax plan',
+  openai_compatible: 'your server',
 } as Record<Provider, string>
+
+/** A server of one's own: its address is sealed with the key, as one credential. */
+const OWN: Provider = 'openai_compatible'
+function endpoint(address: string, key: string) {
+  return address
+    ? JSON.stringify(key ? { url: address, key } : { url: address })
+    : ''
+}
 
 type Standing = 'active' | 'plan' | 'saved' | 'none'
 const STANDING: Record<Standing, string> = {
@@ -389,14 +403,15 @@ function ProviderForm({
 }) {
   const active = current?.provider === provider
   const hasKey = keyless || active || Boolean(saved)
-  const [key, setKey] = useState('')
+  const typed = useCredential(provider)
+  const credential = typed.credential
   const [draft, setDraft] = useState(() => draftFor(active ? current : saved))
-  const list = useModels(provider, key, hasKey)
+  const list = useModels(provider, credential, hasKey)
   const connection = useSaveConnection(current, onSaved)
   const forget = useForget(provider, onForgotten)
   const choose = (id: string) => {
     const reported = list.models?.find((choice) => choice.id === id)
-    const suggestion = suggestedWindow(id, reported?.context_window)
+    const suggestion = windowFor(provider, id, reported?.context_window)
     setDraft({
       ...draft,
       model: id,
@@ -405,7 +420,7 @@ function ProviderForm({
   }
   const ready = [
     draft.model,
-    key || hasKey,
+    credential || hasKey,
     provider === 'anthropic' || draft.window,
   ].every(Boolean)
   const name = NAMES[provider]
@@ -414,20 +429,15 @@ function ProviderForm({
       className="form provider-form"
       onSubmit={(event) => {
         event.preventDefault()
-        void connection.save({ provider, key, ...draft })
+        void connection.save({ provider, key: credential, ...draft })
       }}
     >
       {!keyless && (
-        <KeyField
+        <CredentialFields
           provider={provider}
-          value={key}
+          typed={typed}
           saved={hasKey}
-          loading={list.loading}
-          onChange={(value) => {
-            setKey(value)
-            list.reset()
-          }}
-          onLoad={() => void list.load()}
+          list={list}
         />
       )}
       {list.problem && (
@@ -438,6 +448,7 @@ function ProviderForm({
       <ModelField
         models={list.models}
         planOrder={keyless}
+        order={typed.order}
         typed={list.unreachable}
         value={draft.model}
         onPick={choose}
@@ -508,10 +519,113 @@ function useForget(provider: Provider, onDone: () => Promise<unknown>) {
   return { run, error, busy }
 }
 
+function useCredential(provider: Provider) {
+  const [key, setKey] = useState('')
+  const [address, setAddress] = useState('')
+  const own = provider === OWN
+  return {
+    own,
+    key,
+    address,
+    setKey,
+    setAddress,
+    credential: own ? endpoint(address, key) : key,
+    order: own ? 'as the server lists them' : undefined,
+  }
+}
+
+/** The key, and for a server of one's own its address first. */
+function CredentialFields({
+  provider,
+  typed,
+  saved,
+  list,
+}: {
+  provider: Provider
+  typed: ReturnType<typeof useCredential>
+  saved: boolean
+  list: ReturnType<typeof useModels>
+}) {
+  const { own, key, address } = typed
+  return (
+    <>
+      {own && (
+        <AddressField
+          value={address}
+          saved={saved}
+          onChange={(value) => {
+            typed.setAddress(value)
+            list.reset()
+          }}
+        />
+      )}
+      <KeyField
+        provider={provider}
+        value={key}
+        saved={saved}
+        listable={Boolean(own ? address : key) || saved}
+        loading={list.loading}
+        onChange={(value) => {
+          typed.setKey(value)
+          list.reset()
+        }}
+        onLoad={() => void list.load()}
+      />
+      {own && list.models?.length === 0 && (
+        <p role="status" className="small provider-problem">
+          This server has no models yet. Pull one, such as{' '}
+          <code>ollama pull qwen3</code>, then list again.
+        </p>
+      )}
+    </>
+  )
+}
+
+function AddressField({
+  value,
+  saved,
+  onChange,
+}: {
+  value: string
+  saved: boolean
+  onChange: (value: string) => void
+}) {
+  return (
+    <div className="provider-group">
+      <Field
+        label="Server address"
+        hint={
+          saved
+            ? 'Empty keeps the saved address and key'
+            : '/v1 is added to a bare address'
+        }
+      >
+        <input
+          type="url"
+          inputMode="url"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={2048}
+          value={value}
+          placeholder={
+            saved ? 'Saved address in use' : 'http://192.168.1.20:11434'
+          }
+          onChange={(event) => onChange(event.target.value.trim())}
+        />
+      </Field>
+      <span className="small faint">
+        Agents call it from their sandbox, which reaches a private address only
+        once the installation grants it.
+      </span>
+    </div>
+  )
+}
+
 function KeyField({
   provider,
   value,
   saved,
+  listable,
   loading,
   onChange,
   onLoad,
@@ -519,16 +633,15 @@ function KeyField({
   provider: Provider
   value: string
   saved: boolean
+  listable: boolean
   loading: boolean
   onChange: (value: string) => void
   onLoad: () => void
 }) {
+  const own = provider === OWN
   return (
     <div className="provider-key">
-      <Field
-        label="API key"
-        hint={saved ? 'Empty keeps the saved key' : 'Never shown again'}
-      >
+      <Field label="API key" hint={keyHint(own, saved)}>
         <input
           type="password"
           autoComplete="off"
@@ -538,10 +651,12 @@ function KeyField({
           placeholder={
             saved
               ? 'Saved key in use; paste a new one to replace it'
-              : `Your ${NAMES[provider]} API key`
+              : own
+                ? 'Only if the server asks for one'
+                : `Your ${NAMES[provider]} API key`
           }
           onChange={(event) => onChange(event.target.value.trim())}
-          onBlur={() => value && onLoad()}
+          onBlur={() => value && listable && onLoad()}
           onKeyDown={(event) => {
             if (event.key !== 'Enter') return
             event.preventDefault()
@@ -552,7 +667,7 @@ function KeyField({
       <button
         type="button"
         className="btn"
-        disabled={loading || (!value && !saved)}
+        disabled={loading || !listable}
         onClick={onLoad}
       >
         {loading ? <RefreshCw className="spin" /> : <KeyRound />}
@@ -565,6 +680,7 @@ function KeyField({
 export function ModelField({
   models,
   planOrder = false,
+  order,
   typed,
   value,
   onPick,
@@ -572,6 +688,8 @@ export function ModelField({
   models: Choice[] | null
   /** A plan lists its models in its own order, not by date. */
   planOrder?: boolean
+  /** Overrides the order the legend names. */
+  order?: string | undefined
   typed: boolean
   value: string
   onPick: (id: string) => void
@@ -612,7 +730,7 @@ export function ModelField({
         Model
         <span className="hint">
           {models.length} available,{' '}
-          {planOrder ? 'in the plan’s order' : 'newest first'}
+          {order ?? (planOrder ? 'in the plan’s order' : 'newest first')}
         </span>
       </legend>
       <div className="provider-models__search">
@@ -687,9 +805,12 @@ function WindowField({
   value: string
   onChange: (value: string) => void
 }) {
-  const suggestion = model ? suggestedWindow(model, reported) : null
+  const suggestion = model ? windowFor(provider, model, reported) : null
   const sizes = [
-    ...new Set([...(suggestion ? [suggestion.tokens] : []), ...COMMON_WINDOWS]),
+    ...new Set([
+      ...(suggestion ? [suggestion.tokens] : []),
+      ...(provider === OWN ? LOCAL_WINDOWS : COMMON_WINDOWS),
+    ]),
   ]
   return (
     <div className="provider-group">
@@ -730,16 +851,41 @@ function WindowField({
         ))}
       </span>
       <span className="small faint">
+        {provider === OWN &&
+          'Set the length the server runs, such as Ollama’s OLLAMA_CONTEXT_LENGTH; it cuts anything longer. '}
         Conversations are summarized at 80% of the window.
       </span>
     </div>
   )
 }
 
+/** Local servers run far shorter windows than hosted APIs, and set them themselves. */
+const LOCAL_WINDOWS = [8_000, 32_000, 128_000]
+
+/** A family's hosted window says nothing about how a local server was started. */
+function windowFor(
+  provider: Provider,
+  model: string,
+  reported: number | null | undefined,
+) {
+  if (provider !== OWN) return suggestedWindow(model, reported)
+  return reported ? { tokens: reported, source: 'reported' as const } : null
+}
+
+function keyHint(own: boolean, saved: boolean) {
+  if (own) return 'Optional, never shown again'
+  return saved ? 'Empty keeps the saved key' : 'Never shown again'
+}
+
 function windowHint(
   provider: Provider,
-  suggestion: ReturnType<typeof suggestedWindow>,
+  suggestion: ReturnType<typeof windowFor>,
 ) {
+  // The server truncates past its own length, whatever is set here.
+  if (provider === OWN)
+    return suggestion
+      ? 'Reported by the server'
+      : 'Match the server’s own setting'
   if (suggestion?.source === 'reported') return 'Reported by the provider'
   if (suggestion) return "Typical for this model's family"
   return provider === 'anthropic' ? 'Empty uses the model’s report' : undefined

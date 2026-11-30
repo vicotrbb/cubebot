@@ -4007,6 +4007,7 @@ export interface components {
       | 'finance'
       | 'notifications'
       | 'data'
+      | 'web'
     /**
      * @description A change to an event, named as its [`EventDetail`] names it. Send only the fields that changed:
      *     one left out stays as it is, and an event's `description` arrives cut short from Google and
@@ -5536,6 +5537,7 @@ export interface components {
       | 'minimax_cn'
       | 'minimax_plan'
       | 'minimax_plan_cn'
+      | 'openai_compatible'
     ProviderSummary: {
       access: components['schemas']['ProviderAccess']
       /** Format: int64 */

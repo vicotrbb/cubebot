@@ -1,0 +1,31 @@
+{
+  "config": {
+    "url": "{origin}"
+  },
+  "credential": {
+    "kind": "fields",
+    "fields": {
+      "token": "ptr_portainer-access-token"
+    }
+  },
+  "account": "admin",
+  "exchanges": [
+    {
+      "method": "GET",
+      "path": "/api/users/me",
+      "body": {
+        "Id": 1,
+        "Username": "admin",
+        "Role": 1,
+        "TokenIssueAt": 0,
+        "ThemeSettings": {
+          "color": ""
+        },
+        "UseCache": false,
+        "PortainerAuthorizations": null,
+        "EndpointAuthorizations": null,
+        "forceChangePassword": false
+      }
+    }
+  ]
+}

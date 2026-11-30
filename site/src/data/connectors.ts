@@ -14,6 +14,7 @@ export const categories = [
   'Payments',
   'Notifications',
   'Data',
+  'Web',
 ] as const
 
 export type Category = (typeof categories)[number]
@@ -34,7 +35,7 @@ export interface Connector {
   uploads?: boolean
   tested: Tested
   /** The release it shipped in; see the map in pages/integrations/[slug].astro. */
-  wave: 1 | 2 | 3 | 4 | 5 | 6
+  wave: 1 | 2 | 3 | 4 | 5 | 6 | 7
 }
 
 export const connectors: Connector[] = [
@@ -161,6 +162,62 @@ export const connectors: Connector[] = [
     wave: 1,
   },
   {
+    slug: 'gitea',
+    name: 'Gitea and Forgejo',
+    category: 'Developer',
+    summary:
+      'Issues, pull requests and files on your own Gitea, Forgejo or Codeberg.',
+    products: ['Gitea', 'Forgejo', 'Codeberg'],
+    signIn: 'Access token and server address',
+    level: 'Full',
+    tools: [
+      'Search repositories',
+      'List issues and pull requests',
+      'Read an issue',
+      'Read a file',
+      'Read a pull request diff',
+      'List notifications',
+      'Create and update issues',
+      'Comment',
+      'Open a pull request',
+    ],
+    events: ['notification.received', 'issue.assigned', 'review.requested'],
+    selfHosted: true,
+    tested: 'live',
+    wave: 7,
+  },
+  {
+    slug: 'gitlab',
+    name: 'GitLab',
+    category: 'Developer',
+    summary:
+      'Issues, merge requests, pipelines and files on gitlab.com or your own GitLab.',
+    signIn:
+      'Personal or project access token, and server address when self-managed',
+    level: 'Full',
+    tools: [
+      'Search projects',
+      'List issues, merge requests and pipelines',
+      'Read an issue or merge request',
+      'Read a merge request diff',
+      'Read a file',
+      'Read failed job logs',
+      'Create and update issues',
+      'Comment',
+      'Open a merge request',
+    ],
+    events: [
+      'issue.assigned',
+      'review.requested',
+      'pipeline.failed',
+      'comment.mentioned',
+      'todo.created',
+    ],
+    selfHosted: true,
+    tested: 'live',
+    wave: 7,
+  },
+  {
     slug: 'notion',
     name: 'Notion',
     category: 'Docs and files',
@@ -211,6 +268,20 @@ export const connectors: Connector[] = [
     wave: 1,
   },
   {
+    slug: 'matrix',
+    name: 'Matrix',
+    category: 'Communication',
+    summary:
+      'Read and send messages in rooms on your own homeserver or matrix.org.',
+    signIn: 'Access token and homeserver address',
+    level: 'Full',
+    tools: ['List rooms', 'Read messages', 'Join a room', 'Send a message'],
+    events: ['message.received', 'message.mentioned', 'room.invited'],
+    selfHosted: true,
+    tested: 'live',
+    wave: 7,
+  },
+  {
     slug: 'http-api',
     name: 'HTTP API',
     category: 'Developer',
@@ -221,6 +292,20 @@ export const connectors: Connector[] = [
     events: [],
     tested: 'recorded',
     wave: 1,
+  },
+  {
+    slug: 'web-search',
+    name: 'Web search',
+    category: 'Web',
+    summary: 'Search the web through your own SearXNG, Brave Search or Tavily.',
+    products: ['SearXNG', 'Brave Search', 'Tavily'],
+    signIn: 'Server address for SearXNG, or an API key',
+    level: 'Read',
+    tools: ['Search the web'],
+    events: [],
+    selfHosted: true,
+    tested: 'recorded',
+    wave: 7,
   },
   {
     slug: 'linear',
@@ -257,6 +342,24 @@ export const connectors: Connector[] = [
     events: ['session.finished', 'session.waiting', 'session.failed'],
     tested: 'recorded',
     wave: 6,
+  },
+  {
+    slug: 'sentry',
+    name: 'Sentry',
+    category: 'Developer',
+    summary:
+      'Read issues and their stack traces, resolve or assign them, and hear about new ones.',
+    signIn: 'Auth token, organization, and server address when self-hosted',
+    level: 'Read and write',
+    tools: [
+      'List issues',
+      'Read an issue with its stack trace',
+      'Resolve, ignore or assign an issue',
+    ],
+    events: ['issue.created', 'issue.regressed', 'issue.escalating'],
+    selfHosted: true,
+    tested: 'recorded',
+    wave: 7,
   },
   {
     slug: 'atlassian',
@@ -473,6 +576,67 @@ export const connectors: Connector[] = [
     wave: 2,
   },
   {
+    slug: 'proxmox',
+    name: 'Proxmox VE',
+    category: 'Home and feeds',
+    summary:
+      'Nodes, VMs and containers: start, stop, snapshot and follow tasks.',
+    signIn:
+      'API token and server address, with an optional certificate fingerprint',
+    level: 'Read',
+    tools: [
+      'List nodes, VMs and containers',
+      'List tasks',
+      'List snapshots',
+      'Start, stop, shut down or reboot a guest',
+      'Snapshot a guest',
+    ],
+    events: ['task.failed', 'guest.stopped', 'node.offline'],
+    selfHosted: true,
+    tested: 'recorded',
+    wave: 7,
+  },
+  {
+    slug: 'prometheus',
+    name: 'Prometheus',
+    category: 'Home and feeds',
+    summary:
+      'Query metrics, see firing alerts and down targets, and silence alerts.',
+    products: ['Prometheus', 'Alertmanager'],
+    signIn: 'Server address, with an optional password or token',
+    level: 'Read',
+    tools: [
+      'Run a query',
+      'Query a range',
+      'List alerts',
+      'List targets',
+      'Silence an alert',
+    ],
+    events: ['alert.firing', 'alert.resolved', 'target.down'],
+    selfHosted: true,
+    tested: 'live',
+    wave: 7,
+  },
+  {
+    slug: 'portainer',
+    name: 'Docker (Portainer)',
+    category: 'Home and feeds',
+    summary: 'See and restart containers and stacks, and read their logs.',
+    signIn: 'Access token and server address',
+    level: 'Read',
+    tools: [
+      'List environments',
+      'List containers',
+      'Read container logs',
+      'List stacks',
+      'Start, stop or restart a container',
+    ],
+    events: ['container.stopped', 'container.unhealthy', 'container.recovered'],
+    selfHosted: true,
+    tested: 'live',
+    wave: 7,
+  },
+  {
     slug: 'nextcloud',
     name: 'Nextcloud Files',
     category: 'Docs and files',
@@ -534,6 +698,26 @@ export const connectors: Connector[] = [
     uploads: true,
     tested: 'recorded',
     wave: 2,
+  },
+  {
+    slug: 'immich',
+    name: 'Immich',
+    category: 'Docs and files',
+    summary:
+      'Search your photo library, save photos to the workspace and organise albums.',
+    signIn: 'API key and server address',
+    level: 'Read',
+    tools: [
+      'Search photos',
+      'List albums',
+      'Save a photo',
+      'Create an album',
+      'Add photos to an album',
+    ],
+    events: [],
+    selfHosted: true,
+    tested: 'recorded',
+    wave: 7,
   },
   {
     slug: 'cal-com',
@@ -703,6 +887,10 @@ export const providers = [
   {
     name: 'MiniMax',
     note: 'Anthropic-compatible API, global or mainland China',
+  },
+  {
+    name: 'Your own server',
+    note: 'Ollama, vLLM, LM Studio, llama.cpp or any OpenAI-compatible API',
   },
 ] as const
 

@@ -1,0 +1,17 @@
+{
+  "query": "proxmox backup",
+  "follow_up_questions": null,
+  "answer": null,
+  "images": [],
+  "results": [
+    {
+      "title": "Proxmox Backup Server documentation",
+      "url": "https://pbs.proxmox.com/docs/",
+      "content": "Proxmox Backup Server is an enterprise backup solution.",
+      "score": 0.81,
+      "raw_content": null
+    }
+  ],
+  "response_time": 1.09,
+  "request_id": "123e4567-e89b-12d3-a456-426614174111"
+}

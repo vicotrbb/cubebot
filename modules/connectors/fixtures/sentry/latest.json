@@ -1,0 +1,75 @@
+{
+  "id": "9fac2ceed9344f2bbfdd1fdacb0ed9b1",
+  "eventID": "9fac2ceed9344f2bbfdd1fdacb0ed9b1",
+  "groupID": "6012345678",
+  "projectID": "4505",
+  "dateCreated": "2026-11-30T14:58:01Z",
+  "dateReceived": "2026-11-30T14:58:02.112Z",
+  "message": "",
+  "title": "KeyError: 'currency'",
+  "platform": "python",
+  "tags": [
+    {
+      "key": "environment",
+      "value": "production"
+    },
+    {
+      "key": "release",
+      "value": "api@2026.11.30"
+    }
+  ],
+  "entries": [
+    {
+      "type": "exception",
+      "data": {
+        "values": [
+          {
+            "type": "KeyError",
+            "value": "'currency'",
+            "mechanism": {
+              "type": "generic",
+              "handled": false
+            },
+            "stacktrace": {
+              "frames": [
+                {
+                  "filename": "api/views.py",
+                  "absPath": "/app/api/views.py",
+                  "module": "api.views",
+                  "function": "create_payment",
+                  "lineNo": 88,
+                  "colNo": null,
+                  "inApp": true,
+                  "context": [[88, "    ledger.post_entry(payment)"]],
+                  "vars": {}
+                },
+                {
+                  "filename": "payments/ledger.py",
+                  "absPath": "/app/payments/ledger.py",
+                  "module": "payments.ledger",
+                  "function": "post_entry",
+                  "lineNo": 41,
+                  "colNo": null,
+                  "inApp": true,
+                  "context": [[41, "    currency = payment.meta['currency']"]],
+                  "vars": {}
+                }
+              ],
+              "framesOmitted": null,
+              "registers": null,
+              "hasSystemFrames": false
+            }
+          }
+        ],
+        "excOmitted": null,
+        "hasSystemFrames": false
+      }
+    },
+    {
+      "type": "breadcrumbs",
+      "data": {
+        "values": []
+      }
+    }
+  ]
+}

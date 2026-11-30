@@ -18,7 +18,8 @@ const { connector: c } = Astro.props
 const related = connectors.filter((o) => o.category === c.category && o.slug !== c.slug).slice(0, 3)
 const steps = [
   'Open Platform › Connections in the console and pick ' + c.name + '.',
-  `Follow the guided setup: ${c.signIn.charAt(0).toLowerCase()}${c.signIn.slice(1)}.`,
+  // An acronym such as API keeps its case.
+  `Follow the guided setup: ${/^[A-Z]{2}/.test(c.signIn) ? c.signIn : c.signIn.charAt(0).toLowerCase() + c.signIn.slice(1)}.`,
   `Keep the default level (${c.level}) or change it, and switch off any tool you do not want offered.`,
   'Leave it for every agent, or choose the agents that may use it.',
 ]
@@ -114,7 +115,7 @@ if (c.selfHosted) {
             </div>
             <div>
               <dt>Shipped in</dt>
-              <dd><a href="/changelog/">{({ 1: 'v0.1.14', 2: 'v0.1.15', 3: 'v0.2.3', 4: 'v0.2.8', 5: 'v0.4.2', 6: 'v0.5.3' })[c.wave]}</a></dd>
+              <dd><a href="/changelog/">{({ 1: 'v0.1.14', 2: 'v0.1.15', 3: 'v0.2.3', 4: 'v0.2.8', 5: 'v0.4.2', 6: 'v0.5.3', 7: 'Next release' })[c.wave]}</a></dd>
             </div>
           </dl>
           <a class="facts__src" href={`${docs.adrs}/identity.md#native-connectors`}>How connectors work <Icon name="external" /></a>
