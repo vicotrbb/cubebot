@@ -7,7 +7,7 @@ use crate::{
     Level, Manifest, PRIVATE_ADDRESS, Poll, Risk, Step, ToolSpec,
 };
 use reqwest::{Method, RequestBuilder};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 /// The most series or targets one answer carries.
@@ -112,11 +112,23 @@ static MANIFEST: Manifest = Manifest {
             input: r#"{"type":"object","properties":{"labels":{"type":"object","additionalProperties":{"type":"string"},"minProperties":1,"description":"Labels that must equal these values, such as {\"alertname\": \"TargetDown\", \"instance\": \"nas.lan:9100\"}."},"hours":{"type":"integer","minimum":1,"maximum":168},"comment":{"type":"string","description":"Why, shown in Alertmanager."}},"required":["labels","hours","comment"],"additionalProperties":false}"#,
         },
     ],
-    events: &[EventSpec {
-        kind: "alert.firing",
-        description: "An alert started firing.",
-        product: None,
-    }],
+    events: &[
+        EventSpec {
+            kind: "alert.firing",
+            description: "An alert started firing.",
+            product: None,
+        },
+        EventSpec {
+            kind: "alert.resolved",
+            description: "An alert that was firing stopped.",
+            product: None,
+        },
+        EventSpec {
+            kind: "target.down",
+            description: "A scrape target, such as a host's exporter, stopped answering.",
+            product: None,
+        },
+    ],
     level: Level::Read,
     guide: &[
         Step {
@@ -198,26 +210,7 @@ impl Connector for Prometheus {
 
     /// Alerts firing now that were not at the last poll. The cursor is the keys of those firing.
     fn poll<'a>(&'a self, cx: &'a Context, cursor: Option<&'a str>) -> Answer<'a, Poll> {
-        Box::pin(async move {
-            let seen: Vec<String> = cursor
-                .and_then(|cursor| serde_json::from_str(cursor).ok())
-                .unwrap_or_default();
-            let firing: Vec<Value> = alerts(cx)
-                .await?
-                .into_iter()
-                .filter(|alert| alert["state"] == "firing")
-                .collect();
-            let keys: Vec<String> = firing.iter().map(key).collect();
-            let events = firing
-                .iter()
-                .filter(|alert| cursor.is_some() && !seen.contains(&key(alert)))
-                .map(event)
-                .collect();
-            Ok(Poll {
-                events,
-                cursor: Some(json!(keys).to_string()),
-            })
-        })
+        Box::pin(poll(cx, cursor))
     }
 }
 
@@ -309,6 +302,105 @@ async fn alerts(cx: &Context) -> Result<Vec<Value>, Error> {
             })
         })
         .collect())
+}
+
+/// What was firing and which targets were down at the last poll.
+#[derive(Deserialize, Serialize)]
+struct Seen {
+    firing: Vec<String>,
+    down: Vec<String>,
+}
+
+async fn poll(cx: &Context, cursor: Option<&str>) -> Result<Poll, Error> {
+    // An unreadable cursor starts over quietly rather than reporting everything as new.
+    let seen: Option<Seen> = cursor.and_then(|cursor| serde_json::from_str(cursor).ok());
+    let firing: Vec<Value> = alerts(cx)
+        .await?
+        .into_iter()
+        .filter(|alert| alert["state"] == "firing")
+        .collect();
+    let request = api(cx, "url", Method::GET, "/api/v1/targets")?.query(&[("state", "active")]);
+    let found = data(cx, request).await?;
+    let down: Vec<&Value> = found["activeTargets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|target| target["health"] == "down")
+        .collect();
+    let now = Seen {
+        firing: firing.iter().map(key).collect(),
+        down: down.iter().map(|target| target_key(target)).collect(),
+    };
+    let mut events = Vec::new();
+    if let Some(seen) = &seen {
+        events.extend(
+            firing
+                .iter()
+                .filter(|alert| !seen.firing.contains(&key(alert)))
+                .map(event),
+        );
+        events.extend(
+            seen.firing
+                .iter()
+                .filter(|key| !now.firing.contains(key))
+                .map(|key| resolved(key)),
+        );
+        events.extend(
+            down.iter()
+                .filter(|target| !seen.down.contains(&target_key(target)))
+                .map(|target| target_down(target)),
+        );
+    }
+    Ok(Poll {
+        events,
+        cursor: Some(json!(now).to_string()),
+    })
+}
+
+fn target_key(target: &Value) -> String {
+    target["scrapeUrl"].as_str().unwrap_or_default().to_owned()
+}
+
+/// A firing alert's key holds its labels, which is all that is left once it stops.
+fn resolved(key: &str) -> Event {
+    let (labels, active) = key.rsplit_once('@').unwrap_or((key, ""));
+    let labels: Value = serde_json::from_str(labels).unwrap_or_default();
+    let name = labels["alertname"].as_str().unwrap_or("alert");
+    Event {
+        kind: "alert.resolved",
+        id: format!("{key}@resolved"),
+        summary: format!("{name} resolved").chars().take(200).collect(),
+        data: json!({"name": name, "labels": labels, "active_since": active}),
+    }
+}
+
+fn target_down(target: &Value) -> Event {
+    let instance = target["labels"]["instance"].as_str().unwrap_or("a target");
+    let error = target["lastError"]
+        .as_str()
+        .filter(|error| !error.is_empty());
+    Event {
+        kind: "target.down",
+        // Down again after recovering is a new event.
+        id: format!(
+            "{}@{}",
+            target_key(target),
+            target["lastScrape"].as_str().unwrap_or_default()
+        ),
+        summary: format!(
+            "{instance} is down{}",
+            error.map(|error| format!(": {error}")).unwrap_or_default()
+        )
+        .chars()
+        .take(200)
+        .collect(),
+        data: json!({
+            "job": target["labels"]["job"],
+            "instance": instance,
+            "last_error": error,
+            "last_scrape": target["lastScrape"],
+        }),
+    }
 }
 
 /// An alert's identity: its labels and when it became active, so firing again is new.
@@ -534,30 +626,44 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn poll_reports_an_alert_once_when_it_starts_firing() {
+    async fn poll_reports_firing_resolved_and_down_once_each() {
         let firing = recorded("alerts");
+        let none = json!({"status": "success", "data": {"alerts": []}});
+        let targets = recorded("targets");
+        let healthy = json!({"status": "success", "data": {"activeTargets": []}});
+        let alerts = "/api/v1/alerts";
+        let active = "/api/v1/targets?state=active";
         let fixture = Fixture::start(vec![
-            Exchange::new(
-                "GET",
-                "/api/v1/alerts",
-                200,
-                json!({"status": "success", "data": {"alerts": []}}),
-            ),
-            Exchange::new("GET", "/api/v1/alerts", 200, firing.clone()),
-            Exchange::new("GET", "/api/v1/alerts", 200, firing),
+            Exchange::new("GET", alerts, 200, none.clone()),
+            Exchange::new("GET", active, 200, healthy.clone()),
+            Exchange::new("GET", alerts, 200, firing.clone()),
+            Exchange::new("GET", active, 200, targets.clone()),
+            Exchange::new("GET", alerts, 200, firing),
+            Exchange::new("GET", active, 200, targets),
+            Exchange::new("GET", alerts, 200, none),
+            Exchange::new("GET", active, 200, healthy),
         ])
         .await;
         let cx = cx(&fixture, &[]);
         let quiet = Prometheus.poll(&cx, None).await.unwrap();
         assert!(quiet.events.is_empty());
         let fired = Prometheus.poll(&cx, quiet.cursor.as_deref()).await.unwrap();
-        assert_eq!(fired.events.len(), 1);
+        let kinds: Vec<&str> = fired.events.iter().map(|event| event.kind).collect();
+        assert_eq!(kinds, ["alert.firing", "target.down"]);
         assert_eq!(
             fired.events[0].summary,
             "TargetDown is firing: nas.lan:9100 is down"
         );
+        assert!(fired.events[1].summary.starts_with("nas.lan:9100 is down"));
         let again = Prometheus.poll(&cx, fired.cursor.as_deref()).await.unwrap();
         assert!(again.events.is_empty());
+        let cleared = Prometheus.poll(&cx, again.cursor.as_deref()).await.unwrap();
+        assert_eq!(cleared.events.len(), 1);
+        assert_eq!(cleared.events[0].kind, "alert.resolved");
+        assert_eq!(cleared.events[0].summary, "TargetDown resolved");
+        assert_eq!(cleared.events[0].data["labels"]["instance"], "nas.lan:9100");
+        let declared: Vec<&str> = MANIFEST.events.iter().map(|spec| spec.kind).collect();
+        assert!(kinds.iter().all(|kind| declared.contains(kind)));
         fixture.finish().await;
     }
 
