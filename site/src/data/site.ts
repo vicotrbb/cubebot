@@ -1,8 +1,8 @@
 export const repo = 'https://github.com/vicotrbb/cubebot'
 export const sponsor = 'https://github.com/sponsors/vicotrbb'
 export const install = 'curl -fsSL https://cubebot.io/install.sh | bash'
-export const version = 'v0.7.0'
-export const released = '2026-11-28'
+export const version = 'v0.7.1'
+export const released = '2026-11-30'
 
 export const docs = {
   manifesto: `${repo}/blob/main/MANIFESTO.md`,
@@ -158,6 +158,14 @@ export const next = [
 ] as const
 
 export const releases = [
+  {
+    tag: 'v0.7.1',
+    date: '2026-11-30',
+    title: 'Doom for every agent',
+    items: [
+      'Agents made before v0.5.3 get the Doom launcher and any later taskbar changes, since the taskbar is read from the image instead of a copy kept in the workspace',
+    ],
+  },
   {
     tag: 'v0.7.0',
     date: '2026-11-28',
