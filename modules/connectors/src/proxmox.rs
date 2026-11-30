@@ -6,7 +6,7 @@ use crate::{
     Level, Manifest, PRIVATE_ADDRESS, Poll, Risk, Step, ToolSpec,
 };
 use reqwest::{Method, RequestBuilder};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 const TASKS: usize = 50;
@@ -94,11 +94,23 @@ static MANIFEST: Manifest = Manifest {
             input: r#"{"type":"object","properties":{"node":{"type":"string"},"vmid":{"type":"integer","minimum":100},"kind":{"type":"string","enum":["qemu","lxc"]},"name":{"type":"string","description":"Letters, digits, - and _, starting with a letter."},"description":{"type":"string"}},"required":["node","vmid","kind","name"],"additionalProperties":false}"#,
         },
     ],
-    events: &[EventSpec {
-        kind: "task.failed",
-        description: "A cluster task, such as a backup, ended with an error.",
-        product: None,
-    }],
+    events: &[
+        EventSpec {
+            kind: "task.failed",
+            description: "A cluster task, such as a backup, ended with an error.",
+            product: None,
+        },
+        EventSpec {
+            kind: "guest.stopped",
+            description: "A running VM or container stopped, whether shut down or crashed.",
+            product: None,
+        },
+        EventSpec {
+            kind: "node.offline",
+            description: "A cluster node stopped answering.",
+            product: None,
+        },
+    ],
     level: Level::Read,
     guide: &[
         Step {
@@ -188,21 +200,7 @@ impl Connector for Proxmox {
 
     /// Tasks that failed and ended after the newest end time seen.
     fn poll<'a>(&'a self, cx: &'a Context, cursor: Option<&'a str>) -> Answer<'a, Poll> {
-        Box::pin(async move {
-            let tasks = tasks(cx).await?;
-            let since: u64 = cursor.and_then(|cursor| cursor.parse().ok()).unwrap_or(0);
-            let ended = |task: &Value| task["ended"].as_u64().unwrap_or(0);
-            let newest = tasks.iter().map(ended).max().unwrap_or(since).max(since);
-            let events = tasks
-                .iter()
-                .filter(|task| cursor.is_some() && ended(task) > since && failed(task))
-                .map(event)
-                .collect();
-            Ok(Poll {
-                events,
-                cursor: Some(newest.to_string()),
-            })
-        })
+        Box::pin(poll(cx, cursor))
     }
 }
 
@@ -314,6 +312,94 @@ async fn tasks(cx: &Context) -> Result<Vec<Value>, Error> {
             })
         })
         .collect())
+}
+
+/// The newest task end, and the guests running and nodes online at the last poll.
+#[derive(Deserialize, Serialize)]
+struct Seen {
+    ended: u64,
+    running: Vec<String>,
+    online: Vec<String>,
+}
+
+async fn poll(cx: &Context, cursor: Option<&str>) -> Result<Poll, Error> {
+    // An unreadable cursor starts over quietly rather than reporting everything as new.
+    let seen: Option<Seen> = cursor.and_then(|cursor| serde_json::from_str(cursor).ok());
+    let tasks = tasks(cx).await?;
+    let found = data(cx, Method::GET, "/cluster/resources", None).await?;
+    let resources = found.as_array().map(Vec::as_slice).unwrap_or_default();
+    let ended = |task: &Value| task["ended"].as_u64().unwrap_or(0);
+    let since = seen.as_ref().map_or(0, |seen| seen.ended);
+    let ids = |wanted: fn(&Value) -> bool| {
+        resources
+            .iter()
+            .filter(|item| wanted(item))
+            .filter_map(|item| item["id"].as_str().map(str::to_owned))
+            .collect()
+    };
+    let now = Seen {
+        ended: tasks.iter().map(ended).max().unwrap_or(since).max(since),
+        running: ids(|item| guest(item) && item["status"] == "running"),
+        online: ids(|item| item["type"] == "node" && item["status"] == "online"),
+    };
+    let mut events = Vec::new();
+    if let Some(seen) = &seen {
+        events.extend(
+            tasks
+                .iter()
+                .filter(|task| ended(task) > since && failed(task))
+                .map(event),
+        );
+        let gone = |item: &&Value, before: &[String], after: &[String]| {
+            let id = item["id"].as_str().unwrap_or_default().to_owned();
+            before.contains(&id) && !after.contains(&id)
+        };
+        events.extend(
+            resources
+                .iter()
+                .filter(|item| gone(item, &seen.running, &now.running) && guest(item))
+                .map(|item| changed(item, "guest.stopped", now.ended)),
+        );
+        events.extend(
+            resources
+                .iter()
+                .filter(|item| gone(item, &seen.online, &now.online) && item["type"] == "node")
+                .map(|item| changed(item, "node.offline", now.ended)),
+        );
+    }
+    Ok(Poll {
+        events,
+        cursor: Some(json!(now).to_string()),
+    })
+}
+
+fn guest(item: &Value) -> bool {
+    matches!(item["type"].as_str(), Some("qemu" | "lxc"))
+}
+
+/// A guest that stopped or a node that went offline; `at` keeps a later repeat a new event.
+fn changed(item: &Value, kind: &'static str, at: u64) -> Event {
+    let id = item["id"].as_str().unwrap_or_default();
+    let name = item["name"]
+        .as_str()
+        .or(item["node"].as_str())
+        .unwrap_or(id);
+    let status = item["status"].as_str().unwrap_or("unknown");
+    Event {
+        kind,
+        id: format!("{id}@{kind}@{at}"),
+        summary: format!("{name} ({id}) is {status}")
+            .chars()
+            .take(200)
+            .collect(),
+        data: json!({
+            "id": id,
+            "name": name,
+            "node": item["node"],
+            "type": item["type"],
+            "status": status,
+        }),
+    }
 }
 
 fn event(task: &Value) -> Event {
@@ -507,29 +593,45 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn poll_reports_a_failed_task_once() {
+    async fn poll_reports_failed_tasks_stopped_guests_and_offline_nodes_once() {
+        let tasks = "/api2/json/cluster/tasks";
+        let resources = "/api2/json/cluster/resources";
+        let node = |status: &str| json!({"id": "node/pve2", "type": "node", "node": "pve2", "status": status});
+        let mut before = recorded("resources");
+        before["data"][1]["status"] = json!("running");
+        before["data"].as_array_mut().unwrap().push(node("online"));
+        let mut after = recorded("resources");
+        after["data"].as_array_mut().unwrap().push(node("offline"));
         let fixture = Fixture::start(vec![
             Exchange::new(
                 "GET",
-                "/api2/json/cluster/tasks",
+                tasks,
                 200,
                 json!({"data": [recorded("tasks")["data"][1]]}),
             ),
-            Exchange::new("GET", "/api2/json/cluster/tasks", 200, recorded("tasks")),
-            Exchange::new("GET", "/api2/json/cluster/tasks", 200, recorded("tasks")),
+            Exchange::new("GET", resources, 200, before),
+            Exchange::new("GET", tasks, 200, recorded("tasks")),
+            Exchange::new("GET", resources, 200, after.clone()),
+            Exchange::new("GET", tasks, 200, recorded("tasks")),
+            Exchange::new("GET", resources, 200, after),
         ])
         .await;
         let cx = cx(&fixture);
         let start = Proxmox.poll(&cx, None).await.unwrap();
         assert!(start.events.is_empty());
         let polled = Proxmox.poll(&cx, start.cursor.as_deref()).await.unwrap();
-        assert_eq!(polled.events.len(), 1);
+        let kinds: Vec<&str> = polled.events.iter().map(|event| event.kind).collect();
+        assert_eq!(kinds, ["task.failed", "guest.stopped", "node.offline"]);
         assert_eq!(
             polled.events[0].summary,
             "vzdump of 101 failed on pve: ERROR: job failed with err -5 - Input/output error"
         );
+        assert_eq!(polled.events[1].summary, "jellyfin (lxc/200) is stopped");
+        assert_eq!(polled.events[2].summary, "pve2 (node/pve2) is offline");
         let again = Proxmox.poll(&cx, polled.cursor.as_deref()).await.unwrap();
         assert!(again.events.is_empty());
+        let declared: Vec<&str> = MANIFEST.events.iter().map(|spec| spec.kind).collect();
+        assert!(kinds.iter().all(|kind| declared.contains(kind)));
         fixture.finish().await;
     }
 
