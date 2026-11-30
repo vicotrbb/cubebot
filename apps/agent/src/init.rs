@@ -185,7 +185,11 @@ fn start_desktop(uid: u32, gid: u32, cookie: &[u8], host: Host) -> io::Result<()
         Err(error) if error.raw_os_error() != Some(Errno::ECHILD as i32) => return Err(error),
         _ => (),
     }
-    client("/usr/bin/tint2").spawn()?;
+    // Named, because without -c tint2 copies the image's taskbar to ~/.config on the workspace disk on first start and
+    // reads that copy ever after, so an agent made before an upgrade would never see the upgrade's launchers.
+    client("/usr/bin/tint2")
+        .args(["-c", "/etc/xdg/tint2/tint2rc"])
+        .spawn()?;
     let input = crate::desktop::x11::connect(0, cookie)?;
     input.focus()?;
     crate::desktop::start(crate::desktop::x11::connect(0, cookie)?, input, host)?;
