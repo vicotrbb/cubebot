@@ -6,7 +6,7 @@ use crate::{
     Level, Manifest, Poll, Risk, Step, ToolSpec,
 };
 use reqwest::{Method, RequestBuilder};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 const SENTRY: &str = "https://sentry.io";
@@ -72,11 +72,23 @@ static MANIFEST: Manifest = Manifest {
             input: r#"{"type":"object","properties":{"issue":{"type":"string"},"status":{"type":"string","enum":["resolved","ignored","unresolved"]},"assign_to":{"type":"string","description":"Empty to unassign."}},"required":["issue"],"additionalProperties":false}"#,
         },
     ],
-    events: &[EventSpec {
-        kind: "issue.created",
-        description: "A new issue was first seen.",
-        product: None,
-    }],
+    events: &[
+        EventSpec {
+            kind: "issue.created",
+            description: "A new issue was first seen.",
+            product: None,
+        },
+        EventSpec {
+            kind: "issue.regressed",
+            description: "A resolved issue happened again.",
+            product: None,
+        },
+        EventSpec {
+            kind: "issue.escalating",
+            description: "An issue's events rose well above its usual rate.",
+            product: None,
+        },
+    ],
     level: Level::Write,
     guide: &[Step {
         title: "Create a personal token",
@@ -135,30 +147,7 @@ impl Connector for Sentry {
 
     /// Issues first seen after the newest one seen before.
     fn poll<'a>(&'a self, cx: &'a Context, cursor: Option<&'a str>) -> Answer<'a, Poll> {
-        Box::pin(async move {
-            let query = [("query", "is:unresolved"), ("sort", "new"), ("limit", "25")];
-            let found = cx
-                .json(api(cx, Method::GET, "/issues/")?.query(&query))
-                .await?;
-            let issues = found.as_array().map(Vec::as_slice).unwrap_or_default();
-            let first_seen =
-                |issue: &Value| issue["firstSeen"].as_str().unwrap_or_default().to_owned();
-            let newest = issues.iter().map(first_seen).max();
-            let events = match cursor {
-                Some(since) => issues
-                    .iter()
-                    .filter(|issue| first_seen(issue).as_str() > since)
-                    .map(event)
-                    .collect(),
-                None => Vec::new(),
-            };
-            Ok(Poll {
-                events,
-                cursor: newest
-                    .or_else(|| cursor.map(str::to_owned))
-                    .or(Some(String::new())),
-            })
-        })
+        Box::pin(poll(cx, cursor))
     }
 }
 
@@ -201,12 +190,87 @@ fn issue(issue: &Value) -> Value {
     })
 }
 
-fn event(found: &Value) -> Event {
+/// The newest first-seen time, and the issues already reported as regressed or escalating.
+#[derive(Deserialize, Serialize)]
+struct Seen {
+    first_seen: String,
+    flagged: Vec<String>,
+}
+
+async fn poll(cx: &Context, cursor: Option<&str>) -> Result<Poll, Error> {
+    // An unreadable cursor starts over quietly rather than reporting everything as new.
+    let seen: Option<Seen> = cursor.and_then(|cursor| serde_json::from_str(cursor).ok());
+    let newest = unresolved(cx, "new").await?;
+    // shortcut: the 50 issues seen most recently; one that regresses below them waits its turn.
+    let recent = unresolved(cx, "date").await?;
+    let first_seen = |issue: &Value| issue["firstSeen"].as_str().unwrap_or_default().to_owned();
+    let flag = |issue: &Value| {
+        let substatus = issue["substatus"].as_str().unwrap_or_default();
+        matches!(substatus, "regressed" | "escalating")
+            .then(|| format!("{}@{substatus}", issue["id"].as_str().unwrap_or_default()))
+    };
+    let now = Seen {
+        first_seen: newest
+            .iter()
+            .map(first_seen)
+            .max()
+            .or_else(|| seen.as_ref().map(|seen| seen.first_seen.clone()))
+            .unwrap_or_default(),
+        flagged: recent.iter().filter_map(flag).collect(),
+    };
+    let mut events = Vec::new();
+    if let Some(seen) = &seen {
+        events.extend(
+            newest
+                .iter()
+                .filter(|issue| first_seen(issue) > seen.first_seen)
+                .map(|issue| event(issue, "issue.created")),
+        );
+        events.extend(recent.iter().filter_map(|issue| {
+            let key = flag(issue).filter(|key| !seen.flagged.contains(key))?;
+            let kind = if key.ends_with("@regressed") {
+                "issue.regressed"
+            } else {
+                "issue.escalating"
+            };
+            Some(event(issue, kind))
+        }));
+    }
+    Ok(Poll {
+        events,
+        cursor: Some(json!(now).to_string()),
+    })
+}
+
+/// Unresolved issues, newest first by `new` (first seen) or `date` (last seen).
+async fn unresolved(cx: &Context, sort: &str) -> Result<Vec<Value>, Error> {
+    let limit = if sort == "new" { "25" } else { "50" };
+    let query = [("query", "is:unresolved"), ("sort", sort), ("limit", limit)];
+    let found = cx
+        .json(api(cx, Method::GET, "/issues/")?.query(&query))
+        .await?;
+    Ok(found.as_array().cloned().unwrap_or_default())
+}
+
+fn event(found: &Value, kind: &'static str) -> Event {
+    let id = found["id"].as_str().unwrap_or_default();
     Event {
-        kind: "issue.created",
-        id: found["id"].as_str().unwrap_or_default().into(),
+        kind,
+        // A new issue has one id; regressing or escalating again later is a new event.
+        id: match kind {
+            "issue.created" => id.into(),
+            _ => format!(
+                "{id}@{kind}@{}",
+                found["lastSeen"].as_str().unwrap_or_default()
+            ),
+        },
         summary: format!(
-            "{} in {}: {}",
+            "{}{} in {}: {}",
+            match kind {
+                "issue.regressed" => "Regressed: ",
+                "issue.escalating" => "Escalating: ",
+                _ => "",
+            },
             found["shortId"].as_str().unwrap_or("New issue"),
             found["project"]["slug"].as_str().unwrap_or("Sentry"),
             found["title"].as_str().unwrap_or_default()
@@ -383,24 +447,48 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn poll_reports_issues_first_seen_after_the_newest_one_known() {
+    async fn poll_reports_new_regressed_and_escalating_issues_once() {
         let issues = recorded("issues");
-        let path = format!("/sentry.io{ORG}/issues/?query=is%3Aunresolved&sort=new&limit=25");
+        let mut regressed = issues[1].clone();
+        regressed["substatus"] = json!("regressed");
+        let mut escalating = issues[0].clone();
+        escalating["substatus"] = json!("escalating");
+        let new = format!("/sentry.io{ORG}/issues/?query=is%3Aunresolved&sort=new&limit=25");
+        let date = format!("/sentry.io{ORG}/issues/?query=is%3Aunresolved&sort=date&limit=50");
         let fixture = Fixture::start(vec![
-            Exchange::new("GET", &path, 200, json!([issues[1]])),
-            Exchange::new("GET", &path, 200, issues),
+            Exchange::new("GET", &new, 200, json!([issues[1]])),
+            Exchange::new("GET", &date, 200, json!([issues[1]])),
+            Exchange::new("GET", &new, 200, issues.clone()),
+            Exchange::new("GET", &date, 200, json!([escalating, regressed])),
+            Exchange::new("GET", &new, 200, issues),
+            Exchange::new("GET", &date, 200, json!([escalating, regressed])),
         ])
         .await;
         let cx = cx(&fixture, None);
         let start = Sentry.poll(&cx, None).await.unwrap();
         assert!(start.events.is_empty());
-        assert_eq!(start.cursor.as_deref(), Some("2026-11-28T09:01:12.000000Z"));
+        assert!(
+            start
+                .cursor
+                .as_deref()
+                .unwrap()
+                .contains("2026-11-28T09:01:12.000000Z")
+        );
         let polled = Sentry.poll(&cx, start.cursor.as_deref()).await.unwrap();
-        assert_eq!(polled.events.len(), 1);
+        let kinds: Vec<&str> = polled.events.iter().map(|event| event.kind).collect();
+        assert_eq!(
+            kinds,
+            ["issue.created", "issue.escalating", "issue.regressed"]
+        );
         assert_eq!(
             polled.events[0].summary,
             "API-3F in api: KeyError: 'currency'"
         );
+        assert!(polled.events[2].summary.starts_with("Regressed: "));
+        let again = Sentry.poll(&cx, polled.cursor.as_deref()).await.unwrap();
+        assert!(again.events.is_empty());
+        let declared: Vec<&str> = MANIFEST.events.iter().map(|spec| spec.kind).collect();
+        assert!(kinds.iter().all(|kind| declared.contains(kind)));
         fixture.finish().await;
     }
 
