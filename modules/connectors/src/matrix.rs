@@ -78,6 +78,11 @@ static MANIFEST: Manifest = Manifest {
             product: None,
         },
         EventSpec {
+            kind: "message.mentioned",
+            description: "A message mentions the account; it also counts as a message received.",
+            product: None,
+        },
+        EventSpec {
             kind: "room.invited",
             description: "The account was invited to a room.",
             product: None,
@@ -289,6 +294,17 @@ async fn send_message(cx: &Context, input: Value) -> Result<Value, Error> {
 }
 
 /// The sync's messages from others and its invitations, as events.
+/// Clients list who a message mentions in `m.mentions`; older ones only write the user id.
+fn mentions(event: &Value, me: &str) -> bool {
+    let listed = event["content"]["m.mentions"]["user_ids"]
+        .as_array()
+        .is_some_and(|ids| ids.iter().any(|id| id == me));
+    listed
+        || event["content"]["body"]
+            .as_str()
+            .is_some_and(|body| body.contains(me))
+}
+
 fn happened(synced: &Value, me: &str) -> Vec<Event> {
     let mut events = Vec::new();
     let joined = synced["rooms"]["join"].as_object().into_iter().flatten();
@@ -299,17 +315,27 @@ fn happened(synced: &Value, me: &str) -> Vec<Event> {
         {
             let mut data = message(event);
             data["room"] = json!(room);
+            let summary: String = format!(
+                "{} in {room}: {}",
+                event["sender"].as_str().unwrap_or_default(),
+                data["text"].as_str().unwrap_or_default()
+            )
+            .chars()
+            .take(200)
+            .collect();
+            let id = event["event_id"].as_str().unwrap_or_default();
+            if mentions(event, me) {
+                events.push(Event {
+                    kind: "message.mentioned",
+                    id: format!("{id}@mention"),
+                    summary: summary.clone(),
+                    data: data.clone(),
+                });
+            }
             events.push(Event {
                 kind: "message.received",
-                id: event["event_id"].as_str().unwrap_or_default().into(),
-                summary: format!(
-                    "{} in {room}: {}",
-                    event["sender"].as_str().unwrap_or_default(),
-                    data["text"].as_str().unwrap_or_default()
-                )
-                .chars()
-                .take(200)
-                .collect(),
+                id: id.into(),
+                summary,
                 data,
             });
         }
@@ -482,6 +508,24 @@ mod tests {
             format!("@victor:lab.local in {ROOM}: @cubebot restart Jellyfin please")
         );
         fixture.finish().await;
+    }
+
+    #[test]
+    fn a_message_that_mentions_the_account_is_reported_as_a_mention_too() {
+        let synced = recorded("sync_mention");
+        let events = happened(&synced, "@cubebot:lab.local");
+        let kinds: Vec<&str> = events.iter().map(|event| event.kind).collect();
+        assert_eq!(
+            kinds,
+            ["message.mentioned", "message.received", "message.received"]
+        );
+        assert_eq!(
+            events[0].summary,
+            format!("@victor:lab.local in {ROOM}: cubebot: is the NAS backed up?")
+        );
+        assert_ne!(events[0].id, events[1].id);
+        let declared: Vec<&str> = MANIFEST.events.iter().map(|spec| spec.kind).collect();
+        assert!(kinds.iter().all(|kind| declared.contains(kind)));
     }
 
     #[tokio::test]
