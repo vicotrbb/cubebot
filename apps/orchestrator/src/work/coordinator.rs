@@ -7,7 +7,8 @@ use crate::{
 };
 use cubebot_protocol::runtime::{ProviderKind, TokenUsage};
 use cubebot_providers::{
-    Anthropic, Event, Gemini, Grok, Message, OpenAi, OpenRouter, Provider, Request, Usage,
+    Anthropic, Compatible, Event, Gemini, Grok, Message, OpenAi, OpenRouter, Provider, Request,
+    Usage,
 };
 use futures_util::StreamExt;
 use reqwest::Url;
@@ -263,6 +264,13 @@ async fn through(
         }
         ProviderKind::Grok => {
             complete(made(vendor, Grok::new, Grok::for_loopback_tests), request).await
+        }
+        ProviderKind::OpenaiCompatible => {
+            complete(
+                made(vendor, Compatible::new, Compatible::for_loopback_tests),
+                request,
+            )
+            .await
         }
         ProviderKind::Chatgpt => {
             complete(

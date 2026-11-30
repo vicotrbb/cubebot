@@ -1,7 +1,7 @@
-use super::{Connections, For, administrator, key_valid};
+use super::{Connections, For, administrator, provider_key_valid};
 use crate::identity::{Actor, IdentityError};
 use cubebot_protocol::runtime::ProviderKind;
-use cubebot_providers::{Anthropic, Gemini, Grok, OpenAi, OpenRouter, Provider};
+use cubebot_providers::{Anthropic, Compatible, Gemini, Grok, OpenAi, OpenRouter, Provider};
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -81,6 +81,13 @@ pub(super) async fn listed(
             list(configured(Gemini::new, Gemini::for_loopback_tests), key).await
         }
         ProviderKind::Grok => list(configured(Grok::new, Grok::for_loopback_tests), key).await,
+        ProviderKind::OpenaiCompatible => {
+            list(
+                configured(Compatible::new, Compatible::for_loopback_tests),
+                key,
+            )
+            .await
+        }
         ProviderKind::Chatgpt => {
             list(
                 configured(OpenAi::chatgpt, OpenAi::chatgpt_for_loopback_tests),
@@ -153,7 +160,7 @@ impl Connections {
             return Ok(token);
         }
         if let Some(key) = &input.api_key {
-            return if key_valid(key) {
+            return if provider_key_valid(input.provider, key) {
                 Ok(key.clone())
             } else {
                 Err(IdentityError::InvalidInput)

@@ -790,7 +790,10 @@ fn validate(input: &ConfigureProvider) -> Result<(), IdentityError> {
         || input.expected_revision < 0
         || input.model.is_empty()
         || input.model.len() > 128
-        || !input.api_key.as_deref().is_none_or(key_valid)
+        || !input
+            .api_key
+            .as_deref()
+            .is_none_or(|key| provider_key_valid(input.provider, key))
         || !input
             .context_window
             .map_or(input.provider == ProviderKind::Anthropic, |window| {
@@ -811,6 +814,13 @@ fn validate(input: &ConfigureProvider) -> Result<(), IdentityError> {
 
 pub(crate) fn key_valid(key: &str) -> bool {
     (1..=4096).contains(&key.len()) && key.bytes().all(|byte| byte.is_ascii_graphic())
+}
+
+/// A server of one's own carries its address in the key, so that must be a plain web address.
+pub(crate) fn provider_key_valid(provider: ProviderKind, key: &str) -> bool {
+    key_valid(key)
+        && (provider != ProviderKind::OpenaiCompatible
+            || cubebot_providers::Endpoint::parse(key).is_ok())
 }
 
 async fn current_access(

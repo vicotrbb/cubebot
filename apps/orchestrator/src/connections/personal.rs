@@ -67,6 +67,8 @@ impl Connections {
             || key.is_empty()
             || key.len() > 4096
             || key.chars().any(char::is_control)
+            || (provider == ProviderKind::OpenaiCompatible
+                && cubebot_providers::Endpoint::parse(key).is_err())
             || !window_ok
         {
             return Err(IdentityError::InvalidInput);

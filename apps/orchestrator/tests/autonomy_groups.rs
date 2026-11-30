@@ -373,6 +373,12 @@ async fn owners_bring_their_own_provider_keys() {
             .await,
         Err(IdentityError::InvalidInput)
     ));
+    assert!(matches!(
+        connections
+            .save_personal_provider(ada.id, ProviderKind::OpenaiCompatible, &key)
+            .await,
+        Err(IdentityError::InvalidInput)
+    ));
     connections
         .save_personal_provider(ada.id, ProviderKind::Anthropic, &key)
         .await

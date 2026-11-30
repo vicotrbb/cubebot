@@ -266,3 +266,52 @@ async fn about_reports_the_running_installation_and_its_default_model() {
     assert_eq!(about.provider.as_deref(), Some("anthropic"));
     assert_eq!(about.model.as_deref(), Some("default-model"));
 }
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn a_server_of_ones_own_needs_its_address_in_the_key() {
+    use cubebot_protocol::runtime::ProviderKind::OpenaiCompatible;
+    let pool = support::database().await;
+    let identity = Identity::new(pool.clone());
+    identity
+        .bootstrap("admin", "administrator password")
+        .await
+        .unwrap();
+    let session = identity
+        .login("admin", "administrator password")
+        .await
+        .unwrap();
+    let admin = identity.authenticate(&session.token).await.unwrap();
+    let connections = Connections::new(pool.clone(), Credentials::new([7; 32]));
+    let configure = |key: &str| ConfigureProvider {
+        request_id: Uuid::new_v4(),
+        expected_revision: 0,
+        provider: OpenaiCompatible,
+        model: "qwen3:8b".into(),
+        context_window: Some(32_768),
+        api_key: Some(key.into()),
+        access: None,
+        reasoning_effort: None,
+    };
+    for refused in [
+        "sk-only-a-key",
+        r#"{"url":"file:///etc/passwd"}"#,
+        r#"{"url":"http://user:pass@ollama:11434"}"#,
+    ] {
+        assert!(matches!(
+            connections.configure(&admin, &configure(refused)).await,
+            Err(IdentityError::InvalidInput)
+        ));
+    }
+    let credential = r#"{"url":"http://192.168.1.20:11434"}"#;
+    let configured = connections
+        .configure(&admin, &configure(credential))
+        .await
+        .unwrap();
+    assert_eq!(configured.revision, 1);
+    let stored: Vec<u8> = sqlx::query_scalar("SELECT credential FROM provider_connection")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(!stored.windows(12).any(|bytes| bytes == b"192.168.1.20"));
+}

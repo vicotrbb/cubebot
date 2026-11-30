@@ -78,6 +78,9 @@ pub enum ProviderKind {
     /// A MiniMax M Plan key: personal like a signed-in plan, though the key itself does not expire.
     MinimaxPlan,
     MinimaxPlanCn,
+    /// A server of the installation's own that speaks OpenAI's chat completions, such as Ollama or
+    /// vLLM; the key is `{"url":"…","key":"…"}`, so its address is sealed with it.
+    OpenaiCompatible,
 }
 impl ProviderKind {
     pub fn as_str(self) -> &'static str {
@@ -93,6 +96,7 @@ impl ProviderKind {
             Self::MinimaxCn => "minimax_cn",
             Self::MinimaxPlan => "minimax_plan",
             Self::MinimaxPlanCn => "minimax_plan_cn",
+            Self::OpenaiCompatible => "openai_compatible",
         }
     }
     /// A person's plan: personal, held in `provider_subscriptions` rather than as an installation key.
@@ -115,6 +119,7 @@ impl ProviderKind {
             Self::MinimaxCn,
             Self::MinimaxPlan,
             Self::MinimaxPlanCn,
+            Self::OpenaiCompatible,
         ]
         .into_iter()
         .find(|kind| kind.as_str() == value)
@@ -161,6 +166,8 @@ impl ProviderKind {
             Self::Anthropic => &[Low, Medium, High, Xhigh, Max],
             Self::Gemini => &[Minimal, Low, Medium, High, Xhigh],
             Self::Grok => &[Low, Medium, High, Xhigh],
+            // Sent only when chosen; servers that serve reasoning models such as gpt-oss take these.
+            Self::OpenaiCompatible => &[Low, Medium, High],
             Self::Supergrok
             | Self::Minimax
             | Self::MinimaxCn
@@ -863,6 +870,10 @@ mod tests {
         );
         assert!(ProviderKind::MinimaxPlan.subscription() && !ProviderKind::Minimax.subscription());
         assert_eq!(ProviderKind::parse("palm"), None);
+        assert_eq!(
+            ProviderKind::parse("openai_compatible"),
+            Some(ProviderKind::OpenaiCompatible)
+        );
     }
 
     #[test]

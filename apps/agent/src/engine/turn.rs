@@ -8,8 +8,8 @@ use cubebot_protocol::{
     terminal::Outcome,
 };
 use cubebot_providers::{
-    Anthropic, Error, Event as ProviderEvent, FunctionCall, Gemini, Grok, Limits, Message, OpenAi,
-    OpenRouter, Provider, Reply, Request, Tool, Usage,
+    Anthropic, Compatible, Error, Event as ProviderEvent, FunctionCall, Gemini, Grok, Limits,
+    Message, OpenAi, OpenRouter, Provider, Reply, Request, Tool, Usage,
 };
 use futures_util::{StreamExt, stream::FuturesUnordered};
 use std::{
@@ -150,6 +150,18 @@ pub(super) async fn run(
         }
         ProviderKind::Gemini => {
             let provider = configured(Gemini::new, Gemini::for_loopback_tests);
+            start(
+                provider,
+                &turn,
+                &mut run,
+                &store,
+                (tools, knowledge),
+                cancel,
+            )
+            .await
+        }
+        ProviderKind::OpenaiCompatible => {
+            let provider = configured(Compatible::new, Compatible::for_loopback_tests);
             start(
                 provider,
                 &turn,

@@ -458,7 +458,7 @@ async fn listed(provider: &str) -> Result<Vec<Price>, Error> {
         Some(ProviderKind::Openrouter) => OpenRouter::new()?.prices().await,
         Some(ProviderKind::Gemini) => Gemini::new()?.prices().await,
         Some(ProviderKind::Minimax) => Anthropic::minimax()?.prices().await,
-        // A plan has no per-token price, and Grok reports its own cost.
+        // A plan has no per-token price, Grok reports its own cost, and a server of one's own is free.
         // shortcut: mainland MiniMax bills in yuan, so its turns stay unpriced; convert if anyone needs those estimates.
         Some(
             ProviderKind::Grok
@@ -466,7 +466,8 @@ async fn listed(provider: &str) -> Result<Vec<Price>, Error> {
             | ProviderKind::Supergrok
             | ProviderKind::MinimaxCn
             | ProviderKind::MinimaxPlan
-            | ProviderKind::MinimaxPlanCn,
+            | ProviderKind::MinimaxPlanCn
+            | ProviderKind::OpenaiCompatible,
         ) => Ok(Vec::new()),
         None => Err(Error::Unavailable),
     }
