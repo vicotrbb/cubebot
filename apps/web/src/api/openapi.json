@@ -9600,7 +9600,8 @@
           "health",
           "finance",
           "notifications",
-          "data"
+          "data",
+          "web"
         ]
       },
       "ChangeEvent": {
@@ -13526,7 +13527,8 @@
           "minimax",
           "minimax_cn",
           "minimax_plan",
-          "minimax_plan_cn"
+          "minimax_plan_cn",
+          "openai_compatible"
         ]
       },
       "ProviderSummary": {

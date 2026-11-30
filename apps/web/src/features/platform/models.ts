@@ -39,4 +39,5 @@ export const PROVIDER_NAMES: Record<
   minimax_cn: 'MiniMax (mainland China)',
   minimax_plan: 'MiniMax M Plan',
   minimax_plan_cn: 'MiniMax M Plan (mainland China)',
+  openai_compatible: 'Self-hosted server',
 }
