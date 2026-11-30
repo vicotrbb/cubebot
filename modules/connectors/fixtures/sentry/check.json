@@ -1,0 +1,43 @@
+{
+  "config": {
+    "organization": "acme",
+    "url": "{origin}"
+  },
+  "credential": {
+    "kind": "fields",
+    "fields": {
+      "token": "sntryu_sentry-user-token"
+    }
+  },
+  "account": "Acme",
+  "exchanges": [
+    {
+      "method": "GET",
+      "path": "/api/0/organizations/acme/",
+      "body": {
+        "id": "4508",
+        "slug": "acme",
+        "status": {
+          "id": "active",
+          "name": "active"
+        },
+        "name": "Acme",
+        "dateCreated": "2025-02-11T14:02:11.311Z",
+        "isEarlyAdopter": false,
+        "require2FA": false,
+        "avatar": {
+          "avatarType": "letter_avatar",
+          "avatarUuid": null
+        },
+        "links": {
+          "organizationUrl": "https://acme.sentry.io",
+          "regionUrl": "https://us.sentry.io"
+        },
+        "hasAuthProvider": false,
+        "features": [
+          "performance-view"
+        ]
+      }
+    }
+  ]
+}

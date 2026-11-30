@@ -17,6 +17,7 @@ static ALL: &[&dyn Connector] = &[
     &crate::web_search::WebSearch,
     &crate::linear::Linear,
     &crate::devin::Devin,
+    &crate::sentry::Sentry,
     &crate::atlassian::Atlassian,
     &crate::asana::Asana,
     &crate::todoist::Todoist,

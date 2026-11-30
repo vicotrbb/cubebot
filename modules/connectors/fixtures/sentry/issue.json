@@ -1,0 +1,51 @@
+{
+  "id": "6012345678",
+  "shareId": null,
+  "shortId": "API-3F",
+  "title": "KeyError: 'currency'",
+  "culprit": "payments.ledger in post_entry",
+  "permalink": "https://acme.sentry.io/issues/6012345678/",
+  "logger": null,
+  "level": "error",
+  "status": "unresolved",
+  "statusDetails": {},
+  "substatus": "new",
+  "isPublic": false,
+  "platform": "python",
+  "project": {
+    "id": "4505",
+    "name": "api",
+    "slug": "api",
+    "platform": "python"
+  },
+  "type": "error",
+  "metadata": {
+    "type": "KeyError",
+    "value": "'currency'",
+    "filename": "payments/ledger.py",
+    "function": "post_entry"
+  },
+  "numComments": 0,
+  "assignedTo": null,
+  "isBookmarked": false,
+  "isSubscribed": true,
+  "subscriptionDetails": null,
+  "hasSeen": false,
+  "annotations": [],
+  "issueType": "error",
+  "issueCategory": "error",
+  "priority": "high",
+  "isUnhandled": true,
+  "count": "42",
+  "userCount": 7,
+  "firstSeen": "2026-11-30T13:10:44.000000Z",
+  "lastSeen": "2026-11-30T14:58:01.000000Z",
+  "stats": {
+    "24h": [
+      [
+        1796004000,
+        3
+      ]
+    ]
+  }
+}

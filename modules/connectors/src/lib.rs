@@ -44,6 +44,7 @@ pub mod pushover;
 pub mod readwise;
 pub mod rss;
 pub mod s3;
+pub mod sentry;
 pub mod sftp;
 pub mod slack;
 pub mod sql;
