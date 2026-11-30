@@ -1,0 +1,47 @@
+{
+  "type": "search",
+  "query": {
+    "original": "proxmox backup",
+    "more_results_available": true
+  },
+  "mixed": {
+    "type": "mixed",
+    "main": [
+      {
+        "type": "web",
+        "index": 0,
+        "all": false
+      }
+    ]
+  },
+  "web": {
+    "type": "search",
+    "results": [
+      {
+        "title": "Proxmox Backup Server documentation",
+        "url": "https://pbs.proxmox.com/docs/",
+        "is_source_local": false,
+        "is_source_both": false,
+        "description": "Proxmox Backup Server is an enterprise <strong>backup</strong> solution.",
+        "profile": {
+          "name": "Proxmox",
+          "url": "https://pbs.proxmox.com/docs/",
+          "long_name": "pbs.proxmox.com",
+          "img": ""
+        },
+        "language": "en",
+        "family_friendly": true,
+        "type": "search_result",
+        "subtype": "generic",
+        "meta_url": {
+          "scheme": "https",
+          "netloc": "pbs.proxmox.com",
+          "hostname": "pbs.proxmox.com",
+          "favicon": "",
+          "path": "\u203a docs"
+        }
+      }
+    ],
+    "family_friendly": true
+  }
+}

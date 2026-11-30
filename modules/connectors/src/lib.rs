@@ -31,6 +31,7 @@ pub mod home_assistant;
 pub mod http_api;
 pub mod hubspot;
 pub mod linear;
+pub mod matrix;
 pub mod microsoft;
 pub mod nextcloud;
 pub mod notion;
@@ -48,6 +49,7 @@ pub mod stripe;
 pub mod telegram;
 pub mod todoist;
 pub mod trello;
+pub mod web_search;
 pub mod whoop;
 pub mod zoom;
 

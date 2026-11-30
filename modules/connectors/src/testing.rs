@@ -60,7 +60,12 @@ impl Exchange {
             true => target,
             false => target.split('?').next().unwrap_or_default(),
         };
-        self.method == method && self.path == target
+        // A trailing `*` matches any rest, such as a generated transaction id.
+        let same = match self.path.strip_suffix('*') {
+            Some(prefix) => target.starts_with(prefix),
+            None => self.path == target,
+        };
+        self.method == method && same
     }
 
     fn answer(&self) -> Vec<u8> {
