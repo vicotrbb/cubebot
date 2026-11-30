@@ -1,0 +1,230 @@
+[
+  {
+    "id": 2,
+    "project": {
+      "id": 1,
+      "description": null,
+      "name": "homelab",
+      "name_with_namespace": "Administrator / homelab",
+      "path": "homelab",
+      "path_with_namespace": "root/homelab",
+      "created_at": "2026-11-30T15:30:39.474Z"
+    },
+    "author": {
+      "id": 1,
+      "username": "root",
+      "public_email": null,
+      "name": "Administrator",
+      "state": "active",
+      "locked": false,
+      "avatar_url": "https://www.gravatar.com/avatar/e3eea23092634ad283c011b38bd4a089fefee49a6caf22a32d8c5b6427c2c1a6?s=80&d=identicon",
+      "web_url": "http://localhost:8929/root"
+    },
+    "action_name": "marked",
+    "target_type": "Issue",
+    "target": {
+      "id": 1,
+      "iid": 1,
+      "project_id": 1,
+      "title": "Backups stopped running",
+      "description": "The nightly job has not run since Friday.",
+      "state": "opened",
+      "created_at": "2026-11-30T15:30:42.468Z",
+      "updated_at": "2026-11-30T15:31:01.472Z",
+      "closed_at": null,
+      "closed_by": null,
+      "labels": [
+        "backup"
+      ],
+      "milestone": null,
+      "assignees": [],
+      "author": {
+        "id": 1,
+        "username": "root",
+        "public_email": null,
+        "name": "Administrator",
+        "state": "active",
+        "locked": false,
+        "avatar_url": "https://www.gravatar.com/avatar/e3eea23092634ad283c011b38bd4a089fefee49a6caf22a32d8c5b6427c2c1a6?s=80&d=identicon",
+        "web_url": "http://localhost:8929/root"
+      },
+      "type": "ISSUE",
+      "assignee": null,
+      "user_notes_count": 1,
+      "merge_requests_count": 0,
+      "upvotes": 0,
+      "downvotes": 0,
+      "due_date": null,
+      "confidential": false,
+      "discussion_locked": null,
+      "issue_type": "issue",
+      "web_url": "http://localhost:8929/root/homelab/-/issues/1",
+      "time_stats": {
+        "time_estimate": 0,
+        "total_time_spent": 0,
+        "human_time_estimate": null,
+        "human_total_time_spent": null
+      },
+      "task_completion_status": {
+        "count": 0,
+        "completed_count": 0
+      },
+      "has_tasks": true,
+      "task_status": "0 of 0 checklist items completed",
+      "_links": {
+        "self": "http://localhost:8929/api/v4/projects/1/issues/1",
+        "notes": "http://localhost:8929/api/v4/projects/1/issues/1/notes",
+        "award_emoji": "http://localhost:8929/api/v4/projects/1/issues/1/award_emoji",
+        "project": "http://localhost:8929/api/v4/projects/1",
+        "closed_as_duplicate_of": null
+      },
+      "references": {
+        "short": "#1",
+        "relative": "#1",
+        "full": "root/homelab#1"
+      },
+      "severity": "UNKNOWN",
+      "moved_to_id": null,
+      "imported": false,
+      "imported_from": "none",
+      "service_desk_reply_to": null
+    },
+    "target_url": "http://localhost:8929/root/homelab/-/issues/1",
+    "body": "Backups stopped running",
+    "state": "pending",
+    "created_at": "2026-11-30T15:31:01.767Z",
+    "updated_at": "2026-11-30T15:31:01.767Z"
+  },
+  {
+    "id": 1,
+    "project": {
+      "id": 1,
+      "description": null,
+      "name": "homelab",
+      "name_with_namespace": "Administrator / homelab",
+      "path": "homelab",
+      "path_with_namespace": "root/homelab",
+      "created_at": "2026-11-30T15:30:39.474Z"
+    },
+    "author": {
+      "id": 1,
+      "username": "root",
+      "public_email": null,
+      "name": "Administrator",
+      "state": "active",
+      "locked": false,
+      "avatar_url": "https://www.gravatar.com/avatar/e3eea23092634ad283c011b38bd4a089fefee49a6caf22a32d8c5b6427c2c1a6?s=80&d=identicon",
+      "web_url": "http://localhost:8929/root"
+    },
+    "action_name": "assigned",
+    "target_type": "MergeRequest",
+    "target": {
+      "id": 1,
+      "iid": 1,
+      "project_id": 1,
+      "title": "Back up nightly",
+      "description": null,
+      "state": "opened",
+      "created_at": "2026-11-30T15:30:43.308Z",
+      "updated_at": "2026-11-30T15:30:47.790Z",
+      "merged_by": null,
+      "merge_user": null,
+      "merged_at": null,
+      "closed_by": null,
+      "closed_at": null,
+      "target_branch": "main",
+      "source_branch": "fix-backup",
+      "user_notes_count": 0,
+      "upvotes": 0,
+      "downvotes": 0,
+      "author": {
+        "id": 1,
+        "username": "root",
+        "public_email": null,
+        "name": "Administrator",
+        "state": "active",
+        "locked": false,
+        "avatar_url": "https://www.gravatar.com/avatar/e3eea23092634ad283c011b38bd4a089fefee49a6caf22a32d8c5b6427c2c1a6?s=80&d=identicon",
+        "web_url": "http://localhost:8929/root"
+      },
+      "assignees": [
+        {
+          "id": 1,
+          "username": "root",
+          "public_email": null,
+          "name": "Administrator",
+          "state": "active",
+          "locked": false,
+          "avatar_url": "https://www.gravatar.com/avatar/e3eea23092634ad283c011b38bd4a089fefee49a6caf22a32d8c5b6427c2c1a6?s=80&d=identicon",
+          "web_url": "http://localhost:8929/root"
+        }
+      ],
+      "assignee": {
+        "id": 1,
+        "username": "root",
+        "public_email": null,
+        "name": "Administrator",
+        "state": "active",
+        "locked": false,
+        "avatar_url": "https://www.gravatar.com/avatar/e3eea23092634ad283c011b38bd4a089fefee49a6caf22a32d8c5b6427c2c1a6?s=80&d=identicon",
+        "web_url": "http://localhost:8929/root"
+      },
+      "reviewers": [],
+      "source_project_id": 1,
+      "target_project_id": 1,
+      "labels": [],
+      "draft": false,
+      "imported": false,
+      "imported_from": "none",
+      "work_in_progress": false,
+      "milestone": null,
+      "merge_when_pipeline_succeeds": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "merge_after": null,
+      "sha": "03aee0fe0e80bcfb2bdcb0618268b9ceba129da5",
+      "merge_commit_sha": null,
+      "squash_commit_sha": null,
+      "discussion_locked": null,
+      "should_remove_source_branch": null,
+      "force_remove_source_branch": null,
+      "prepared_at": "2026-11-30T15:30:47.781Z",
+      "reference": "!1",
+      "references": {
+        "short": "!1",
+        "relative": "!1",
+        "full": "root/homelab!1"
+      },
+      "web_url": "http://localhost:8929/root/homelab/-/merge_requests/1",
+      "time_stats": {
+        "time_estimate": 0,
+        "total_time_spent": 0,
+        "human_time_estimate": null,
+        "human_total_time_spent": null
+      },
+      "squash": false,
+      "squash_on_merge": false,
+      "task_completion_status": {
+        "count": 0,
+        "completed_count": 0
+      },
+      "has_conflicts": false,
+      "blocking_discussions_resolved": true,
+      "changes_count": "1",
+      "diff_refs": {
+        "base_sha": "9e0c067073417c4872afd614b65780c76a092f69",
+        "head_sha": "03aee0fe0e80bcfb2bdcb0618268b9ceba129da5",
+        "start_sha": "9e0c067073417c4872afd614b65780c76a092f69"
+      },
+      "merge_error": null,
+      "user": {
+        "can_merge": false
+      }
+    },
+    "target_url": "http://localhost:8929/root/homelab/-/merge_requests/1",
+    "body": "Back up nightly",
+    "state": "pending",
+    "created_at": "2026-11-30T15:30:46.172Z",
+    "updated_at": "2026-11-30T15:30:46.172Z"
+  }
+]

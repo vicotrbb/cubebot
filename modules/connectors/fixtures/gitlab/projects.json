@@ -1,0 +1,34 @@
+[
+  {
+    "id": 1,
+    "description": null,
+    "name": "homelab",
+    "name_with_namespace": "Administrator / homelab",
+    "path": "homelab",
+    "path_with_namespace": "root/homelab",
+    "created_at": "2026-11-30T15:30:39.474Z",
+    "default_branch": "main",
+    "tag_list": [],
+    "topics": [],
+    "ssh_url_to_repo": "git@localhost:root/homelab.git",
+    "http_url_to_repo": "http://localhost:8929/root/homelab.git",
+    "web_url": "http://localhost:8929/root/homelab",
+    "readme_url": "http://localhost:8929/root/homelab/-/blob/main/README.md",
+    "forks_count": 0,
+    "avatar_url": null,
+    "star_count": 0,
+    "last_activity_at": "2026-11-30T15:30:39.236Z",
+    "visibility": "private",
+    "namespace": {
+      "id": 1,
+      "name": "Administrator",
+      "path": "root",
+      "kind": "user",
+      "full_path": "root",
+      "parent_id": null,
+      "avatar_url": "https://www.gravatar.com/avatar/e3eea23092634ad283c011b38bd4a089fefee49a6caf22a32d8c5b6427c2c1a6?s=80&d=identicon",
+      "web_url": "http://localhost:8929/root"
+    },
+    "repository_storage": "default"
+  }
+]

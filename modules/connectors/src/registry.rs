@@ -9,6 +9,7 @@ static ALL: &[&dyn Connector] = &[
     &crate::dav::Dav,
     &crate::github::Github,
     &crate::gitea::Gitea,
+    &crate::gitlab::Gitlab,
     &crate::notion::Notion,
     &crate::slack::Slack,
     &crate::telegram::Telegram,

@@ -1,0 +1,62 @@
+{
+  "config": {
+    "url": "{origin}"
+  },
+  "credential": {
+    "kind": "fields",
+    "fields": {
+      "token": "glpat-gitlab-access-token"
+    }
+  },
+  "account": "root",
+  "exchanges": [
+    {
+      "method": "GET",
+      "path": "/api/v4/user",
+      "body": {
+        "id": 1,
+        "username": "root",
+        "public_email": null,
+        "name": "Administrator",
+        "state": "active",
+        "locked": false,
+        "avatar_url": "https://www.gravatar.com/avatar/e3eea23092634ad283c011b38bd4a089fefee49a6caf22a32d8c5b6427c2c1a6?s=80&d=identicon",
+        "web_url": "http://localhost:8929/root",
+        "created_at": "2026-11-30T15:24:39.589Z",
+        "bio": "",
+        "location": "",
+        "linkedin": "",
+        "twitter": "",
+        "discord": "",
+        "website_url": "",
+        "github": "",
+        "job_title": "",
+        "pronouns": null,
+        "organization": "",
+        "bot": false,
+        "work_information": null,
+        "local_time": null,
+        "last_sign_in_at": null,
+        "confirmed_at": "2026-11-30T15:24:39.215Z",
+        "last_activity_on": "2026-11-30",
+        "email": "gitlab_admin_225dcb@example.com",
+        "theme_id": 3,
+        "color_scheme_id": 1,
+        "projects_limit": 100000,
+        "current_sign_in_at": null,
+        "identities": [],
+        "can_create_group": true,
+        "can_create_project": true,
+        "two_factor_enabled": false,
+        "external": false,
+        "private_profile": false,
+        "commit_email": "gitlab_admin_225dcb@example.com",
+        "preferred_language": "en",
+        "is_admin": true,
+        "note": null,
+        "namespace_id": 1,
+        "created_by": null
+      }
+    }
+  ]
+}

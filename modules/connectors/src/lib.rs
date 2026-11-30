@@ -25,6 +25,7 @@ pub mod email;
 pub mod giphy;
 pub mod gitea;
 pub mod github;
+pub mod gitlab;
 pub mod google;
 pub mod gotify;
 pub mod home_assistant;

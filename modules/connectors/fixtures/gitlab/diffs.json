@@ -1,0 +1,15 @@
+[
+  {
+    "diff": "@@ -0,0 +1,2 @@\n+#!/bin/sh\n+restic backup /srv\n",
+    "collapsed": false,
+    "too_large": false,
+    "new_path": "backup.sh",
+    "old_path": "backup.sh",
+    "a_mode": "0",
+    "b_mode": "100644",
+    "new_file": true,
+    "renamed_file": false,
+    "deleted_file": false,
+    "generated_file": false
+  }
+]
