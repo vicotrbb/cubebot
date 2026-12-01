@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 cubebot-protocol.workspace = true
-nix = { version = "0.31", features = ["ioctl", "mman", "net", "process", "signal"] }
+nix = { version = "0.32", features = ["ioctl", "mman", "net", "process", "signal"] }
 serde_json = "1"
 tracing.workspace = true
 tracing-subscriber.workspace = true
