@@ -1,7 +1,7 @@
 export const repo = 'https://github.com/vicotrbb/cubebot'
 export const sponsor = 'https://github.com/sponsors/vicotrbb'
 export const install = 'curl -fsSL https://cubebot.io/install.sh | bash'
-export const version = 'v0.7.2'
+export const version = 'v0.7.3'
 export const released = '2026-11-30'
 
 export const docs = {
@@ -158,6 +158,15 @@ export const next = [
 ] as const
 
 export const releases = [
+  {
+    tag: 'v0.7.3',
+    date: '2026-12-01',
+    title: 'Dependency updates',
+    items: [
+      'Updated lettre, nix and bzip2 in the Rust services; bzip2 now uses its pure-Rust backend',
+      'Updated lucide-react, TanStack Query and the web noise suppressor in the console',
+    ],
+  },
   {
     tag: 'v0.7.2',
     date: '2026-11-30',
