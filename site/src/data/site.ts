@@ -2,7 +2,7 @@ export const repo = 'https://github.com/vicotrbb/cubebot'
 export const sponsor = 'https://github.com/sponsors/vicotrbb'
 export const install = 'curl -fsSL https://cubebot.io/install.sh | bash'
 export const version = 'v0.7.3'
-export const released = '2026-11-30'
+export const released = '2026-12-02'
 
 export const docs = {
   manifesto: `${repo}/blob/main/MANIFESTO.md`,
@@ -160,9 +160,10 @@ export const next = [
 export const releases = [
   {
     tag: 'v0.7.3',
-    date: '2026-12-01',
-    title: 'Dependency updates',
+    date: '2026-12-02',
+    title: 'Orchestrator restart fix and dependency updates',
     items: [
+      'The orchestrator recovers on its own when a restart fails, for example while the Kubernetes API is briefly unavailable, instead of crash-looping until its ownership is released by hand',
       'Updated lettre, nix and bzip2 in the Rust services; bzip2 now uses its pure-Rust backend',
       'Updated lucide-react, TanStack Query and the web noise suppressor in the console',
     ],
