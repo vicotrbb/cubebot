@@ -228,7 +228,7 @@ async fn different_pod_takeover_rejects_node_lost_until_exact_terminal_evidence_
 
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL; run just integration"]
-async fn reused_pod_name_and_unmatched_container_history_cannot_erase_the_claim() {
+async fn reused_pod_name_and_unordered_container_history_cannot_erase_the_claim() {
     use cubebot_orchestrator::agents::kubernetes::Error;
     let f = fixture().await;
     let owner = Owner::acquire(&f.pool, &f.api, identity("orchestrator-a", "pod-a"))
@@ -245,9 +245,10 @@ async fn reused_pod_name_and_unmatched_container_history_cannot_erase_the_claim(
         Err(Error::OwnershipMismatch)
     ));
     wait_unlocked(&f.pool).await;
+    let mut unordered = terminated("containerd://between");
+    unordered["finishedAt"] = json!("2026-10-26T12:30:00Z");
     let mut restarted = pod("orchestrator-a", "pod-a", "containerd://b");
-    restarted["status"]["containerStatuses"][0]["lastState"] =
-        json!({"terminated":terminated("containerd://unrecorded")});
+    restarted["status"]["containerStatuses"][0]["lastState"] = json!({ "terminated": unordered });
     f.pods
         .lock()
         .unwrap()
@@ -267,6 +268,43 @@ async fn reused_pod_name_and_unmatched_container_history_cannot_erase_the_claim(
     .await
     .unwrap();
     assert_eq!(generation, 1);
+    f.task.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn a_failed_restart_in_the_same_pod_does_not_strand_the_claim() {
+    let f = fixture().await;
+    let owner = Owner::acquire(&f.pool, &f.api, identity("orchestrator-a", "pod-a"))
+        .await
+        .unwrap();
+    drop(owner);
+    wait_unlocked(&f.pool).await;
+    // Container a died, its replacement crashed before claiming, and c is the third instance.
+    let mut restarted = pod("orchestrator-a", "pod-a", "containerd://c");
+    restarted["status"]["containerStatuses"][0]["lastState"] =
+        json!({"terminated":terminated("containerd://b")});
+    f.pods
+        .lock()
+        .unwrap()
+        .insert("orchestrator-a".into(), restarted);
+    let next = Owner::acquire(&f.pool, &f.api, identity("orchestrator-a", "pod-a"))
+        .await
+        .unwrap();
+    assert_eq!(next.generation(), 2);
+    let proof: String = sqlx::query_scalar!(
+        r#"
+        SELECT previous_termination_proof::text AS "value!"
+        FROM orchestrator_owner
+        WHERE singleton
+        "#
+    )
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert!(proof.contains("containerd://a") && proof.contains("superseded"));
+    assert!(!proof.contains("private-termination-message"));
+    next.release().await.unwrap();
     f.task.abort();
 }
 
