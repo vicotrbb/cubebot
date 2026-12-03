@@ -1,6 +1,7 @@
 use super::{
     attempts::{Entry, Store},
     finish::{Check, REVIEWED},
+    workspace::{CODING, Workspace},
 };
 use crate::{
     collaboration::Collaboration, connections::Connections, context::Context, memory::Memories,
@@ -294,6 +295,11 @@ async fn start<P: Provider>(
     if let Some(connected) = connections.prompt().filter(|_| !turn.talk_only) {
         context.system = format!("{}\n\n{connected}", context.system);
     }
+    let mut work = Workspace::new(turn.worked.clone());
+    let sandbox = registry.filter(|_| !turn.talk_only && turn.meeting.is_none());
+    if let Some(block) = work.block(sandbox.map(Registry::sandbox)).await {
+        context.messages.push(Message::User(block));
+    }
     Session {
         provider: &provider,
         turn,
@@ -310,6 +316,7 @@ async fn start<P: Provider>(
         desktop: None,
         defers,
         check: Check::default(),
+        work,
     }
     .converse(&mut context)
     .await
@@ -403,6 +410,7 @@ struct Session<'a, P> {
     desktop: Option<tokio::sync::OwnedMutexGuard<()>>,
     defers: bool,
     check: Check,
+    work: Workspace,
 }
 
 impl<P: Provider> Session<'_, P> {
@@ -471,8 +479,40 @@ impl<P: Provider> Session<'_, P> {
                 loaded,
             });
         }
+        self.attach(context).await?;
         if full {
             self.compact(context).await;
+        }
+        Ok(())
+    }
+
+    /// After the turn's first code change: the coding skill unless it is loaded, and the project's own instructions.
+    async fn attach(&mut self, context: &mut Context) -> Result<(), &'static str> {
+        let meeting = self.turn.meeting.is_some();
+        let Some(sandbox) = self.tools.filter(|_| !meeting).map(Registry::sandbox) else {
+            return Ok(());
+        };
+        if !self.work.attaching() {
+            return Ok(());
+        }
+        let skill = match self.work.loaded(CODING) {
+            true => None,
+            false => self.skills.installed(CODING, self.tools).await,
+        };
+        if let Some(text) = &skill {
+            // Journaled like the model's own call, so the trace and the ledger show it.
+            let (id, input) = (Uuid::new_v4(), serde_json::json!({ "name": CODING }));
+            let name = "load_skill".into();
+            self.journal(TurnEvent::ToolCall { id, name, input })?;
+            let output = text.clone();
+            let outcome = Outcome::Exited {
+                code: Some(0),
+                output,
+            };
+            self.journal(TurnEvent::ToolResult { id, outcome })?;
+        }
+        if let Some(note) = self.work.attached(sandbox, skill).await {
+            context.messages.push(Message::User(note));
         }
         Ok(())
     }
@@ -770,6 +810,7 @@ impl<P: Provider> Session<'_, P> {
             return Err("cancelled");
         }
         self.check.ran(calls, &succeeded);
+        self.work.ran(calls, &succeeded, &outputs);
         Ok(outputs)
     }
 
@@ -842,6 +883,10 @@ impl<P: Provider> Session<'_, P> {
         }
         self.run.emit(summary, None);
         context.compacted(&reply.text, self.turn);
+        let sandbox = self.tools.filter(|_| self.turn.meeting.is_none());
+        for note in self.work.restored(sandbox.map(Registry::sandbox)).await {
+            context.messages.push(Message::User(note));
+        }
     }
 }
 

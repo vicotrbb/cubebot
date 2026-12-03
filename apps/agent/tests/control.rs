@@ -61,6 +61,12 @@ async fn fake(replies: Vec<Value>) -> Fake {
             "/models/{id}",
             get(|| async { Json(json!({"max_input_tokens":1000,"max_tokens":64})) }),
         )
+        .route(
+            "/api/runtime/skills/coding",
+            get(|| async {
+                Json(json!({"name":"coding","revision":1,"files":{"SKILL.md":"Change code with care."}}))
+            }),
+        )
         .with_state(Channel {
             reports,
             deliveries: Arc::new(Mutex::new(scripted)),
@@ -917,6 +923,90 @@ async fn changed_code_is_sent_back_until_a_marked_check_passes_and_its_review_is
     };
     assert!(last_input(2).starts_with("You changed code in this turn"));
     assert!(last_input(4).starts_with("Before you finish, review your change for correctness"));
+    assert_eq!(fake.expect().await, json!({"type":"pull"}));
+    fake.ack(id, 1..=sequence);
+    fake.drain(&mut child).await;
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn coding_state_reaches_the_model_and_the_attached_skill_survives_compaction() {
+    let call = |id: &str, name: &str, arguments: Value, input_tokens: u64| {
+        responses(
+            json!([{"type":"function_call","name":name,"call_id":id,"arguments":arguments.to_string()}]),
+            json!({"input_tokens":input_tokens,"output_tokens":2}),
+        )
+    };
+    let say = |text: &str| {
+        responses(
+            json!([{"type":"message","content":[{"type":"output_text","text":text}]}]),
+            json!({"input_tokens":20,"output_tokens":3}),
+        )
+    };
+    let mut fake = fake(vec![
+        call(
+            "c1",
+            "write_file",
+            json!({"path":"proj/app.sh","content":"printf ok"}),
+            900,
+        ),
+        say("the gist"),
+        call(
+            "c2",
+            "bash",
+            json!({"command":"bash proj/app.sh","timeout":null,"verify":true}),
+            9,
+        ),
+        say("Wrote proj/app.sh."),
+        say("DONE"),
+        say("[]"),
+    ])
+    .await;
+    let root = root();
+    std::fs::create_dir(root.join("workspace/proj")).unwrap();
+    std::fs::write(root.join("workspace/proj/AGENTS.md"), "Test with bats.").unwrap();
+    let mut child = spawn(&fake.origin, &root);
+    assert_eq!(fake.expect().await, json!({"type":"pull"}));
+    let id = Uuid::new_v4();
+    let mut delivered = turn(id, 1, "Now fix the script");
+    delivered["context_window"] = json!(1000);
+    delivered["worked"] = json!({"edited":["proj/old.sh"],"verify":"bats test",
+        "plan":[{"content":"Fix the script","status":"in_progress"}]});
+    fake.deliver(delivered);
+    let mut loaded = Vec::new();
+    let mut sequence = 1;
+    loop {
+        let event = fake.event(sequence).await;
+        if event["kind"] == "tool_call" {
+            loaded.push(event["name"].clone());
+        }
+        if event["kind"] == "done" {
+            assert_eq!(event["response"], "Wrote proj/app.sh.");
+            break;
+        }
+        sequence += 1;
+    }
+    assert_eq!(loaded, ["write_file", "load_skill", "bash"]);
+    let input = |index: usize| fake.provider.lock().unwrap()[index]["input"].to_string();
+    let first = input(0);
+    for part in [
+        "Files you changed, most recent first: proj/old.sh",
+        "The last check that passed: bats test",
+        "[>] Fix the script",
+        "Test with bats.",
+    ] {
+        assert!(first.contains(part), "{part} missing from {first}");
+    }
+    let compacted = input(2);
+    for part in [
+        "the gist",
+        "proj/app.sh, proj/old.sh",
+        "Test with bats.",
+        "Skills you loaded earlier in this turn",
+        "Change code with care.",
+    ] {
+        assert!(compacted.contains(part), "{part} missing from {compacted}");
+    }
     assert_eq!(fake.expect().await, json!({"type":"pull"}));
     fake.ack(id, 1..=sequence);
     fake.drain(&mut child).await;

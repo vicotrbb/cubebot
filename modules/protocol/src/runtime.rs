@@ -235,6 +235,42 @@ pub struct Turn {
     pub meeting: Option<Uuid>,
     #[serde(default)]
     pub situation: Option<String>,
+    #[serde(default)]
+    pub worked: Worked,
+}
+
+/// What this conversation's recent turns did in the workspace, so a later or compacted turn does not rediscover it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Worked {
+    /// Files written or edited, most recent first.
+    pub edited: Vec<String>,
+    /// The last `todo_write` list.
+    pub plan: Option<serde_json::Value>,
+    /// The last command marked `verify` that passed.
+    pub verify: Option<String>,
+}
+
+impl Worked {
+    const FILES: usize = 20;
+
+    /// Takes successful tool calls oldest first.
+    pub fn record(&mut self, name: &str, input: &serde_json::Value) {
+        match name {
+            "write_file" | "edit_file" => {
+                if let Some(path) = input["path"].as_str() {
+                    self.edited.retain(|edited| edited != path);
+                    self.edited.insert(0, path.to_owned());
+                    self.edited.truncate(Self::FILES);
+                }
+            }
+            "todo_write" => self.plan = Some(input["todos"].clone()),
+            "bash" if input["verify"] == true => {
+                self.verify = input["command"].as_str().map(Into::into);
+            }
+            _ => {}
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -787,6 +823,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn worked_keeps_recent_edits_first_the_last_plan_and_the_last_passing_check() {
+        use serde_json::json;
+        let mut worked = Worked::default();
+        worked.record("edit_file", &json!({"path": "a.rs"}));
+        worked.record("write_file", &json!({"path": "b.rs"}));
+        worked.record("edit_file", &json!({"path": "a.rs"}));
+        worked.record("bash", &json!({"command": "ls", "verify": false}));
+        worked.record("bash", &json!({"command": "cargo test", "verify": true}));
+        worked.record("todo_write", &json!({"todos": []}));
+        worked.record("read_file", &json!({"path": "c.rs"}));
+        assert_eq!(worked.edited, ["a.rs", "b.rs"]);
+        assert_eq!(worked.verify.as_deref(), Some("cargo test"));
+        assert_eq!(worked.plan, Some(json!([])));
+        for n in 0..30 {
+            worked.record("edit_file", &json!({ "path": n.to_string() }));
+        }
+        assert_eq!((worked.edited.len(), &*worked.edited[0]), (20, "29"));
+    }
+
+    #[test]
     fn a_vitals_report_round_trips_with_its_tag() {
         let vitals = Report::Vitals(Vitals {
             cpu_percent: Some(12.5),
@@ -879,6 +935,7 @@ mod tests {
             talk_only: false,
             meeting: None,
             situation: None,
+            worked: Worked::default(),
         }));
         let text = serde_json::to_string(&turn).unwrap();
         assert!(text.contains(r#""provider":"anthropic""#));

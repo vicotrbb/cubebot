@@ -1945,3 +1945,56 @@ async fn an_agent_thinks_with_its_chosen_model_on_a_saved_provider() {
     assert_eq!(turn["effort"], "minimal");
     server.abort();
 }
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn a_later_turn_gets_the_edits_plan_and_passing_check_of_earlier_ones() {
+    let f = fixture().await;
+    let (auth, work, admin, conversation) = native_chat_setup(&f, "First").await;
+    send(&work, &admin, conversation, "Second").await;
+    let session = auth
+        .bootstrap("projected-token", Uuid::new_v4())
+        .await
+        .unwrap();
+    let (origin, server) = runtime_server(auth).await;
+    let mut channel = open_channel(&origin, &session.token).await;
+    report(&mut channel, json!({"type":"pull"})).await;
+    let first = delivery(&mut channel).await;
+    assert_eq!(
+        first["worked"],
+        json!({"edited":[],"plan":null,"verify":null})
+    );
+    let turn = first["turn"].clone();
+    let plan = json!([{"content":"Fix it","status":"in_progress"}]);
+    let calls = [
+        (
+            "edit_file",
+            json!({"path":"a.rs","old_string":"x","new_string":"y"}),
+            0,
+        ),
+        ("write_file", json!({"path":"b.rs","content":""}), 1),
+        ("todo_write", json!({ "todos": plan }), 0),
+        ("bash", json!({"command":"cargo test","verify":true}), 0),
+        ("bash", json!({"command":"cargo build","verify":false}), 0),
+    ];
+    let mut sequence = 1;
+    for (name, input, code) in calls {
+        let id = Uuid::new_v4();
+        let call = json!({"kind":"tool_call","id":id,"name":name,"input":input});
+        event(&mut channel, &turn, sequence, call).await;
+        let outcome = json!({"status":"exited","code":code,"output":""});
+        let result = json!({"kind":"tool_result","id":id,"outcome":outcome});
+        event(&mut channel, &turn, sequence + 1, result).await;
+        sequence += 2;
+    }
+    let done = json!({"kind":"done","response":"Answer"});
+    event(&mut channel, &turn, sequence, done).await;
+    let second = delivery(&mut channel).await;
+    assert_eq!(second["message"], "Second");
+    assert_eq!(
+        second["worked"],
+        json!({"edited":["a.rs"],"plan":plan,"verify":"cargo test"})
+    );
+    server.abort();
+    f.task.abort();
+}

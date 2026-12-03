@@ -2,6 +2,7 @@ mod attempts;
 mod dream;
 mod finish;
 mod turn;
+mod workspace;
 use crate::{
     Caused,
     control::{Channel, Config, Error, MemoryClient, RuntimeClient},
