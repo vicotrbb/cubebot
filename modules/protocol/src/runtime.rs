@@ -655,6 +655,8 @@ pub enum ReviewOutcome {
     Asked,
     Complete,
     Revised,
+    /// The completion check sent the agent back: code it changed had no passing check since.
+    Unverified,
 }
 
 /// A memory write staged by the agent. A revision or removal names the revision it read; a

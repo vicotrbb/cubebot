@@ -854,3 +854,71 @@ async fn a_review_that_finds_work_left_keeps_working_and_its_reply_stands_alone(
     fake.drain(&mut child).await;
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[tokio::test]
+async fn changed_code_is_sent_back_until_a_marked_check_passes_and_its_review_is_scoped() {
+    let call = |id: &str, name: &str, arguments: Value| {
+        responses(
+            json!([{"type":"function_call","name":name,"call_id":id,"arguments":arguments.to_string()}]),
+            json!({"input_tokens":9,"output_tokens":2}),
+        )
+    };
+    let say = |text: &str| {
+        responses(
+            json!([{"type":"message","content":[{"type":"output_text","text":text}]}]),
+            json!({"input_tokens":20,"output_tokens":3}),
+        )
+    };
+    let mut fake = fake(vec![
+        call(
+            "c1",
+            "write_file",
+            json!({"path":"app.sh","content":"printf ok"}),
+        ),
+        say("Done."),
+        call(
+            "c2",
+            "bash",
+            json!({"command":"bash app.sh","timeout":null,"verify":true}),
+        ),
+        say("Wrote app.sh; it prints ok."),
+        say("DONE"),
+        say("[]"),
+    ])
+    .await;
+    let root = root();
+    let mut child = spawn(&fake.origin, &root);
+    assert_eq!(fake.expect().await, json!({"type":"pull"}));
+    let id = Uuid::new_v4();
+    fake.deliver(turn(id, 1, "Write app.sh"));
+    let mut reviews = Vec::new();
+    let mut sequence = 1;
+    let done = loop {
+        let event = fake.event(sequence).await;
+        if event["kind"] == "review" {
+            reviews.push(event["outcome"].clone());
+        }
+        if event["kind"] == "done" {
+            break event;
+        }
+        sequence += 1;
+    };
+    assert_eq!(reviews, ["unverified", "asked", "complete"]);
+    assert_eq!(done["response"], "Wrote app.sh; it prints ok.");
+    let last_input = |index: usize| {
+        fake.provider.lock().unwrap()[index]["input"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()["content"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert!(last_input(2).starts_with("You changed code in this turn"));
+    assert!(last_input(4).starts_with("Before you finish, review your change for correctness"));
+    assert_eq!(fake.expect().await, json!({"type":"pull"}));
+    fake.ack(id, 1..=sequence);
+    fake.drain(&mut child).await;
+    std::fs::remove_dir_all(root).unwrap();
+}

@@ -1,4 +1,7 @@
-use super::attempts::{Entry, Store};
+use super::{
+    attempts::{Entry, Store},
+    finish::{Check, REVIEWED},
+};
 use crate::{
     collaboration::Collaboration, connections::Connections, context::Context, memory::Memories,
     skills::Skills, tools::Registry,
@@ -27,8 +30,6 @@ const LONGEST_WAIT: Duration = Duration::from_secs(60);
 const RENEW_WITHIN: i64 = 5 * 60;
 
 const CUT_OFF: &str = "Your last response reached the output token limit and was cut off, and any tool call in it was dropped without running. Continue exactly where your text stopped, without repeating it. Write a large file in parts: create it with the first part, then append the rest in later calls, for example with bash and cat >> file <<'EOF'.";
-const REVIEWED: &str = "DONE";
-const REVIEW: &str = "Before you finish, review your work against the request the way a demanding reviewer would. Is every part of what was asked actually done and done well, not only started, planned or described? Did you verify the result wherever you could? Did you offer next steps that are safe, reversible and clearly useful, such as a draft, a file, a knowledge base page, more research or a check, instead of doing them? If anything is missing, do it now with your tools, then write your complete final reply; it replaces your previous one, so it must stand on its own. Stop to ask only when the next step would send or publish something on the person's behalf, spend money, delete things, or needs a decision only they can make. If the work is complete, reply with exactly DONE and nothing else.";
 
 enum Review {
     Pending,
@@ -308,6 +309,7 @@ async fn start<P: Provider>(
         cancel,
         desktop: None,
         defers,
+        check: Check::default(),
     }
     .converse(&mut context)
     .await
@@ -400,6 +402,7 @@ struct Session<'a, P> {
     /// Held from this turn's first desktop call to its end, so another lane cannot move the mouse between its steps.
     desktop: Option<tokio::sync::OwnedMutexGuard<()>>,
     defers: bool,
+    check: Check,
 }
 
 impl<P: Provider> Session<'_, P> {
@@ -431,15 +434,10 @@ impl<P: Provider> Session<'_, P> {
                 response = self.reviewed(earlier, response, calls.is_empty());
             }
             if calls.is_empty() {
-                if self.reviews(worked && !full, &review) {
-                    self.run.emit(
-                        TurnEvent::Review {
-                            outcome: ReviewOutcome::Asked,
-                        },
-                        None,
-                    );
-                    context.messages.push(Message::User(REVIEW.into()));
-                    review = Review::Asked(response);
+                if self
+                    .held(context, (full, worked), &mut review, &response)
+                    .await
+                {
                     continue;
                 }
                 if let Err(code) = self.extract(context).await {
@@ -448,7 +446,7 @@ impl<P: Provider> Session<'_, P> {
                 if full {
                     self.compact(context).await;
                 }
-                return done(response, self.memories.take());
+                return done(self.check.standing(response), self.memories.take());
             }
             worked = true;
             if let Err(code) = self.act(context, calls, full).await {
@@ -477,6 +475,63 @@ impl<P: Provider> Session<'_, P> {
             self.compact(context).await;
         }
         Ok(())
+    }
+
+    /// Whether the turn goes on instead of ending: to verify changed code, or for its one review.
+    async fn held(
+        &mut self,
+        context: &mut Context,
+        (full, worked): (bool, bool),
+        review: &mut Review,
+        response: &str,
+    ) -> bool {
+        if self.sent_back(context, full, response).await {
+            return true;
+        }
+        if !self.reviews(worked && !full, review) {
+            return false;
+        }
+        self.run.emit(
+            TurnEvent::Review {
+                outcome: ReviewOutcome::Asked,
+            },
+            None,
+        );
+        context
+            .messages
+            .push(Message::User(self.check.review().into()));
+        *review = Review::Asked(response.to_owned());
+        true
+    }
+
+    /// Sends the agent back to verify code it changed; a spoken meeting turn is never held.
+    async fn sent_back(&mut self, context: &mut Context, full: bool, response: &str) -> bool {
+        if self.turn.meeting.is_some() {
+            return false;
+        }
+        let Some(reminder) = self.check.pushback(response) else {
+            return false;
+        };
+        self.run.emit(
+            TurnEvent::Review {
+                outcome: ReviewOutcome::Unverified,
+            },
+            None,
+        );
+        if !response.is_empty() {
+            // The next reply streams after the one it replaces.
+            self.run.emit(
+                TurnEvent::TextDelta {
+                    text: "\n\n".into(),
+                },
+                None,
+            );
+        }
+        if full {
+            self.compact(context).await;
+        }
+        context.messages.push(Message::User(reminder));
+        true
     }
 
     /// False once replies were cut off too many times in a row.
@@ -685,12 +740,14 @@ impl<P: Provider> Session<'_, P> {
             running.push(async move { (index, id, call.await) }.instrument(span));
         }
         let mut outputs = vec![(String::new(), None); calls.len()];
+        let mut succeeded = vec![false; calls.len()];
         let mut cancel = self.cancel.clone();
         while !running.is_empty() {
             tokio::select! {
                 Some((index, id, outcome)) = running.next() => {
                     unfinished.retain(|other| *other != id);
                     outputs[index] = model_output(&outcome);
+                    succeeded[index] = matches!(outcome, Outcome::Exited { code: Some(0), .. });
                     self.journal(TurnEvent::ToolResult { id, outcome })?;
                 }
                 _ = cancel.wait_for(|cancelled| *cancelled) => break,
@@ -712,6 +769,7 @@ impl<P: Provider> Session<'_, P> {
         if *cancel.borrow() {
             return Err("cancelled");
         }
+        self.check.ran(calls, &succeeded);
         Ok(outputs)
     }
 
