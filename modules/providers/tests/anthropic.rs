@@ -70,7 +70,7 @@ async fn messages(headers: HeaderMap, Json(body): Json<Value>) -> Response {
         json!({"role":"assistant","content":"Before"})
     );
     sse(&[
-        json!({"type":"message_start","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":90,"output_tokens":1}}}),
+        json!({"type":"message_start","message":{"usage":{"input_tokens":10,"cache_creation_input_tokens":7,"cache_read_input_tokens":90,"output_tokens":1}}}),
         json!({"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}),
         delta(0, json!({"type":"thinking_delta","thinking":"plan"})),
         delta(0, json!({"type":"signature_delta","signature":"sig"})),
@@ -179,9 +179,10 @@ async fn streams_text_and_assembles_a_replayable_tool_call_with_signed_thinking(
     assert_eq!(
         *usage,
         Some(Usage {
-            input_tokens: 100,
+            input_tokens: 107,
             output_tokens: 20,
             cached_input_tokens: 90,
+            cache_write_tokens: 7,
             cost_usd: None,
         })
     );

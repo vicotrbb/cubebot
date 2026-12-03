@@ -145,6 +145,17 @@ async fn an_agent_publishes_a_skill_itself_and_its_spend_is_priced_and_limited()
             .contains("A skill exists only once it is published with skill_create")
     );
 
+    let stages: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT stage FROM usage_events WHERE turn_id=$1 AND cache_write_tokens=0 ORDER BY 1",
+    )
+    .bind(turn.id)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert!(
+        stages.iter().any(|stage| stage == "reply") && stages.iter().any(|stage| stage == "review"),
+        "{stages:?}"
+    );
     let usage = work.agent_usage(&admin, AgentId(agent)).await.unwrap();
     assert!(
         usage.month.input_tokens >= 300,

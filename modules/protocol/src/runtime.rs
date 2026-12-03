@@ -595,6 +595,9 @@ pub enum TurnEvent {
         output_tokens: u64,
         #[serde(default)]
         cached_input_tokens: u64,
+        /// Input the provider wrote to its prompt cache; already counted in `input_tokens`.
+        #[serde(default)]
+        cache_write_tokens: u64,
         #[serde(default)]
         cost_usd: Option<f64>,
         #[serde(default)]
@@ -632,6 +635,17 @@ pub enum ModelStage {
     Review,
     Memory,
     Summary,
+}
+
+impl ModelStage {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Reply => "reply",
+            Self::Review => "review",
+            Self::Memory => "memory",
+            Self::Summary => "summary",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -749,6 +763,8 @@ pub struct TokenUsage {
     #[serde(default)]
     pub cached_input_tokens: u64,
     #[serde(default)]
+    pub cache_write_tokens: u64,
+    #[serde(default)]
     pub cost_usd: Option<f64>,
 }
 
@@ -788,6 +804,20 @@ mod tests {
         assert!(matches!(
             serde_json::from_str::<Report>(&text).unwrap(),
             Report::Vitals(Vitals { cpus: 2, .. })
+        ));
+    }
+
+    #[test]
+    fn usage_from_an_agent_before_cache_writes_still_parses() {
+        let older: TurnEvent =
+            serde_json::from_str(r#"{"kind":"usage","input_tokens":5,"output_tokens":1}"#).unwrap();
+        assert!(matches!(
+            older,
+            TurnEvent::Usage {
+                cache_write_tokens: 0,
+                stage: ModelStage::Reply,
+                ..
+            }
         ));
     }
 

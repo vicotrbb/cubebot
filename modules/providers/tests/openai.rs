@@ -104,6 +104,7 @@ async fn streams_text_deltas_then_the_completed_reply_without_an_output_cap() {
             input_tokens: 5,
             output_tokens: 2,
             cached_input_tokens: 0,
+            cache_write_tokens: 0,
             cost_usd: None,
         })
     );

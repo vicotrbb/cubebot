@@ -166,6 +166,8 @@ pub struct Usage {
     pub input_tokens: u64,
     pub output_tokens: u64,
     pub cached_input_tokens: u64,
+    /// Input the provider wrote to its prompt cache; already counted in `input_tokens`.
+    pub cache_write_tokens: u64,
     pub cost_usd: Option<f64>,
 }
 

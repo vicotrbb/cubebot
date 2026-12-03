@@ -408,6 +408,7 @@ struct Messages {
     input_tokens: Option<u64>,
     output_tokens: Option<u64>,
     cached_input_tokens: u64,
+    cache_write_tokens: u64,
     stop: Option<String>,
 }
 impl Decoder for Messages {
@@ -448,8 +449,9 @@ impl Messages {
                 .filter_map(|field| usage[*field].as_u64())
                 .sum::<u64>();
             self.input_tokens = Some(input + cached);
-            // shortcut: cache writes count as ordinary input, slightly under their rate.
+            // shortcut: cache writes are priced as ordinary input, slightly under their rate.
             self.cached_input_tokens = usage["cache_read_input_tokens"].as_u64().unwrap_or(0);
+            self.cache_write_tokens = usage["cache_creation_input_tokens"].as_u64().unwrap_or(0);
         }
         if let Some(output) = usage["output_tokens"].as_u64() {
             self.output_tokens = Some(output);
@@ -535,6 +537,7 @@ impl Messages {
                     input_tokens,
                     output_tokens,
                     cached_input_tokens: self.cached_input_tokens,
+                    cache_write_tokens: self.cache_write_tokens,
                     cost_usd: None,
                 });
         Ok(Event::Done {

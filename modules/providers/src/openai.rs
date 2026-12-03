@@ -381,6 +381,7 @@ fn completed(response: &Value) -> Result<Event, Error> {
             cached_input_tokens: usage["input_tokens_details"]["cached_tokens"]
                 .as_u64()
                 .unwrap_or(0),
+            cache_write_tokens: 0,
             cost_usd: None,
         });
     Ok(Event::Done {

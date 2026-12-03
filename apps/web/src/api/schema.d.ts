@@ -6620,6 +6620,11 @@ export interface components {
           outcome: components['schemas']['Outcome']
         }
       | {
+          /**
+           * Format: int64
+           * @description Input the provider wrote to its prompt cache; already counted in `input_tokens`.
+           */
+          cache_write_tokens?: number
           /** Format: int64 */
           cached_input_tokens?: number
           /** Format: double */
