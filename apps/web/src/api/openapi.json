@@ -12552,11 +12552,27 @@
       },
       "ModelSpend": {
         "type": "object",
-        "required": ["provider", "model", "tokens", "cost_usd"],
+        "required": [
+          "provider",
+          "model",
+          "tokens",
+          "input_tokens",
+          "cached_input_tokens",
+          "cost_usd"
+        ],
         "properties": {
+          "cached_input_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Part of `input_tokens` read from the provider's prompt cache."
+          },
           "cost_usd": {
             "type": "number",
             "format": "double"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64"
           },
           "model": {
             "type": "string"
@@ -15483,8 +15499,25 @@
       "Spend": {
         "type": "object",
         "description": "Tokens and estimated cost over a period. `unpriced` responses are in the tokens, not the cost.",
-        "required": ["input_tokens", "output_tokens", "cost_usd", "unpriced"],
+        "required": [
+          "input_tokens",
+          "cached_input_tokens",
+          "cache_write_tokens",
+          "output_tokens",
+          "cost_usd",
+          "unpriced"
+        ],
         "properties": {
+          "cache_write_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Part of `input_tokens` the provider wrote to its prompt cache; only Anthropic reports it."
+          },
+          "cached_input_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Part of `input_tokens` the provider read from its prompt cache; over input, the cache hit rate."
+          },
           "cost_usd": {
             "type": "number",
             "format": "double",

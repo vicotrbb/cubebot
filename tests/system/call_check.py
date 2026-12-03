@@ -45,9 +45,11 @@ LONG = " ".join(f"This is sentence number {n} of a very long answer." for n in r
 
 def answer(body):
     items = body["input"]
-    people = [i["content"] for i in items if i.get("role") == "user"]
+    replied = [n for n, i in enumerate(items) if i.get("role") == "assistant"]
+    before = items[:replied[-1]] if replied else []
+    people = [str(i["content"]) for i in before if i.get("role") == "user"]
     told = "voice call" in items[0]["content"]
-    earlier = any("yellow lamps" in text.lower() for text in people[:-1])
+    earlier = any("yellow lamps" in text.lower() for text in people)
     if not told:
         return "The call instructions never arrived."
     return LONG if earlier else "Hello from the cube. I can hear you clearly."

@@ -426,20 +426,10 @@ pub(super) async fn lineage(
     Ok(lineage.map(|lineage| (lineage.root, lineage.depth, lineage.cancelled)))
 }
 
-pub(super) async fn briefed(
-    tx: &mut Transaction<'_, Postgres>,
-    agent: AgentId,
-    turn: Uuid,
-    instructions: String,
-) -> Result<String, sqlx::Error> {
-    let instructions = with_peers(tx, agent, instructions).await?;
-    with_people(tx, turn, instructions).await
-}
-
-async fn with_people(
+/// Who asked and who is here: situation text, so the cached instructions stay the same for everyone.
+pub(super) async fn people(
     tx: &mut Transaction<'_, Postgres>,
     turn: Uuid,
-    instructions: String,
 ) -> Result<String, sqlx::Error> {
     let requester = sqlx::query_scalar!(
         "
@@ -465,7 +455,7 @@ async fn with_people(
     .fetch_all(&mut **tx)
     .await?;
     Ok(format!(
-        "{instructions}\n\nThis request comes from the person with the login {requester}. People on this installation, by login: {}.",
+        "This request comes from the person with the login {requester}. People on this installation, by login: {}.",
         logins.join(", ")
     ))
 }

@@ -195,6 +195,14 @@ def step(request, outputs):
     return None
 
 
+# This turn's user messages: the request and its situation, after the last reply.
+def asked(items):
+    replied = [n for n, i in enumerate(items) if i.get("role") == "assistant"
+               and not i.get("tool_calls")]
+    current = items[replied[-1] + 1:] if replied else items
+    return " ".join(str(i["content"]) for i in current if i.get("role") == "user")
+
+
 class Provider(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -210,8 +218,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
     def openai(self, body):
         items = body["input"]
         done = [i["output"] for i in items if i.get("type") == "function_call_output"]
-        last = next(i for i in reversed(items) if i.get("role") == "user")
-        call = step(items[0]["content"] + last["content"], done)
+        call = step(items[0]["content"] + asked(items), done)
         text = {"type": "output_text", "text": "done"}
         output = [{"type": "message", "content": [text]}]
         if call:
@@ -224,8 +231,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
     def chat(self, body):
         messages = body["messages"]
         done = [m["content"] for m in messages if m["role"] == "tool"]
-        last = next(m for m in reversed(messages) if m["role"] == "user")
-        call = step(last["content"], done)
+        call = step(asked(messages), done)
         chunk = lambda delta, finish=None: json.dumps(
             {"choices": [{"index": 0, "delta": delta, "finish_reason": finish}]})
         if not call:

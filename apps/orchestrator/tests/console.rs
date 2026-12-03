@@ -753,9 +753,7 @@ async fn a_profile_reaches_only_the_agents_its_person_can_reach() {
 
     let (turn, _) = f.turn(f.ada, "queued").await;
     let mut tx = f.pool.begin().await.unwrap();
-    let text = introduced(&mut tx, turn, "Be useful.".into())
-        .await
-        .unwrap();
-    assert!(text.starts_with("Be useful.\n\n## Who you are working with"));
+    let text = introduced(&mut tx, turn).await.unwrap().unwrap();
+    assert!(text.starts_with("## Who you are working with"));
     assert!(text.contains("This turn is for admin (@admin)."));
 }

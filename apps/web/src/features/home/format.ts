@@ -11,6 +11,18 @@ export function count(tokens: number) {
   return `${Number((tokens / 1_000_000).toFixed(1))}M`
 }
 
+/** The share of input the provider read from its prompt cache; `None` when there was no input. */
+export function cacheShare({
+  input_tokens,
+  cached_input_tokens,
+}: {
+  input_tokens: number
+  cached_input_tokens: number
+}) {
+  if (input_tokens === 0) return 'None'
+  return `${Math.floor((cached_input_tokens / input_tokens) * 100)}%`
+}
+
 type Pace = 'none' | 'fine' | 'near' | 'over'
 
 export function pace(spent: number, budget: number | null | undefined): Pace {

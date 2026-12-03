@@ -18,6 +18,10 @@ use uuid::Uuid;
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Spend {
     pub input_tokens: i64,
+    /// Part of `input_tokens` the provider read from its prompt cache; over input, the cache hit rate.
+    pub cached_input_tokens: i64,
+    /// Part of `input_tokens` the provider wrote to its prompt cache; only Anthropic reports it.
+    pub cache_write_tokens: i64,
     pub output_tokens: i64,
     /// Estimated from the model's listed price, or as the provider reported it.
     pub cost_usd: f64,
@@ -37,6 +41,9 @@ pub struct ModelSpend {
     pub provider: String,
     pub model: String,
     pub tokens: i64,
+    pub input_tokens: i64,
+    /// Part of `input_tokens` read from the provider's prompt cache.
+    pub cached_input_tokens: i64,
     pub cost_usd: f64,
 }
 
@@ -228,6 +235,8 @@ pub(super) async fn models(
         r#"
         SELECT provider, model,
             COALESCE(sum(input_tokens + output_tokens), 0)::int8 AS "tokens!",
+            COALESCE(sum(input_tokens), 0)::int8 AS "input_tokens!",
+            COALESCE(sum(cached_input_tokens), 0)::int8 AS "cached_input_tokens!",
             COALESCE(sum(cost_usd), 0) AS "cost_usd!"
         FROM usage_events
         WHERE (agent_id=ANY($1) OR ($2 AND agent_id IS NULL))
@@ -252,14 +261,20 @@ pub(super) async fn windows(
         r#"
         SELECT
             COALESCE(sum(input_tokens) FILTER (WHERE created_at >= date_trunc('day', clock_timestamp(), 'UTC')), 0)::int8 AS "day_input!",
+            COALESCE(sum(cached_input_tokens) FILTER (WHERE created_at >= date_trunc('day', clock_timestamp(), 'UTC')), 0)::int8 AS "day_cached!",
+            COALESCE(sum(cache_write_tokens) FILTER (WHERE created_at >= date_trunc('day', clock_timestamp(), 'UTC')), 0)::int8 AS "day_written!",
             COALESCE(sum(output_tokens) FILTER (WHERE created_at >= date_trunc('day', clock_timestamp(), 'UTC')), 0)::int8 AS "day_output!",
             COALESCE(sum(cost_usd) FILTER (WHERE created_at >= date_trunc('day', clock_timestamp(), 'UTC')), 0) AS "day_cost!",
             count(*) FILTER (WHERE cost_usd IS NULL AND created_at >= date_trunc('day', clock_timestamp(), 'UTC')) AS "day_unpriced!",
             COALESCE(sum(input_tokens) FILTER (WHERE created_at > clock_timestamp() - interval '7 days'), 0)::int8 AS "week_input!",
+            COALESCE(sum(cached_input_tokens) FILTER (WHERE created_at > clock_timestamp() - interval '7 days'), 0)::int8 AS "week_cached!",
+            COALESCE(sum(cache_write_tokens) FILTER (WHERE created_at > clock_timestamp() - interval '7 days'), 0)::int8 AS "week_written!",
             COALESCE(sum(output_tokens) FILTER (WHERE created_at > clock_timestamp() - interval '7 days'), 0)::int8 AS "week_output!",
             COALESCE(sum(cost_usd) FILTER (WHERE created_at > clock_timestamp() - interval '7 days'), 0) AS "week_cost!",
             count(*) FILTER (WHERE cost_usd IS NULL AND created_at > clock_timestamp() - interval '7 days') AS "week_unpriced!",
             COALESCE(sum(input_tokens) FILTER (WHERE created_at >= date_trunc('month', clock_timestamp(), 'UTC')), 0)::int8 AS "month_input!",
+            COALESCE(sum(cached_input_tokens) FILTER (WHERE created_at >= date_trunc('month', clock_timestamp(), 'UTC')), 0)::int8 AS "month_cached!",
+            COALESCE(sum(cache_write_tokens) FILTER (WHERE created_at >= date_trunc('month', clock_timestamp(), 'UTC')), 0)::int8 AS "month_written!",
             COALESCE(sum(output_tokens) FILTER (WHERE created_at >= date_trunc('month', clock_timestamp(), 'UTC')), 0)::int8 AS "month_output!",
             COALESCE(sum(cost_usd) FILTER (WHERE created_at >= date_trunc('month', clock_timestamp(), 'UTC')), 0) AS "month_cost!",
             count(*) FILTER (WHERE cost_usd IS NULL AND created_at >= date_trunc('month', clock_timestamp(), 'UTC')) AS "month_unpriced!"
@@ -275,18 +290,24 @@ pub(super) async fn windows(
     Ok(Window {
         today: Spend {
             input_tokens: row.day_input,
+            cached_input_tokens: row.day_cached,
+            cache_write_tokens: row.day_written,
             output_tokens: row.day_output,
             cost_usd: row.day_cost,
             unpriced: row.day_unpriced,
         },
         week: Spend {
             input_tokens: row.week_input,
+            cached_input_tokens: row.week_cached,
+            cache_write_tokens: row.week_written,
             output_tokens: row.week_output,
             cost_usd: row.week_cost,
             unpriced: row.week_unpriced,
         },
         month: Spend {
             input_tokens: row.month_input,
+            cached_input_tokens: row.month_cached,
+            cache_write_tokens: row.month_written,
             output_tokens: row.month_output,
             cost_usd: row.month_cost,
             unpriced: row.month_unpriced,

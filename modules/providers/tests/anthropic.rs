@@ -52,7 +52,7 @@ async fn messages(headers: HeaderMap, Json(body): Json<Value>) -> Response {
     assert_eq!(body["cache_control"], json!({"type":"ephemeral"}));
     assert_eq!(
         body["system"],
-        json!([{"type":"text","text":"Be brief.","cache_control":{"type":"ephemeral"}}])
+        json!([{"type":"text","text":"Be brief.","cache_control":{"type":"ephemeral","ttl":"1h"}}])
     );
     assert_eq!(body["tools"][0]["input_schema"], json!({"type":"object"}));
     assert_eq!(body["tool_choice"], json!({"type":"auto"}));

@@ -5,7 +5,7 @@ import { can, type AgentSummary, type Session } from '../../api/types'
 import { Alert, Field, Skeleton, Status } from '../../components/primitives'
 import { AgentModel } from '../agent/AgentModel'
 import { DayBars } from './DayBars'
-import { count, money } from './format'
+import { cacheShare, count, money } from './format'
 import { BudgetMeter, modelCost } from './Home'
 import './home.css'
 
@@ -91,6 +91,12 @@ export function UsageTab({
             {money(data.week.cost_usd)} ·{' '}
             {count(data.week.input_tokens + data.week.output_tokens)} tokens
           </dd>
+          {data.week.input_tokens > 0 && (
+            <>
+              <dt>From cache</dt>
+              <dd>{cacheShare(data.week)} of input over 7 days</dd>
+            </>
+          )}
           <dt>Turns</dt>
           <dd>
             {data.turns}
@@ -113,6 +119,9 @@ export function UsageTab({
                   Tokens
                 </th>
                 <th scope="col" className="num">
+                  From cache
+                </th>
+                <th scope="col" className="num">
                   Cost
                 </th>
               </tr>
@@ -122,6 +131,7 @@ export function UsageTab({
                 <tr key={`${model.provider}/${model.model}`}>
                   <td className="models__name">{model.model}</td>
                   <td className="num">{count(model.tokens)}</td>
+                  <td className="num">{cacheShare(model)}</td>
                   <td className="num">{modelCost(model)}</td>
                 </tr>
               ))}
@@ -130,6 +140,8 @@ export function UsageTab({
         )}
         <p className="board-section__note">
           Costs are estimates from each model&rsquo;s listed price, by UTC day.
+          From cache is the share of input the provider read from its prompt
+          cache, which it bills at a fraction of the input price.
           {data.month.unpriced > 0 &&
             ` ${data.month.unpriced} ${data.month.unpriced === 1 ? 'response' : 'responses'} this month had no price and count only as tokens.`}
         </p>

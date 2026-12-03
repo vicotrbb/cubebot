@@ -183,7 +183,7 @@ fn body(request: &Request, native: bool) -> Result<Value, Error> {
     if !request.system.is_empty() {
         body["system"] = match native {
             true => {
-                json!([{"type":"text","text":request.system,"cache_control":{"type":"ephemeral"}}])
+                json!([{"type":"text","text":request.system,"cache_control":system_cache(request)}])
             }
             false => json!(request.system),
         };
@@ -260,6 +260,15 @@ fn native_tools(tools: &[crate::Tool]) -> Value {
             }
         })
         .collect()
+}
+
+/// A conversation's tools and instructions stay the same across wakes further apart than the
+/// 5-minute default; a one-off call (a dream, the room coordinator) would pay the 1-hour write for nothing.
+fn system_cache(request: &Request) -> Value {
+    match request.anchor {
+        Some(_) => json!({"type":"ephemeral","ttl":"1h"}),
+        None => json!({"type":"ephemeral"}),
+    }
 }
 
 fn cached(mut message: Value) -> Value {
@@ -722,6 +731,32 @@ mod tests {
         let compatible = body(&turn_request(&messages, &tools), false).unwrap();
         assert!(marked(&compatible).is_empty());
         assert_eq!(compatible["system"], "Be useful.");
+    }
+
+    #[test]
+    fn a_conversation_keeps_its_instructions_cached_for_an_hour_and_a_one_off_call_does_not() {
+        let tools = [tool("bash".into(), json!({"type":"object"}))];
+        let messages = history();
+        let turn = body(&turn_request(&messages, &tools), true).unwrap();
+        assert_eq!(
+            turn["system"][0]["cache_control"],
+            json!({"type":"ephemeral","ttl":"1h"})
+        );
+        // Longer lifetimes must come first: the later breakpoints keep the 5-minute default.
+        assert_eq!(turn["cache_control"], json!({"type":"ephemeral"}));
+        assert_eq!(
+            turn["messages"][2]["content"][0]["cache_control"],
+            json!({"type":"ephemeral"})
+        );
+        let one_off = Request {
+            anchor: None,
+            ..turn_request(&messages, &tools)
+        };
+        let one_off = body(&one_off, true).unwrap();
+        assert_eq!(
+            one_off["system"][0]["cache_control"],
+            json!({"type":"ephemeral"})
+        );
     }
 
     #[test]
