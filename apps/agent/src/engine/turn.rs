@@ -480,6 +480,7 @@ impl<P: Provider> Session<'_, P> {
     }
 
     /// False once replies were cut off too many times in a row.
+    /// Compaction comes first: it replaces the history, which would drop the cut-off text and the request to go on.
     async fn go_on(
         &mut self,
         context: &mut Context,
@@ -487,11 +488,10 @@ impl<P: Provider> Session<'_, P> {
         reply: Reply,
         full: bool,
     ) -> bool {
-        let going = cut.go_on(context, reply);
-        if going && full {
+        if full {
             self.compact(context).await;
         }
-        going
+        cut.go_on(&mut context.messages, reply)
     }
 
     fn reviews(&self, eligible: bool, review: &Review) -> bool {
@@ -797,14 +797,15 @@ struct CutOff {
 impl CutOff {
     const MOST: u32 = 3;
 
-    fn go_on(&mut self, context: &mut Context, reply: Reply) -> bool {
+    fn go_on(&mut self, messages: &mut Vec<Message>, reply: Reply) -> bool {
         self.times += 1;
         self.said.push_str(&reply.text);
-        if !reply.text.is_empty() {
-            context.messages.push(Message::Assistant(reply));
+        // Anthropic refuses assistant text that is only whitespace.
+        if !reply.text.trim().is_empty() {
+            messages.push(Message::Assistant(reply));
         }
-        context.messages.push(Message::User(CUT_OFF.into()));
-        self.times <= Self::MOST
+        messages.push(Message::User(CUT_OFF.into()));
+        self.times < Self::MOST
     }
 
     /// What the cut-off replies said leads the next whole one, so the answer reads as one.
@@ -1195,6 +1196,26 @@ mod tests {
         ] {
             assert!(backoff(&error, 1).is_none());
         }
+    }
+
+    #[test]
+    fn the_third_cut_off_in_a_row_stops_and_blank_text_is_not_replayed() {
+        let said = |text: &str| Reply {
+            text: text.into(),
+            calls: Vec::new(),
+            native: serde_json::Value::Null,
+            cut_off: true,
+        };
+        let mut cut = CutOff::default();
+        let mut messages = Vec::new();
+        assert!(cut.go_on(&mut messages, said("Hel")));
+        assert!(cut.go_on(&mut messages, said("\n\n")));
+        assert!(!cut.go_on(&mut messages, said("lo")));
+        let assistant = |message: &Message| matches!(message, Message::Assistant(_));
+        assert_eq!(messages.iter().filter(|m| assistant(m)).count(), 2);
+        assert_eq!(messages.len(), 5);
+        assert_eq!(cut.joined("!"), "Hel\n\nlo!");
+        assert!(cut.go_on(&mut messages, said("again")));
     }
 
     #[test]

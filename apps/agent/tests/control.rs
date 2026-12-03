@@ -645,11 +645,13 @@ async fn anthropic_turn_discovers_limits_retries_a_rate_limit_and_compacts_at_ei
 async fn a_dropped_stream_is_retried_and_a_cut_off_reply_goes_on_where_it_stopped() {
     let mut dropped = messages("Hel", 10, 1);
     dropped.as_array_mut().unwrap().truncate(3);
-    let mut cut = messages("Hello", 10, 64);
+    // 790 in and 64 out pass 80% of the 1000-token window, so the cut-off also compacts.
+    let mut cut = messages("Hello", 790, 64);
     cut[4]["delta"]["stop_reason"] = json!("max_tokens");
     let mut fake = fake(vec![
         dropped,
         cut,
+        messages("The gist", 30, 5),
         messages(" back", 20, 2),
         messages("[]", 30, 2),
     ])
@@ -660,6 +662,7 @@ async fn a_dropped_stream_is_retried_and_a_cut_off_reply_goes_on_where_it_stoppe
     let id = Uuid::new_v4();
     let mut work = turn(id, 1, "Hello");
     work["provider"] = json!("anthropic");
+    work["context_window"] = Value::Null;
     fake.deliver(work);
     let texts: Vec<Value> = ["Hel", "\n\n", "Hello"]
         .iter()
@@ -669,24 +672,26 @@ async fn a_dropped_stream_is_retried_and_a_cut_off_reply_goes_on_where_it_stoppe
         assert_eq!(&fake.event(sequence).await, text);
     }
     assert_eq!(fake.event(4).await["stage"], "reply");
-    assert_eq!(fake.event(5).await["text"], " back");
-    assert_eq!(fake.event(6).await["stage"], "reply");
-    assert_eq!(fake.event(7).await["stage"], "memory");
+    assert_eq!(fake.event(5).await["stage"], "summary");
+    assert_eq!(fake.event(6).await["kind"], "summary");
+    assert_eq!(fake.event(7).await["text"], " back");
+    assert_eq!(fake.event(8).await["stage"], "reply");
+    assert_eq!(fake.event(9).await["stage"], "memory");
     assert_eq!(
-        fake.event(8).await,
+        fake.event(10).await,
         json!({"kind":"done","response":"Hello back"})
     );
     assert_eq!(fake.expect().await, json!({"type":"pull"}));
     let requests = fake.provider.lock().unwrap().clone();
     assert_eq!(requests[0]["messages"], requests[1]["messages"]);
-    let sent = requests[2]["messages"].as_array().unwrap();
+    let sent = requests[3]["messages"].as_array().unwrap();
     assert_eq!(
         sent[sent.len() - 2],
         json!({"role":"assistant","content":"Hello"})
     );
     let asked = sent.last().unwrap()["content"].as_str().unwrap();
     assert!(asked.starts_with("Your last response reached the output token limit"));
-    fake.ack(id, 1..=8);
+    fake.ack(id, 1..=10);
     fake.drain(&mut child).await;
     std::fs::remove_dir_all(root).unwrap();
 }

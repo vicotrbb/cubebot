@@ -34,9 +34,11 @@ const RG: [&str; 8] = [
     "--max-columns-preview",
 ];
 /// Prefixed to a bash command on its first line, so error line numbers stay the model's own.
-/// Restores the variables earlier calls exported and saves them again on exit, keeping the exit status.
-// shortcut: parallel calls that export different variables keep only the last to exit; merge them if agents trip on it.
-const KEEP_ENV: &str = r#"[ -r ~/.cubebot-tool-output/env ] && . ~/.cubebot-tool-output/env; trap 'export -p | grep -Ev "^declare -x (OLDPWD|PWD|SHLVL)(=|$)" > ~/.cubebot-tool-output/env.$$ && mv -f ~/.cubebot-tool-output/env.$$ ~/.cubebot-tool-output/env' EXIT; "#;
+/// Restores the variables earlier calls exported and, if this call changed them, saves them on exit, keeping the exit status.
+/// A call that exports nothing never writes, so it cannot undo a parallel call's export.
+/// The runner's own variables are not saved, and its PATH directories are kept, so an image upgrade's new ones still apply.
+// shortcut: two parallel calls that both change exports keep only the last to exit; merge them if agents trip on it.
+const KEEP_ENV: &str = r#"__cubebot_path=$PATH; [ -r ~/.cubebot-tool-output/env ] && . ~/.cubebot-tool-output/env; __cubebot_merge() { local IFS=: dir; for dir in $__cubebot_path; do case ":$PATH:" in *":$dir:"*) ;; *) PATH=$PATH:$dir ;; esac; done; }; __cubebot_merge; unset -f __cubebot_merge; unset __cubebot_path; __cubebot_exports() { export -p | grep -Ev "^declare -x (DISPLAY|HOME|LANG|OLDPWD|PWD|SHLVL)(=|$)"; }; __cubebot_before=$(__cubebot_exports); trap '__cubebot_after=$(__cubebot_exports); [ "$__cubebot_after" = "$__cubebot_before" ] || { printf "%s\n" "$__cubebot_after" > ~/.cubebot-tool-output/env.$$ && mv -f ~/.cubebot-tool-output/env.$$ ~/.cubebot-tool-output/env; }' EXIT; "#;
 const RETAINED: &str = "Combined output is kept for at least a week in the workspace file named in the result; longer output is shown as its head and tail.";
 const DEFAULT_SECONDS: u64 = 600;
 const MOST_SECONDS: u64 = 3600;
@@ -519,6 +521,41 @@ mod tests {
         let folder = sandbox.workspace.file_name().unwrap().to_string_lossy();
         let directory = output.lines().nth(1).unwrap_or_default();
         assert!(directory.ends_with(&*folder), "{output}");
+        std::fs::remove_dir_all(&sandbox.workspace).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_call_that_exports_nothing_keeps_a_parallel_calls_export() {
+        let sandbox = super::super::tests::sandbox();
+        let bash = |command: &str| json!({"command":command,"timeout":null});
+        let (slow, quick) = tokio::join!(
+            run(&sandbox, "bash", bash("sleep 1")),
+            run(&sandbox, "bash", bash("export TOOLCHAIN=ready")),
+        );
+        assert_eq!((slow.0, quick.0), (Some(0), Some(0)));
+        let (_, output) = run(&sandbox, "bash", bash("echo \"$TOOLCHAIN\"")).await;
+        assert!(output.starts_with("ready\n"), "{output}");
+        std::fs::remove_dir_all(&sandbox.workspace).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_saved_path_keeps_the_default_directories_it_lacks() {
+        let sandbox = super::super::tests::sandbox();
+        let saved = sandbox.workspace.join(".cubebot-tool-output");
+        std::fs::create_dir(&saved).unwrap();
+        std::fs::write(saved.join("env"), "declare -x PATH=\"/opt/kept\"\n").unwrap();
+        let echo =
+            json!({"command":"echo \"$PATH\"; echo \"${__cubebot_path-unset}\"","timeout":null});
+        let (code, output) = run(&sandbox, "bash", echo).await;
+        assert_eq!(code, Some(0));
+        let default = super::super::user_path(&sandbox.workspace);
+        assert_eq!(
+            output.lines().next(),
+            Some(&*format!("/opt/kept:{default}"))
+        );
+        assert_eq!(output.lines().nth(1), Some("unset"), "{output}");
+        let env = std::fs::read_to_string(saved.join("env")).unwrap();
+        assert!(!env.contains("HOME="), "{env}");
         std::fs::remove_dir_all(&sandbox.workspace).unwrap();
     }
 
