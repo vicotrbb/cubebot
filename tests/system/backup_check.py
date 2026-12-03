@@ -52,8 +52,10 @@ class Provider(http.server.BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         items = body["input"]
         done = [i for i in items if i.get("type") == "function_call_output"]
-        last = next(i for i in reversed(items) if i.get("role") == "user")
-        asked = str(last["content"])
+        # This turn's request and situation follow the last reply.
+        replied = [n for n, i in enumerate(items) if i.get("role") == "assistant"]
+        current = items[replied[-1] + 1:] if replied else items
+        asked = " ".join(str(i["content"]) for i in current if i.get("role") == "user")
         command = next((c for key, c in STEPS.items() if key in asked), None)
         text = {"type": "output_text", "text": "done"}
         output = [{"type": "message", "content": [text]}]
