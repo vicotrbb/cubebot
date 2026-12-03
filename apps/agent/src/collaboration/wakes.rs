@@ -46,7 +46,7 @@ impl Collaboration {
         name: &str,
         id: Uuid,
         input: &Value,
-    ) -> Option<Result<Running<'_>, &'static str>> {
+    ) -> Option<Result<Running<'_>, String>> {
         NAMES.contains(&name).then(|| {
             Ok(self.forward(RoutineCall {
                 call: id,

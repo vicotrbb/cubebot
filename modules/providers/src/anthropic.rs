@@ -351,6 +351,9 @@ fn cost(schema: &Value) -> Cost {
 
 fn tool_use(block: &Value) -> Result<crate::FunctionCall, Error> {
     let field = |name: &str| block[name].as_str().ok_or(Error::InvalidResponse(None));
+    if !block["input"].is_object() {
+        return Err(Error::InvalidResponse(None));
+    }
     if block["toolset_name"] != "computer" {
         return call(field("id")?, field("name")?, block["input"].to_string());
     }
@@ -505,28 +508,32 @@ impl Messages {
             let arguments = block["input"]
                 .as_str()
                 .ok_or(Error::InvalidResponse(None))?;
-            block["input"] = match arguments {
-                "" => json!({}),
-                arguments => serde_json::from_str(arguments)
-                    .map_err(|error| Error::InvalidResponse(Some(error.into())))?,
-            };
+            // Arguments cut off at the output limit stay text; `tool_use` refuses them if the reply was not cut off.
+            match arguments {
+                "" => block["input"] = json!({}),
+                arguments => {
+                    if let Ok(input) = serde_json::from_str(arguments) {
+                        block["input"] = input;
+                    }
+                }
+            }
         }
         Ok(())
     }
 
     fn finish(&mut self) -> Result<Event, Error> {
-        match self.stop.as_deref() {
-            Some("end_turn" | "tool_use" | "stop_sequence") => (),
+        let cut_off = match self.stop.as_deref() {
+            Some("end_turn" | "tool_use" | "stop_sequence") => false,
+            Some("max_tokens") => true,
             Some("refusal") => return Err(Error::Rejected),
-            // Truncated output (`max_tokens`) or an unknown stop is not a reply.
             _ => return Err(Error::InvalidResponse(None)),
-        }
+        };
         let mut text = String::new();
         let mut calls = Vec::new();
         for block in &self.blocks {
             match block["type"].as_str() {
                 Some("text") => text.push_str(block["text"].as_str().unwrap_or_default()),
-                Some("tool_use") => calls.push(tool_use(block)?),
+                Some("tool_use") if !cut_off => calls.push(tool_use(block)?),
                 _ => (),
             }
         }
@@ -540,6 +547,9 @@ impl Messages {
                     cache_write_tokens: self.cache_write_tokens,
                     cost_usd: None,
                 });
+        if cut_off {
+            return Ok(crate::cut_off(text, usage));
+        }
         Ok(Event::Done {
             reply: reply(text, calls, Value::Array(std::mem::take(&mut self.blocks)))?,
             usage,
@@ -676,6 +686,7 @@ mod tests {
             text: text.into(),
             calls: Vec::new(),
             native: Value::Null,
+            cut_off: false,
         };
         vec![
             Message::User("earlier".into()),
@@ -686,6 +697,7 @@ mod tests {
                 text: String::new(),
                 calls: Vec::new(),
                 native: json!([{"type":"tool_use","id":"toolu_1","name":"find_tools","input":{"query":"routine"}}]),
+                cut_off: false,
             }),
             Message::ToolResult {
                 call_id: "toolu_1".into(),

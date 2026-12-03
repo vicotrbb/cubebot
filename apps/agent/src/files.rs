@@ -156,7 +156,7 @@ pub fn call<'a>(
     id: Uuid,
     input: &Value,
     tools: Option<&'a Registry>,
-) -> Option<Result<Running<'a>, &'static str>> {
+) -> Option<Result<Running<'a>, String>> {
     if !matches!(
         name,
         "files_list" | "files_get" | "files_put" | "files_share" | "send_attachment" | "send_gif"
@@ -164,9 +164,10 @@ pub fn call<'a>(
         return None;
     }
     let Some(client) = client else {
-        return Some(Err("shared files are unavailable"));
+        return Some(Err("shared files are unavailable".into()));
     };
-    let workspace = || tools.ok_or("your tools are disabled, so there is no workspace");
+    let workspace =
+        || tools.ok_or_else(|| "your tools are disabled, so there is no workspace".to_owned());
     Some(match name {
         "files_list" => list(client, input),
         "files_share" => share(client, input),
@@ -177,7 +178,7 @@ pub fn call<'a>(
     })
 }
 
-fn list<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, &'static str> {
+fn list<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, String> {
     let List { parent, shared } = parse(input)?;
     let parent = folder(parent.as_deref())?;
     Ok(Box::pin(async move {
@@ -186,7 +187,7 @@ fn list<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, &'st
     }))
 }
 
-fn share<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, &'static str> {
+fn share<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, String> {
     let share: Share = parse(input)?;
     let file = uuid(&share.file)?;
     let share = FileShare {
@@ -205,7 +206,7 @@ fn put<'a>(
     id: Uuid,
     input: &Value,
     tools: &'a Registry,
-) -> Result<Running<'a>, &'static str> {
+) -> Result<Running<'a>, String> {
     let put: Put = parse(input)?;
     let parent = folder(put.parent.as_deref())?;
     path(&put.path)?;
@@ -220,7 +221,7 @@ fn attach<'a>(
     id: Uuid,
     input: &Value,
     tools: &'a Registry,
-) -> Result<Running<'a>, &'static str> {
+) -> Result<Running<'a>, String> {
     let attach: Attach = parse(input)?;
     path(&attach.path)?;
     Ok(Box::pin(async move {
@@ -267,7 +268,7 @@ fn gif<'a>(
     turn: Uuid,
     id: Uuid,
     input: &Value,
-) -> Result<Running<'a>, &'static str> {
+) -> Result<Running<'a>, String> {
     let Gif { url } = parse(input)?;
     let url = reqwest::Url::parse(&url)
         .ok()
@@ -349,7 +350,7 @@ fn get<'a>(
     client: &'a MemoryClient,
     input: &Value,
     tools: &'a Registry,
-) -> Result<Running<'a>, &'static str> {
+) -> Result<Running<'a>, String> {
     let get: Get = parse(input)?;
     let file = uuid(&get.file)?;
     path(&get.path)?;

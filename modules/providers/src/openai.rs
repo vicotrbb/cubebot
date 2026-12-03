@@ -310,17 +310,18 @@ impl Decoder for Responses {
                 Ok(false)
             }
             Some("response.completed") => {
-                let response = &mut data["response"];
-                if response["output"].as_array().is_none_or(Vec::is_empty) {
-                    response["output"] = std::mem::take(&mut self.0).into_values().collect();
-                }
-                events.push_back(completed(response)?);
+                events.push_back(completed(self.output(&mut data["response"]))?);
                 Ok(true)
             }
-            Some("response.incomplete") => Err(unexpected(
-                "incomplete",
-                &data["response"]["incomplete_details"]["reason"],
-            )),
+            Some("response.incomplete") => {
+                let response = self.output(&mut data["response"]);
+                let reason = &response["incomplete_details"]["reason"];
+                if reason != "max_output_tokens" {
+                    return Err(unexpected("incomplete", reason));
+                }
+                events.push_back(incomplete(response)?);
+                Ok(true)
+            }
             Some("response.failed") => Err(failure(&data["response"]["error"]["code"])),
             // Plan usage reports its code under `error`; the API puts it at the top.
             Some("error") => Err(failure(
@@ -332,6 +333,26 @@ impl Decoder for Responses {
             _ => Ok(false),
         }
     }
+}
+
+impl Responses {
+    fn output<'a>(&mut self, response: &'a mut Value) -> &'a Value {
+        if response["output"].as_array().is_none_or(Vec::is_empty) {
+            response["output"] = std::mem::take(&mut self.0).into_values().collect();
+        }
+        response
+    }
+}
+
+/// A response cut off at the output limit keeps only its message text.
+fn incomplete(response: &Value) -> Result<Event, Error> {
+    let mut text = String::new();
+    for item in response["output"].as_array().into_iter().flatten() {
+        if item["type"] == "message" {
+            append_content(&mut text, &item["content"])?;
+        }
+    }
+    Ok(crate::cut_off(text, usage(&response["usage"])))
 }
 
 /// Only rate limits and server faults are worth retrying; anything else fails the same again.
@@ -371,8 +392,14 @@ fn completed(response: &Value) -> Result<Event, Error> {
             _ => return Err(unexpected("output item", &item["type"])),
         }
     }
-    let usage = &response["usage"];
-    let usage = usage["input_tokens"]
+    Ok(Event::Done {
+        reply: reply(text, calls, Value::Array(output.clone()))?,
+        usage: usage(&response["usage"]),
+    })
+}
+
+fn usage(usage: &Value) -> Option<Usage> {
+    usage["input_tokens"]
         .as_u64()
         .zip(usage["output_tokens"].as_u64())
         .map(|(input_tokens, output_tokens)| Usage {
@@ -383,11 +410,7 @@ fn completed(response: &Value) -> Result<Event, Error> {
                 .unwrap_or(0),
             cache_write_tokens: 0,
             cost_usd: None,
-        });
-    Ok(Event::Done {
-        reply: reply(text, calls, Value::Array(output.clone()))?,
-        usage,
-    })
+        })
 }
 
 /// Logs only the protocol label, never content, so a new response shape can be named.

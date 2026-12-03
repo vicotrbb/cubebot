@@ -72,7 +72,7 @@ impl Collaboration {
         name: &str,
         id: Uuid,
         input: &Value,
-    ) -> Option<Result<Running<'_>, &'static str>> {
+    ) -> Option<Result<Running<'_>, String>> {
         let running: Running<'_> = match name {
             "vault_list" => Box::pin(self.list()),
             "vault_fill" => {
@@ -88,7 +88,8 @@ impl Collaboration {
                 });
                 let Some(mut fill) = fill else {
                     return Some(Err(
-                        "item is an id from vault_list and field is one of the fields the tool lists",
+                        "item is an id from vault_list and field is one of the fields the tool lists"
+                            .into(),
                     ));
                 };
                 Box::pin(async move {
@@ -103,7 +104,9 @@ impl Collaboration {
             }
             "vault_put" => {
                 let Ok(put) = VaultPut::deserialize(input) else {
-                    return Some(Err("kind, name, site, username and secret are required"));
+                    return Some(Err(
+                        "kind, name, site, username and secret are required".into()
+                    ));
                 };
                 Box::pin(async move {
                     let sent = match &self.client {

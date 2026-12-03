@@ -207,6 +207,9 @@ async fn reply<P: Provider>(
     let mut events = std::pin::pin!(provider.stream(&request));
     while let Some(event) = events.next().await {
         if let Event::Done { reply, usage } = event? {
+            if reply.cut_off {
+                return Err(Error::InvalidResponse(None));
+            }
             return Ok((reply.text, usage));
         }
     }

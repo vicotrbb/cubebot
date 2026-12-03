@@ -165,9 +165,10 @@ async fn a_stream_that_ends_before_completion_is_never_a_partial_reply() {
     let provider = OpenAi::for_loopback_tests(&origin).unwrap();
     let events: Vec<_> = provider.stream(&request(&[], &[])).collect().await;
     assert!(matches!(events[0], Ok(Event::Text(_))));
+    let dropped = events[1].as_ref().err().unwrap();
     assert_eq!(
-        events[1].as_ref().err().unwrap().code(),
-        "provider_unavailable"
+        (dropped.code(), dropped.retryable()),
+        ("provider_unavailable", true)
     );
     assert_eq!(events.len(), 2);
     task.abort();
@@ -199,6 +200,7 @@ async fn parallel_calls_arrive_together_and_replay_native_output_with_their_resu
         calls: Vec::new(),
         native: json!([{"type":"reasoning","encrypted_content":"opaque"},
             {"type":"function_call","name":"terminal","call_id":"call_0","arguments":"{}"}]),
+        cut_off: false,
     };
     let messages = [
         Message::User("Run it".into()),
@@ -271,6 +273,7 @@ async fn computer_calls_arrive_as_action_batches_and_answer_with_screenshots() {
         text: String::new(),
         calls: Vec::new(),
         native: json!([{"type":"computer_call","call_id":"call_1","actions":[{"type":"screenshot"}]}]),
+        cut_off: false,
     };
     let messages = [
         Message::User("Search for penguins".into()),
@@ -617,5 +620,26 @@ async fn an_empty_terminal_output_is_rebuilt_from_the_streamed_items() {
     assert_eq!(reply.text, "Running");
     assert_eq!(reply.calls[0].call_id, "call_1");
     assert_eq!(reply.native[1]["call_id"], "call_1");
+    task.abort();
+}
+
+#[tokio::test]
+async fn a_response_cut_off_at_the_output_limit_keeps_its_text_and_drops_its_calls() {
+    async fn cut(Json(_): Json<Value>) -> Response {
+        sse(&[
+            json!({"type":"response.output_item.done","output_index":0,"item":{"type":"message","content":[{"type":"output_text","text":"Half"}]}}),
+            json!({"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},
+                "output":null,"usage":{"input_tokens":3,"output_tokens":2}}}),
+        ])
+    }
+    let (origin, task) = serve(Router::new().route("/responses", post(cut))).await;
+    let provider = OpenAi::for_loopback_tests(&origin).unwrap();
+    let events = collect(&provider, &request(&[], &[])).await;
+    let [Event::Done { reply, usage }] = &events[..] else {
+        panic!("expected one reply, got {} events", events.len())
+    };
+    assert!(reply.cut_off);
+    assert_eq!((reply.text.as_str(), reply.calls.len()), ("Half", 0));
+    assert_eq!(usage.unwrap().output_tokens, 2);
     task.abort();
 }

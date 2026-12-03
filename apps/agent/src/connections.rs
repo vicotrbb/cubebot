@@ -175,7 +175,7 @@ impl Connections {
         id: Uuid,
         input: &Value,
         tools: Option<&'a Registry>,
-    ) -> Option<Result<Running<'a>, &'static str>> {
+    ) -> Option<Result<Running<'a>, String>> {
         if name == FIND {
             let query = input["query"].as_str().unwrap_or_default().to_owned();
             return Some(Ok(Box::pin(async move { self.found(&query) })));
@@ -187,7 +187,9 @@ impl Connections {
             .find(|offered| offered.connection.slug == slug)?;
         let spec = *offered.tools.iter().find(|spec| spec.name == tool)?;
         if !input.is_object() {
-            return Some(Err("invalid tool arguments"));
+            return Some(Err(
+                "invalid tool arguments: the arguments must be an object".into(),
+            ));
         }
         let input = input.clone();
         Some(Ok(Box::pin(async move {
@@ -543,7 +545,10 @@ mod tests {
         let invalid = connections
             .invoke("gmail-work__gmail_modify", &json!([]))
             .await;
-        assert_eq!(invalid, Err("invalid tool arguments".into()));
+        assert_eq!(
+            invalid,
+            Err("invalid tool arguments: the arguments must be an object".into())
+        );
     }
 
     #[test]

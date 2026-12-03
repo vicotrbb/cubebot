@@ -33,6 +33,12 @@ const RG: [&str; 8] = [
     "--max-columns=300",
     "--max-columns-preview",
 ];
+/// Prefixed to a bash command on its first line, so error line numbers stay the model's own.
+/// Restores the variables earlier calls exported and, if this call changed them, saves them on exit, keeping the exit status.
+/// A call that exports nothing never writes, so it cannot undo a parallel call's export.
+/// The runner's own variables are not saved, and its PATH directories are kept, so an image upgrade's new ones still apply.
+// shortcut: two parallel calls that both change exports keep only the last to exit; merge them if agents trip on it.
+const KEEP_ENV: &str = r#"__cubebot_path=$PATH; [ -r ~/.cubebot-tool-output/env ] && . ~/.cubebot-tool-output/env; __cubebot_merge() { local IFS=: dir; for dir in $__cubebot_path; do case ":$PATH:" in *":$dir:"*) ;; *) PATH=$PATH:$dir ;; esac; done; }; __cubebot_merge; unset -f __cubebot_merge; unset __cubebot_path; __cubebot_exports() { export -p | grep -Ev "^declare -x (DISPLAY|HOME|LANG|OLDPWD|PWD|SHLVL)(=|$)"; }; __cubebot_before=$(__cubebot_exports); trap '__cubebot_after=$(__cubebot_exports); [ "$__cubebot_after" = "$__cubebot_before" ] || { printf "%s\n" "$__cubebot_after" > ~/.cubebot-tool-output/env.$$ && mv -f ~/.cubebot-tool-output/env.$$ ~/.cubebot-tool-output/env; }' EXIT; "#;
 const RETAINED: &str = "Combined output is kept for at least a week in the workspace file named in the result; longer output is shown as its head and tail.";
 const DEFAULT_SECONDS: u64 = 600;
 const MOST_SECONDS: u64 = 3600;
@@ -56,7 +62,7 @@ impl From<Job> for Planned {
 
 struct Builtin {
     definition: cubebot_providers::Tool,
-    job: fn(&Value) -> Result<Planned, &'static str>,
+    job: fn(&Value) -> Result<Planned, String>,
     writes: bool,
 }
 
@@ -70,7 +76,7 @@ impl Tool for Builtin {
         sandbox: &'a Sandbox,
         id: Uuid,
         input: &Value,
-    ) -> Result<Running<'a>, &'static str> {
+    ) -> Result<Running<'a>, String> {
         let Planned { job, limit } = (self.job)(input)?;
         let writes = self.writes;
         Ok(Box::pin(async move {
@@ -114,12 +120,7 @@ impl Tool for Plan {
         &self.definition
     }
 
-    fn call<'a>(
-        &'a self,
-        _: &'a Sandbox,
-        _: Uuid,
-        input: &Value,
-    ) -> Result<Running<'a>, &'static str> {
+    fn call<'a>(&'a self, _: &'a Sandbox, _: Uuid, input: &Value) -> Result<Running<'a>, String> {
         let output = planned(parse(input)?)?;
         Ok(Box::pin(async move {
             Outcome::Exited {
@@ -179,7 +180,7 @@ pub(super) fn tools() -> Vec<Box<dyn Tool>> {
         "additionalProperties":false,
     });
     vec![
-        tool("bash", format!("Execute a command using /bin/bash --noprofile --norc in the persistent workspace. The result includes the exit status as code; run programs directly without appending echo $? which masks that status. {RETAINED} Each call starts in the workspace with a fresh shell, so cd and variables do not carry over; chain them with && in one call. A call stops after timeout seconds, {DEFAULT_SECONDS} unless you set it, at most {MOST_SECONDS}; background jobs stop when it ends, so start a server with `setsid server > server.log 2>&1 &`. Calls in one response run in parallel. Prefer read_file, edit_file, grep and glob over cat, sed, grep and find. Check exit status and verify results. Cancellation cannot undo effects. Never blindly repeat uncertain effects."),
+        tool("bash", format!("Execute a command using /bin/bash --noprofile --norc in the persistent workspace. The result includes the exit status as code; run programs directly without appending echo $? which masks that status. {RETAINED} Each call starts in the workspace with a fresh shell: exported variables, PATH included, carry over to later calls, but cd and unexported variables do not, so chain those with && in one call. After an installer adds itself to a shell profile, source the line it added once, such as `. ~/.cargo/env`; delete .cubebot-tool-output/env to reset the environment. A call stops after timeout seconds, {DEFAULT_SECONDS} unless you set it, at most {MOST_SECONDS}; background jobs stop when it ends, so start a server with `setsid server > server.log 2>&1 &`. Calls in one response run in parallel. Prefer read_file, edit_file, grep and glob over cat, sed, grep and find. Check exit status and verify results. Cancellation cannot undo effects. Never blindly repeat uncertain effects."),
             json!({"command":text,"timeout":count("Seconds before the call stops; null for the default.")}), bash, false),
         tool("read_file", format!("Read a text file with line numbers, as `number<TAB>line`. Relative paths start at the workspace. Reads up to {READ_LINES} lines from offset (1 when null), and stops sooner at about 14 KB, saying where to continue. Read a file before you edit it, and read only the part you need of a long one. The line numbers are not part of the file."),
             json!({"path":text,"offset":count("The first line to read, from 1; null for the start."),"limit":count("How many lines to read; null for as many as fit.")}), read_file, false),
@@ -210,14 +211,15 @@ pub(super) fn shell(script: &str, arguments: &[&str]) -> Job {
 }
 
 /// Typed arguments with unknown fields refused, so model input can never add options.
-pub(crate) fn parse<T: DeserializeOwned>(input: &Value) -> Result<T, &'static str> {
-    T::deserialize(input).map_err(|_| "invalid tool arguments")
+/// The reason names the field, so the model can correct its call.
+pub(crate) fn parse<T: DeserializeOwned>(input: &Value) -> Result<T, String> {
+    T::deserialize(input).map_err(|error| format!("invalid tool arguments: {error}"))
 }
 
 fn argument(text: &str) -> Result<&str, &'static str> {
     (!text.is_empty() && !text.contains('\0'))
         .then_some(text)
-        .ok_or("invalid tool arguments")
+        .ok_or("invalid tool arguments: a text argument is empty or contains a NUL byte")
 }
 
 #[derive(Deserialize)]
@@ -227,14 +229,14 @@ struct Command {
     #[serde(default)]
     timeout: Option<u64>,
 }
-fn bash(input: &Value) -> Result<Planned, &'static str> {
+fn bash(input: &Value) -> Result<Planned, String> {
     let Command { command, timeout } = parse(input)?;
     let seconds = timeout.unwrap_or(DEFAULT_SECONDS);
     if !(1..=MOST_SECONDS).contains(&seconds) {
-        return Err("timeout is 1 to 3600 seconds");
+        return Err("timeout is 1 to 3600 seconds".into());
     }
     Ok(Planned {
-        job: shell(argument(&command)?, &[]),
+        job: shell(&format!("{KEEP_ENV}{}", argument(&command)?), &[]),
         limit: Duration::from_secs(seconds),
     })
 }
@@ -248,7 +250,7 @@ struct Read {
     #[serde(default)]
     limit: Option<u64>,
 }
-fn read_file(input: &Value) -> Result<Planned, &'static str> {
+fn read_file(input: &Value) -> Result<Planned, String> {
     let Read {
         path,
         offset,
@@ -256,7 +258,7 @@ fn read_file(input: &Value) -> Result<Planned, &'static str> {
     } = parse(input)?;
     let (offset, limit) = (offset.unwrap_or(1), limit.unwrap_or(READ_LINES));
     if offset == 0 || limit == 0 {
-        return Err("offset and limit start at 1");
+        return Err("offset and limit start at 1".into());
     }
     let (offset, limit) = (offset.to_string(), limit.min(READ_LINES).to_string());
     Ok(shell(READ, &[argument(&path)?, &offset, &limit]).into())
@@ -268,7 +270,7 @@ struct Write {
     path: String,
     content: String,
 }
-fn write_file(input: &Value) -> Result<Planned, &'static str> {
+fn write_file(input: &Value) -> Result<Planned, String> {
     let Write { path, content } = parse(input)?;
     Ok(write(argument(&path)?, content.into_bytes()).into())
 }
@@ -286,9 +288,10 @@ struct Edit {
     path: String,
     old_string: String,
     new_string: String,
+    #[serde(default)]
     replace_all: bool,
 }
-fn edit_job(input: &Value) -> Result<Planned, &'static str> {
+fn edit_job(input: &Value) -> Result<Planned, String> {
     let edit: Edit = parse(input)?;
     argument(&edit.path)?;
     let agent = std::env::current_exe().map_err(|_| "unavailable tool")?;
@@ -413,7 +416,7 @@ struct Pattern {
     #[serde(default)]
     path: Option<String>,
 }
-fn glob(input: &Value) -> Result<Planned, &'static str> {
+fn glob(input: &Value) -> Result<Planned, String> {
     let Pattern { pattern, path } = parse(input)?;
     let pattern = format!("--glob={}", argument(&pattern)?);
     let mut argv: Vec<String> = RG.map(Into::into).into();
@@ -433,7 +436,7 @@ struct Search {
     #[serde(default)]
     ignore_case: bool,
 }
-fn grep(input: &Value) -> Result<Planned, &'static str> {
+fn grep(input: &Value) -> Result<Planned, String> {
     let search: Search = parse(input)?;
     let mut argv: Vec<String> = RG.map(Into::into).into();
     argv.extend(["--line-number", "--no-heading", "--sort=path"].map(Into::into));
@@ -494,6 +497,65 @@ mod tests {
         ] {
             assert!(bash.call(&sandbox, Uuid::nil(), &input).is_err(), "{input}");
         }
+        std::fs::remove_dir_all(&sandbox.workspace).unwrap();
+    }
+
+    #[tokio::test]
+    async fn exported_variables_and_path_carry_to_the_next_bash_call() {
+        let sandbox = super::super::tests::sandbox();
+        let bash = |command: &str| json!({"command":command,"timeout":null});
+        let (code, _) = run(
+            &sandbox,
+            "bash",
+            bash("export GREETING=hi PATH=\"$HOME/tool:$PATH\"; cd /; exit 3"),
+        )
+        .await;
+        assert_eq!(code, Some(3));
+        let (code, output) = run(&sandbox, "bash", bash("echo \"$GREETING $PATH\"; pwd")).await;
+        assert_eq!(code, Some(0));
+        let workspace = sandbox.workspace.display();
+        assert!(
+            output.starts_with(&format!("hi {workspace}/tool:")),
+            "{output}"
+        );
+        let folder = sandbox.workspace.file_name().unwrap().to_string_lossy();
+        let directory = output.lines().nth(1).unwrap_or_default();
+        assert!(directory.ends_with(&*folder), "{output}");
+        std::fs::remove_dir_all(&sandbox.workspace).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_call_that_exports_nothing_keeps_a_parallel_calls_export() {
+        let sandbox = super::super::tests::sandbox();
+        let bash = |command: &str| json!({"command":command,"timeout":null});
+        let (slow, quick) = tokio::join!(
+            run(&sandbox, "bash", bash("sleep 1")),
+            run(&sandbox, "bash", bash("export TOOLCHAIN=ready")),
+        );
+        assert_eq!((slow.0, quick.0), (Some(0), Some(0)));
+        let (_, output) = run(&sandbox, "bash", bash("echo \"$TOOLCHAIN\"")).await;
+        assert!(output.starts_with("ready\n"), "{output}");
+        std::fs::remove_dir_all(&sandbox.workspace).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_saved_path_keeps_the_default_directories_it_lacks() {
+        let sandbox = super::super::tests::sandbox();
+        let saved = sandbox.workspace.join(".cubebot-tool-output");
+        std::fs::create_dir(&saved).unwrap();
+        std::fs::write(saved.join("env"), "declare -x PATH=\"/opt/kept\"\n").unwrap();
+        let echo =
+            json!({"command":"echo \"$PATH\"; echo \"${__cubebot_path-unset}\"","timeout":null});
+        let (code, output) = run(&sandbox, "bash", echo).await;
+        assert_eq!(code, Some(0));
+        let default = super::super::user_path(&sandbox.workspace);
+        assert_eq!(
+            output.lines().next(),
+            Some(&*format!("/opt/kept:{default}"))
+        );
+        assert_eq!(output.lines().nth(1), Some("unset"), "{output}");
+        let env = std::fs::read_to_string(saved.join("env")).unwrap();
+        assert!(!env.contains("HOME="), "{env}");
         std::fs::remove_dir_all(&sandbox.workspace).unwrap();
     }
 
@@ -619,6 +681,20 @@ mod tests {
         edit(&request("a", true)).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "c c c");
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn an_edit_may_omit_replace_all_and_a_missing_field_is_named() {
+        let path = std::env::temp_dir().join(format!("cubebot-edit-{}", Uuid::new_v4()));
+        std::fs::write(&path, "a b").unwrap();
+        edit(&json!({"path":path,"old_string":"a","new_string":"c"}).to_string()).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "c b");
+        std::fs::remove_file(path).unwrap();
+        let missing = edit_job(&json!({"old_string":"a","new_string":"c"})).err();
+        assert_eq!(
+            missing.as_deref(),
+            Some("invalid tool arguments: missing field `path`")
+        );
     }
 
     #[test]

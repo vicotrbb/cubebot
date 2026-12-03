@@ -37,6 +37,7 @@ impl Context {
                 text: exchange.response.clone(),
                 calls: Vec::new(),
                 native: serde_json::Value::Null,
+                cut_off: false,
             }));
         }
         if !turn.prior.is_empty() {

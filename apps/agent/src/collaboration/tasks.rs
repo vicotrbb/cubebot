@@ -23,7 +23,7 @@ impl Collaboration {
         name: &str,
         id: Uuid,
         input: &Value,
-    ) -> Option<Result<Running<'_>, &'static str>> {
+    ) -> Option<Result<Running<'_>, String>> {
         if name != "task_item" {
             return None;
         }
