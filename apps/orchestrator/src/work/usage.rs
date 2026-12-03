@@ -353,17 +353,25 @@ pub(crate) async fn exhausted(
     .await
 }
 
+/// One response's tokens as the provider reported them; `cached` and `cache_write` are parts of `input`.
+pub(super) struct Tokens {
+    pub input: i64,
+    pub cached: i64,
+    pub cache_write: i64,
+    pub output: i64,
+}
+
 pub(super) async fn record_turn(
     tx: &mut Transaction<'_, Postgres>,
-    turn: Uuid,
-    sequence: i64,
-    (input, cached, output): (i64, i64, i64),
+    (turn, sequence): (Uuid, i64),
+    stage: &str,
+    tokens: Tokens,
     reported: Option<f64>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "
-        INSERT INTO usage_events (agent_id, turn_id, event_sequence, kind, provider, model, input_tokens, cached_input_tokens, output_tokens, cost_usd)
-        SELECT t.conversation_id, t.id, $2, 'turn', COALESCE(t.provider, 'unknown'), COALESCE(t.model, 'unknown'), $3, $4, $5,
+        INSERT INTO usage_events (agent_id, turn_id, event_sequence, kind, stage, provider, model, input_tokens, cached_input_tokens, cache_write_tokens, output_tokens, cost_usd)
+        SELECT t.conversation_id, t.id, $2, 'turn', $7, COALESCE(t.provider, 'unknown'), COALESCE(t.model, 'unknown'), $3, $4, $8, $5,
             COALESCE($6, usage_cost(COALESCE(t.provider, 'unknown'), COALESCE(t.model, 'unknown'), $3, $4, $5))
         FROM chat_turns t
         WHERE t.id=$1
@@ -371,10 +379,12 @@ pub(super) async fn record_turn(
         ",
         turn,
         sequence,
-        input,
-        cached,
-        output,
+        tokens.input,
+        tokens.cached,
+        tokens.output,
         reported,
+        stage,
+        tokens.cache_write,
     )
     .execute(&mut **tx)
     .await?;
@@ -395,9 +405,9 @@ pub(crate) async fn record_duty<'e>(
     );
     sqlx::query!(
         "
-        INSERT INTO usage_events (agent_id, dream_run_id, kind, provider, model, input_tokens, cached_input_tokens, output_tokens, cost_usd)
+        INSERT INTO usage_events (agent_id, dream_run_id, kind, provider, model, input_tokens, cached_input_tokens, output_tokens, cost_usd, cache_write_tokens)
         VALUES ($1, $2, CASE WHEN $2::uuid IS NULL THEN 'coordinator' ELSE 'dream' END, $3, $4, $5, $6, $7,
-            COALESCE($8, usage_cost($3, $4, $5, $6, $7)))
+            COALESCE($8, usage_cost($3, $4, $5, $6, $7)), $9)
         ON CONFLICT (dream_run_id) DO NOTHING
         ",
         agent.map(|agent| agent.0),
@@ -408,6 +418,7 @@ pub(crate) async fn record_duty<'e>(
         cached,
         output,
         usage.cost_usd,
+        usage.cache_write_tokens as i64,
     )
     .execute(executor)
     .await?;

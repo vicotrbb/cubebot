@@ -228,6 +228,7 @@ fn usage(value: &Value) -> Option<Usage> {
         cached_input_tokens: value["prompt_tokens_details"]["cached_tokens"]
             .as_u64()
             .unwrap_or(0),
+        cache_write_tokens: 0,
         // OpenRouter reports dollars, xAI ticks of a ten-billionth of one.
         cost_usd: value["cost"]
             .as_f64()

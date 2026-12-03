@@ -269,11 +269,11 @@ async fn native_turn_streams_events_and_resends_unacknowledged_ones_after_reconn
     );
     assert_eq!(
         fake.event(4).await,
-        json!({"kind":"usage","input_tokens":9,"output_tokens":2,"cached_input_tokens":0,"cost_usd":null,"stage":"reply"})
+        json!({"kind":"usage","input_tokens":9,"output_tokens":2,"cached_input_tokens":0,"cache_write_tokens":0,"cost_usd":null,"stage":"reply"})
     );
     assert_eq!(
         fake.event(5).await,
-        json!({"kind":"usage","input_tokens":12,"output_tokens":3,"cached_input_tokens":0,"cost_usd":null,"stage":"memory"})
+        json!({"kind":"usage","input_tokens":12,"output_tokens":3,"cached_input_tokens":0,"cache_write_tokens":0,"cost_usd":null,"stage":"memory"})
     );
     let done = json!({"kind":"done","response":"Hello back",
         "memories":[{"op":"remember","content":"Likes short greetings"}]});
@@ -603,7 +603,7 @@ async fn anthropic_turn_discovers_limits_retries_a_rate_limit_and_compacts_at_ei
     );
     assert_eq!(
         fake.event(2).await,
-        json!({"kind":"usage","input_tokens":790,"output_tokens":20,"cached_input_tokens":0,"cost_usd":null,"stage":"reply"})
+        json!({"kind":"usage","input_tokens":790,"output_tokens":20,"cached_input_tokens":0,"cache_write_tokens":0,"cost_usd":null,"stage":"reply"})
     );
     assert_eq!(fake.event(3).await["stage"], "memory");
     assert_eq!(fake.event(4).await["stage"], "summary");

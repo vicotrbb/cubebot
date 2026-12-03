@@ -420,18 +420,27 @@ async fn account(
         input_tokens,
         output_tokens,
         cached_input_tokens,
+        cache_write_tokens,
         cost_usd,
-        ..
+        stage,
     } = event
     else {
         return Ok(());
     };
-    let tokens = (
-        *input_tokens as i64,
-        *cached_input_tokens as i64,
-        *output_tokens as i64,
-    );
-    super::usage::record_turn(tx, turn, sequence as i64, tokens, *cost_usd).await?;
+    let tokens = super::usage::Tokens {
+        input: *input_tokens as i64,
+        cached: *cached_input_tokens as i64,
+        cache_write: *cache_write_tokens as i64,
+        output: *output_tokens as i64,
+    };
+    super::usage::record_turn(
+        tx,
+        (turn, sequence as i64),
+        stage.as_str(),
+        tokens,
+        *cost_usd,
+    )
+    .await?;
     if live && super::usage::exhausted(tx, actor.agent).await? {
         wait(tx, turn, BUDGET_EXHAUSTED).await?;
     }

@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO usage_events (agent_id, turn_id, event_sequence, kind, stage, provider, model, input_tokens, cached_input_tokens, cache_write_tokens, output_tokens, cost_usd)\n        SELECT t.conversation_id, t.id, $2, 'turn', $7, COALESCE(t.provider, 'unknown'), COALESCE(t.model, 'unknown'), $3, $4, $8, $5,\n            COALESCE($6, usage_cost(COALESCE(t.provider, 'unknown'), COALESCE(t.model, 'unknown'), $3, $4, $5))\n        FROM chat_turns t\n        WHERE t.id=$1\n        ON CONFLICT (turn_id, event_sequence) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Float8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bbc1a4bb74370ad5b9717499b430cd6db7ab8b1787732550f69ec5dab3bf0860"
+}

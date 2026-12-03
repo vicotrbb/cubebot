@@ -207,6 +207,7 @@ pub(super) async fn ask(
             input_tokens: usage.input_tokens,
             output_tokens: usage.output_tokens,
             cached_input_tokens: usage.cached_input_tokens,
+            cache_write_tokens: usage.cache_write_tokens,
             cost_usd: usage.cost_usd,
         };
         let model = (inference.provider.as_str(), inference.model.as_str());
