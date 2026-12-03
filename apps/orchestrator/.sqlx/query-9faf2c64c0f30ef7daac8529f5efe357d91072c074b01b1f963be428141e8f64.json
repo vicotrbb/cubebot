@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE chat_turns\n            SET status='running', response=NULL, completed_at=NULL\n            WHERE id=$1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9faf2c64c0f30ef7daac8529f5efe357d91072c074b01b1f963be428141e8f64"
+}

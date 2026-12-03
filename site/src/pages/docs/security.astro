@@ -85,7 +85,7 @@ import { docs } from '../../data/site'
   <p>
     A watchdog reads every tool call and change, senses inside each sandbox,
     watches each KVM guest's traffic from the VMM and checks the namespace's
-    pods. It notifies administrators and never stops an agent by itself.
+    pods. It notifies administrators, never stops an agent, and pauses only a reply stuck repeating one tool call. Every reply also pauses at hard ceilings on its calls, time, tokens and cost.
     <a href="/docs/watchdog/">Every rule and its limits</a>.
   </p>
 

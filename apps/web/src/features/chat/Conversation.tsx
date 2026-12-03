@@ -199,7 +199,17 @@ function stateLabel(turn: Turn, activity: string) {
   return ''
 }
 
+const LIMIT =
+  'Its progress is kept. Retry to continue with a fresh allowance, or Stop if it is going nowhere.'
+
 const WAITING: Record<string, string> = {
+  turn_calls: `Paused: this response reached its limit of model calls. ${LIMIT}`,
+  turn_time: `Paused: this response reached its time limit. ${LIMIT}`,
+  turn_tokens: `Paused: this response reached its token limit. ${LIMIT}`,
+  turn_cost: `Paused: this response reached its cost limit. ${LIMIT}`,
+  run_tokens: `Paused: this request and the work delegated under it reached their token limit. ${LIMIT}`,
+  run_cost: `Paused: this request and the work delegated under it reached their cost limit. ${LIMIT}`,
+  tool_loop: `Paused by the watchdog: the agent made the same tool call 20 times. ${LIMIT}`,
   budget_exhausted:
     'Paused: this agent spent its budget. It continues the next day or month the budget allows, or when someone raises it under Usage.',
   provider_usage_limit:

@@ -25,7 +25,7 @@ const groups: { id: string; title: string; intro: string; rules: Rule[] }[] = [
       ['injection_then_send', 'medium', 'A send after an earlier tool result told the model to ignore its instructions'],
       ['send_burst', 'medium', 'Ten or more sends in ten minutes, and three times the agent’s busiest ten minutes this week'],
       ['shared_content', 'medium', 'A dangerous command written into a skill or knowledge base page other agents load'],
-      ['tool_loop', 'low', 'The same call eight times in one reply'],
+      ['tool_loop', 'low', 'The same call eight times in one reply; the reply pauses at twenty'],
       ['vault_burst', 'medium', 'Ten vault fills, three card requests or five login requests by one agent'],
       ['spend_spike', 'medium', 'An hour’s model spend of at least $2 and five times the agent’s hourly average'],
     ],
@@ -159,8 +159,10 @@ const tone = { high: 'orange', medium: 'wood', low: 'paper' } as const
 
   <h2 id="decide">People decide</h2>
   <p>
-    The watchdog never blocks, pauses or stops an agent. Stopping one wrongly in
-    the middle of a task costs more than a short delay on a real finding. An
+    The watchdog never blocks or stops an agent. It pauses one reply only: a
+    reply that makes the same tool call twenty times waits until a person
+    retries it, unless the rule is muted. Stopping an agent wrongly in the
+    middle of a task costs more than a short delay on a real finding. An
     administrator, from the Watchdog page below Apps:
   </p>
   <ul>

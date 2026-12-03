@@ -48,6 +48,7 @@ const PHRASES: Record<string, (detail: Detail) => string> = {
   'watchdog.dismiss': (detail) =>
     finding(detail.muted ? 'dismissed and muted' : 'dismissed', detail),
   'watchdog.unmute': (detail) => finding('unmuted', detail),
+  'watchdog.pause': (detail) => finding('paused a response over', detail),
   'account.bootstrap': () => 'set up the installation as',
   'account.create': () => 'created the account',
   'account.suspend': () => 'suspended',

@@ -75,6 +75,18 @@ storage:
   # an administrator may change it under Platform › General.
   quotaBytes: ''
 
+# Hard ceilings on one agent response and on a request's run (the response and all work
+# delegated under it). Past one, the response pauses with its progress kept until a person
+# retries it. Empty keeps the default: per response 200 model calls, 120 minutes, 40 million
+# tokens and $15; per run 100 million tokens and $40.
+ceilings:
+  turnModelCalls: ''
+  turnMinutes: ''
+  turnTokens: ''
+  turnCostUsd: ''
+  runTokens: ''
+  runCostUsd: ''
+
 uploads:
   # The largest file one upload may store, in bytes (25 MiB); empty means no limit. An
   # administrator may change it under Platform › General.

@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH RECURSIVE up AS (\n            SELECT id, parent_turn_id FROM chat_turns WHERE id=$1\n            UNION ALL\n            SELECT t.id, t.parent_turn_id FROM chat_turns t JOIN up ON t.id=up.parent_turn_id\n        ), run AS (\n            SELECT id FROM up WHERE parent_turn_id IS NULL\n            UNION ALL\n            SELECT t.id FROM chat_turns t JOIN run ON t.parent_turn_id=run.id\n        ), retried AS (\n            SELECT COALESCE(max(r.created_at), '-infinity') AS at\n            FROM chat_retries r WHERE r.turn_id IN (SELECT id FROM run)\n        ), used AS (\n            SELECT u.*, u.turn_id=$1 AND u.created_at >= t.status_at AS mine\n            FROM usage_events u, chat_turns t, retried\n            WHERE t.id=$1 AND u.turn_id IN (SELECT id FROM run) AND u.created_at > retried.at\n        )\n        SELECT count(*) FILTER (WHERE mine) AS \"calls!\",\n            extract(epoch FROM clock_timestamp() - (SELECT status_at FROM chat_turns WHERE id=$1))::float8 AS \"seconds!\",\n            COALESCE(sum(input_tokens + output_tokens) FILTER (WHERE mine), 0)::bigint AS \"tokens!\",\n            COALESCE(sum(cost_usd) FILTER (WHERE mine), 0)::float8 AS \"cost!\",\n            COALESCE(sum(input_tokens + output_tokens), 0)::bigint AS \"run_tokens!\",\n            COALESCE(sum(cost_usd), 0)::float8 AS \"run_cost!\"\n        FROM used\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "calls!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "seconds!",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 2,
+        "name": "tokens!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "cost!",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 4,
+        "name": "run_tokens!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "run_cost!",
+        "type_info": "Float8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "e302c6aefc4c6bbca444e8fb5ea04a93dd5d1669af0c13817c60fa9817df0b10"
+}

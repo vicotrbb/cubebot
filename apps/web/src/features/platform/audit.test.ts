@@ -16,6 +16,10 @@ describe('audit sentences', () => {
       }),
       'dismissed and muted “Failed sign-ins”',
     )
+    assert.equal(
+      phrase('watchdog.pause', { rule: 'tool_loop', scope: 'agent' }),
+      'paused a response over “Repeated tool call” on',
+    )
   })
 
   test('a kind reads as a verb phrase with its detail', () => {

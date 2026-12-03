@@ -195,11 +195,12 @@ impl Work {
         Ok(owned && matches!(status.as_str(), "running" | "cancelled" | "failed"))
     }
 
+    /// A turn set waiting while it runs (a budget, a ceiling, the watchdog) stops like a cancelled one.
     #[tracing::instrument(skip_all, fields(turn = %turn))]
     pub(crate) async fn cancelled(&self, turn: Uuid) -> Result<bool, Error> {
         Ok(sqlx::query_scalar!(
             r#"
-            SELECT status IN ('cancelled','failed') OR (status='waiting' AND error='budget_exhausted') AS "cancelled!"
+            SELECT status IN ('cancelled','failed','waiting') AS "cancelled!"
             FROM chat_turns
             WHERE id=$1
             "#,
@@ -444,8 +445,13 @@ async fn account(
         *cost_usd,
     )
     .await?;
-    if live && super::usage::exhausted(tx, actor.agent).await? {
+    if !live {
+        return Ok(());
+    }
+    if super::usage::exhausted(tx, actor.agent).await? {
         wait(tx, turn, BUDGET_EXHAUSTED).await?;
+    } else if let Some(reason) = super::ceilings::reached(tx, turn).await? {
+        wait(tx, turn, reason).await?;
     }
     Ok(())
 }
