@@ -26,6 +26,7 @@ const LONGEST_WAIT: Duration = Duration::from_secs(60);
 /// A subscription's token is renewed this close to expiry; the orchestrator may renew it from then.
 const RENEW_WITHIN: i64 = 5 * 60;
 
+const CUT_OFF: &str = "Your last response reached the output token limit and was cut off, and any tool call in it was dropped without running. Continue exactly where your text stopped, without repeating it. Write a large file in parts: create it with the first part, then append the rest in later calls, for example with bash and cat >> file <<'EOF'.";
 const REVIEWED: &str = "DONE";
 const REVIEW: &str = "Before you finish, review your work against the request the way a demanding reviewer would. Is every part of what was asked actually done and done well, not only started, planned or described? Did you verify the result wherever you could? Did you offer next steps that are safe, reversible and clearly useful, such as a draft, a file, a knowledge base page, more research or a check, instead of doing them? If anything is missing, do it now with your tools, then write your complete final reply; it replaces your previous one, so it must stand on its own. Stop to ask only when the next step would send or publish something on the person's behalf, spend money, delete things, or needs a decision only they can make. If the work is complete, reply with exactly DONE and nothing else.";
 
@@ -205,7 +206,7 @@ async fn shell(
     let id = Uuid::new_v4();
     let input = serde_json::json!({ "command": command });
     let started = tools
-        .ok_or("no tools are available")
+        .ok_or_else(|| "no tools are available".to_owned())
         .and_then(|tools| tools.call("bash", id, &input));
     let journal = |run: &mut Run, event| {
         run.journaled(store, event)
@@ -405,6 +406,7 @@ impl<P: Provider> Session<'_, P> {
     async fn converse(&mut self, context: &mut Context) -> TurnEvent {
         let mut review = Review::Pending;
         let mut worked = false;
+        let mut cut = CutOff::default();
         loop {
             self.steer(context);
             let request = context.request(self.turn, self.max_output_tokens);
@@ -416,8 +418,14 @@ impl<P: Provider> Session<'_, P> {
             self.usage(usage, stage_of(asked));
             // Compaction waits for a safe point: after the tool result, or before the reply.
             let full = context.full(usage);
+            if reply.cut_off {
+                if !self.go_on(context, &mut cut, reply, full).await {
+                    return failed("provider_invalid_response");
+                }
+                continue;
+            }
             let calls = reply.calls.clone();
-            let mut response = reply.text.clone();
+            let mut response = cut.joined(&reply.text);
             context.messages.push(Message::Assistant(reply));
             if asked && let Review::Asked(earlier) = std::mem::replace(&mut review, Review::Done) {
                 response = self.reviewed(earlier, response, calls.is_empty());
@@ -443,23 +451,47 @@ impl<P: Provider> Session<'_, P> {
                 return done(response, self.memories.take());
             }
             worked = true;
-            let outputs = match self.call(&calls).await {
-                Ok(outputs) => outputs,
-                Err(code) => return failed(code),
-            };
-            for (call, (output, image)) in calls.into_iter().zip(outputs) {
-                let loaded = self.load(context, &call);
-                context.messages.push(Message::ToolResult {
-                    call_id: call.call_id,
-                    output,
-                    image,
-                    loaded,
-                });
-            }
-            if full {
-                self.compact(context).await;
+            if let Err(code) = self.act(context, calls, full).await {
+                return failed(code);
             }
         }
+    }
+
+    async fn act(
+        &mut self,
+        context: &mut Context,
+        calls: Vec<FunctionCall>,
+        full: bool,
+    ) -> Result<(), &'static str> {
+        let outputs = self.call(&calls).await?;
+        for (call, (output, image)) in calls.into_iter().zip(outputs) {
+            let loaded = self.load(context, &call);
+            context.messages.push(Message::ToolResult {
+                call_id: call.call_id,
+                output,
+                image,
+                loaded,
+            });
+        }
+        if full {
+            self.compact(context).await;
+        }
+        Ok(())
+    }
+
+    /// False once replies were cut off too many times in a row.
+    async fn go_on(
+        &mut self,
+        context: &mut Context,
+        cut: &mut CutOff,
+        reply: Reply,
+        full: bool,
+    ) -> bool {
+        let going = cut.go_on(context, reply);
+        if going && full {
+            self.compact(context).await;
+        }
+        going
     }
 
     fn reviews(&self, eligible: bool, review: &Review) -> bool {
@@ -529,7 +561,7 @@ impl<P: Provider> Session<'_, P> {
         }
     }
 
-    /// Retries only before any text streamed, so nothing is emitted twice.
+    /// Retries mid-stream too: a failed attempt's calls never ran, and the reply comes only from the attempt that finishes.
     async fn retrying(
         &mut self,
         request: &Request<'_>,
@@ -542,10 +574,19 @@ impl<P: Provider> Session<'_, P> {
                 Ok(done) => return Ok(done),
                 Err(error) => error,
             };
-            match backoff(&error, attempt) {
-                Some(delay) if !streamed => tokio::time::sleep(delay).await,
-                _ => return Err(error),
+            let Some(delay) = backoff(&error, attempt) else {
+                return Err(error);
+            };
+            if streamed && stream_text {
+                // The retry starts its text over; a break keeps it apart from what the dropped attempt showed.
+                self.run.emit(
+                    TurnEvent::TextDelta {
+                        text: "\n\n".into(),
+                    },
+                    None,
+                );
             }
+            tokio::time::sleep(delay).await;
             attempt += 1;
         }
     }
@@ -738,11 +779,38 @@ impl<P: Provider> Session<'_, P> {
         let summary = TurnEvent::Summary {
             text: reply.text.clone(),
         };
-        if !reply.calls.is_empty() || !fits(&summary) {
+        if reply.cut_off || !reply.calls.is_empty() || !fits(&summary) {
             return keep_context();
         }
         self.run.emit(summary, None);
         context.compacted(&reply.text, self.turn);
+    }
+}
+
+/// Replies cut off at the output limit in a row; the model is asked to go on a bounded number of times.
+#[derive(Default)]
+struct CutOff {
+    times: u32,
+    said: String,
+}
+
+impl CutOff {
+    const MOST: u32 = 3;
+
+    fn go_on(&mut self, context: &mut Context, reply: Reply) -> bool {
+        self.times += 1;
+        self.said.push_str(&reply.text);
+        if !reply.text.is_empty() {
+            context.messages.push(Message::Assistant(reply));
+        }
+        context.messages.push(Message::User(CUT_OFF.into()));
+        self.times <= Self::MOST
+    }
+
+    /// What the cut-off replies said leads the next whole one, so the answer reads as one.
+    fn joined(&mut self, text: &str) -> String {
+        self.times = 0;
+        std::mem::take(&mut self.said) + text
     }
 }
 
@@ -798,19 +866,21 @@ fn prepare<'a>(
             let id = Uuid::new_v4();
             let parsed = serde_json::from_str(&call.arguments);
             let running = match &parsed {
-                Ok(input) => lane(lanes, tools, &call.name, input).and_then(|()| {
-                    memories
-                        .call(&call.name, input)
-                        .or_else(|| skills.call(&call.name, id, input, tools))
-                        .or_else(|| collaboration.call(&call.name, id, input))
-                        .or_else(|| connections.call(&call.name, id, input, tools))
-                        .unwrap_or_else(|| {
-                            tools
-                                .ok_or("no tool has this name")
-                                .and_then(|tools| tools.call(&call.name, id, input))
-                        })
-                }),
-                Err(_) => Err("arguments are not valid JSON"),
+                Ok(input) => lane(lanes, tools, &call.name, input)
+                    .map_err(String::from)
+                    .and_then(|()| {
+                        memories
+                            .call(&call.name, input)
+                            .or_else(|| skills.call(&call.name, id, input, tools))
+                            .or_else(|| collaboration.call(&call.name, id, input))
+                            .or_else(|| connections.call(&call.name, id, input, tools))
+                            .unwrap_or_else(|| {
+                                tools
+                                    .ok_or_else(|| "no tool has this name".to_owned())
+                                    .and_then(|tools| tools.call(&call.name, id, input))
+                            })
+                    }),
+                Err(error) => Err(format!("arguments are not valid JSON: {error}")),
             };
             let running = running.unwrap_or_else(|reason| {
                 Box::pin(async move {

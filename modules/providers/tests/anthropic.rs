@@ -123,11 +123,13 @@ async fn streams_text_and_assembles_a_replayable_tool_call_with_signed_thinking(
             text: "Before".into(),
             calls: Vec::new(),
             native: Value::Null,
+            cut_off: false,
         }),
         Message::Assistant(cubebot_providers::Reply {
             text: String::new(),
             calls: Vec::new(),
             native: json!([{"type":"tool_use","id":"toolu_a"},{"type":"tool_use","id":"toolu_b"}]),
+            cut_off: false,
         }),
         Message::ToolResult {
             call_id: "toolu_a".into(),
@@ -206,20 +208,31 @@ async fn streams_text_and_assembles_a_replayable_tool_call_with_signed_thinking(
 }
 
 #[tokio::test]
-async fn truncated_and_overloaded_streams_are_errors_not_replies() {
+async fn a_cut_off_stream_keeps_its_text_and_drops_its_calls_and_a_dropped_one_retries() {
     let router = Router::new().route(
         "/messages",
         post(|Json(body): Json<Value>| async move {
             if body["model"] == "overloaded" {
                 return sse(&[json!({"type":"error","error":{"type":"overloaded_error"}})]);
             }
-            sse(&[
+            let mut events = vec![
                 json!({"type":"message_start","message":{"usage":{"input_tokens":1}}}),
                 json!({"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}),
                 delta(0, json!({"type":"text_delta","text":"cut"})),
+                json!({"type":"content_block_stop","index":0}),
+                json!({"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_1","name":"write_file","input":{}}}),
+                delta(1, json!({"type":"input_json_delta","partial_json":"{\"path\":\"a"})),
+                json!({"type":"content_block_stop","index":1}),
                 json!({"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":1}}),
                 json!({"type":"message_stop"}),
-            ])
+            ];
+            if body["model"] == "dropped" {
+                events.truncate(3);
+            }
+            if body["model"] == "garbled" {
+                events[7]["delta"]["stop_reason"] = json!("tool_use");
+            }
+            sse(&events)
         }),
     );
     let (origin, task) = serve(router).await;
@@ -236,13 +249,23 @@ async fn truncated_and_overloaded_streams_are_errors_not_replies() {
         anchor: None,
     };
     let events: Vec<_> = provider.stream(&request).collect().await;
+    let Some(Ok(Event::Done { reply, usage })) = events.last() else {
+        panic!("a cut-off reply");
+    };
+    assert!(reply.cut_off);
+    assert_eq!((reply.text.as_str(), reply.calls.len()), ("cut", 0));
+    assert_eq!(usage.unwrap().output_tokens, 1);
+    for model in ["overloaded", "dropped"] {
+        request.model = model;
+        let events: Vec<_> = provider.stream(&request).collect().await;
+        assert!(events.last().unwrap().as_ref().err().unwrap().retryable());
+    }
+    request.model = "garbled";
+    let events: Vec<_> = provider.stream(&request).collect().await;
     assert_eq!(
         events.last().unwrap().as_ref().err().unwrap().code(),
         "provider_invalid_response"
     );
-    request.model = "overloaded";
-    let events: Vec<_> = provider.stream(&request).collect().await;
-    assert!(events[0].as_ref().err().unwrap().retryable());
     request.max_output_tokens = None;
     let events: Vec<_> = provider.stream(&request).collect().await;
     assert_eq!(
@@ -281,6 +304,7 @@ async fn computer_toolset_calls_become_computer_calls_and_echo_their_toolset() {
             text: String::new(),
             calls: Vec::new(),
             native: json!([{"type":"tool_use","id":"toolu_1","name":"screenshot","toolset_name":"computer","input":{}}]),
+            cut_off: false,
         }),
         Message::ToolResult {
             call_id: "toolu_1".into(),

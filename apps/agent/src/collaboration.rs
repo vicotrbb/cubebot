@@ -130,12 +130,7 @@ impl Collaboration {
     }
 
     /// `id` is the journaled call's, so a resent request creates nothing new.
-    pub fn call(
-        &self,
-        name: &str,
-        id: Uuid,
-        input: &Value,
-    ) -> Option<Result<Running<'_>, &'static str>> {
+    pub fn call(&self, name: &str, id: Uuid, input: &Value) -> Option<Result<Running<'_>, String>> {
         let wait = match name {
             "delegate" => true,
             "send_message" => false,
@@ -157,7 +152,9 @@ impl Collaboration {
             .ok()
             .filter(|send| !send.agent.is_empty() && !send.message.trim().is_empty())
             .filter(|send| send.message.len() <= 16384 && send.agent.len() <= 255)
-            .ok_or("agent and message are required; a message is at most 16 KiB");
+            .ok_or_else(|| {
+                "agent and message are required; a message is at most 16 KiB".to_owned()
+            });
         Some(parsed.map(|send| -> Running<'_> {
             let request = Collaborate {
                 call: id,
@@ -170,7 +167,7 @@ impl Collaboration {
         }))
     }
 
-    fn login(&self, id: Uuid, input: &Value) -> Result<Running<'_>, &'static str> {
+    fn login(&self, id: Uuid, input: &Value) -> Result<Running<'_>, String> {
         let login = Login::deserialize(input)
             .ok()
             .filter(|login| !login.site.trim().is_empty() && !login.reason.trim().is_empty())
@@ -195,7 +192,7 @@ impl Collaboration {
         }))
     }
 
-    fn broadcast(&self, id: Uuid, input: &Value) -> Result<Running<'_>, &'static str> {
+    fn broadcast(&self, id: Uuid, input: &Value) -> Result<Running<'_>, String> {
         let message = input["message"]
             .as_str()
             .filter(|message| !message.trim().is_empty() && message.len() <= 16384)
@@ -218,7 +215,7 @@ impl Collaboration {
         }))
     }
 
-    fn meeting_screen(&self, input: &Value) -> Result<Running<'_>, &'static str> {
+    fn meeting_screen(&self, input: &Value) -> Result<Running<'_>, String> {
         let share = input["share"]
             .as_bool()
             .ok_or("share must be true or false")?;

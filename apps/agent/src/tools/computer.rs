@@ -52,7 +52,7 @@ impl Tool for Computer {
         _sandbox: &'a Sandbox,
         id: Uuid,
         input: &Value,
-    ) -> Result<Running<'a>, &'static str> {
+    ) -> Result<Running<'a>, String> {
         let plan = plan(input)?;
         let desktop = self.desktop.clone();
         let stopped = Arc::new(AtomicBool::new(false));

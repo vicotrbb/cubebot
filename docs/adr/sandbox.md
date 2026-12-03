@@ -136,7 +136,7 @@ Alternatives considered: a VNC or RDP server in the guest, which leaves frames a
 
 ## Agent-directed software installation within grants
 
-Accepted 2026-10-23. Amended 2026-10-27: installation runs in the agent's sandbox, not a separate tool container.
+Accepted 2026-10-23. Amended 2026-10-27: installation runs in the agent's sandbox, not a separate tool container. Amended 2026-12-03: variables a `bash` call exports, `PATH` included, carry over to later calls.
 
 **Decision.** Allow agents to install additional software into their writable workspace or user environment within granted permissions. The user selected this behavior on 2026-10-23 and emphasized that installation is important for getting work done. Installation is a supported capability, not an exceptional workflow requiring approval for each package.
 
@@ -149,6 +149,8 @@ Installation uses ordinary ecosystem tooling through the agent's ordinary tools.
 Ownership: authorization defines permitted execution and resource access. The agent's tool execution runs installation commands, captures outcomes, and applies execution limits. Workspace lifecycle owns persistent paths and quotas. Image administration owns the base environment. The agent owns selecting and using dependencies appropriate to its task.
 
 Grant enforcement must reflect the actual powers of a terminal. An environment that permits arbitrary code execution, downloads, and writes already permits many forms of software installation. A package-manager command denylist is not an enforceable installation restriction. The exact grant vocabulary and underlying filesystem, network, and execution controls remain to be designed together.
+
+Each `bash` call is a fresh shell without profile or rc files, so an installer's profile edits never run on their own. Since 2026-12-03 the variables a call exports, `PATH` included, are saved on exit to `.cubebot-tool-output/env` in the workspace and restored at the start of the next call; the working directory and unexported variables still do not carry over. The tool description tells the agent to source what an installer added once, such as `. ~/.cargo/env`, and to delete that file to reset. Calls still run in parallel; when two export different variables, the last to exit wins.
 
 Supported installation locations must be clear to the agent. Software placed in designated persistent workspace or user-environment paths survives ordinary sleep and sandbox replacement as files under [Durable storage](memory.md#durable-storage). Changes in disposable storage have no durability guarantee. Persistence does not guarantee binary compatibility after a base-image or architecture change; environment repair and rebuild behavior must be specified separately.
 

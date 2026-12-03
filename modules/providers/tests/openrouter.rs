@@ -151,6 +151,7 @@ async fn native_messages_and_screenshots_go_back_in_chat_completions_form() {
             text: "ok".into(),
             calls: Vec::new(),
             native: json!({"role":"assistant","content":"ok","reasoning_details":[{"data":"abc"}]}),
+            cut_off: false,
         }),
         Message::ToolResult {
             call_id: "c1".into(),
@@ -197,16 +198,27 @@ async fn failures_inside_the_stream_are_errors_never_partial_replies() {
         outcome(vec![error(400)], true).await,
         Some(Error::Rejected)
     ));
-    let cut = json!({"choices":[{"delta":{"content":"par"},"finish_reason":"length"}]});
-    assert!(matches!(
-        outcome(vec![cut], true).await,
-        Some(Error::InvalidResponse(_))
-    ));
     let open = json!({"choices":[{"delta":{"content":"par"},"finish_reason":null}]});
     assert!(matches!(
         outcome(vec![open], false).await,
-        Some(Error::Unavailable)
+        Some(Error::Transient(None))
     ));
+}
+
+#[tokio::test]
+async fn a_reply_cut_off_at_the_limit_keeps_its_text_and_drops_its_calls() {
+    let cut = json!({"choices":[{"delta":{"content":"par","tool_calls":[{"index":0,"id":"c1","function":{"name":"bash","arguments":"{\"comm"}}]},"finish_reason":"length"}]});
+    let route = post(move || async move { sse(std::slice::from_ref(&cut), true) });
+    let (provider, task) = serve(Router::new().route("/chat/completions", route)).await;
+    let messages = [Message::User("x".into())];
+    let request = request(&messages, &[]);
+    let last = provider.stream(&request).collect::<Vec<_>>().await.pop();
+    task.abort();
+    let Some(Ok(Event::Done { reply, .. })) = last else {
+        panic!("a cut-off reply");
+    };
+    assert!(reply.cut_off);
+    assert_eq!((reply.text.as_str(), reply.calls.len()), ("par", 0));
 }
 
 #[tokio::test]

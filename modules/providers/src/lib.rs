@@ -143,6 +143,8 @@ pub struct Reply {
     pub calls: Vec<FunctionCall>,
     /// Replayed verbatim to the same provider so reasoning state survives; `Null` for history that only has text.
     pub native: Value,
+    /// Output stopped at the token limit: `text` is what was said, and calls, which may be incomplete, were dropped unrun.
+    pub cut_off: bool,
 }
 
 #[derive(Clone)]
@@ -392,8 +394,8 @@ fn events<'a, D: Decoder + 'a>(
             if open.finished {
                 return Ok(None);
             }
-            // A stream that closes before its final event is as ambiguous as a lost response.
-            let data = open.reader.next().await?.ok_or(Error::Unavailable)?;
+            // A stream that closes before its final event dropped; inference has no effects, so it can be asked again.
+            let data = open.reader.next().await?.ok_or(Error::Transient(None))?;
             open.finished = open.decoder.decode(data, &mut open.pending)?;
         }
     })
@@ -407,7 +409,21 @@ fn reply(text: String, calls: Vec<FunctionCall>, native: Value) -> Result<Reply,
         text,
         calls,
         native,
+        cut_off: false,
     })
+}
+
+/// A response that reached the output limit; only its text is kept, so its history replays as plain text.
+fn cut_off(text: String, usage: Option<Usage>) -> Event {
+    Event::Done {
+        reply: Reply {
+            text,
+            calls: Vec::new(),
+            native: Value::Null,
+            cut_off: true,
+        },
+        usage,
+    }
 }
 
 const ARGUMENT_BYTES: usize = 1024 * 1024;

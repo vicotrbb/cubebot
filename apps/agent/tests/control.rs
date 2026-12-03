@@ -451,7 +451,7 @@ async fn a_malformed_call_answers_the_model_while_the_other_calls_run() {
     assert_eq!(results[1]["outcome"]["code"], 0);
     assert_eq!(
         results[2]["outcome"]["output"],
-        "The call was not run: arguments are not valid JSON."
+        "The call was not run: arguments are not valid JSON: expected ident at line 1 column 2."
     );
     assert_eq!(fake.event(8).await["kind"], "text_delta");
     assert_eq!(fake.event(9).await["stage"], "reply");
@@ -637,6 +637,56 @@ async fn anthropic_turn_discovers_limits_retries_a_rate_limit_and_compacts_at_ei
             .starts_with("Write a structured summary")
     );
     fake.ack(id, 1..=6);
+    fake.drain(&mut child).await;
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn a_dropped_stream_is_retried_and_a_cut_off_reply_goes_on_where_it_stopped() {
+    let mut dropped = messages("Hel", 10, 1);
+    dropped.as_array_mut().unwrap().truncate(3);
+    let mut cut = messages("Hello", 10, 64);
+    cut[4]["delta"]["stop_reason"] = json!("max_tokens");
+    let mut fake = fake(vec![
+        dropped,
+        cut,
+        messages(" back", 20, 2),
+        messages("[]", 30, 2),
+    ])
+    .await;
+    let root = root();
+    let mut child = spawn(&fake.origin, &root);
+    assert_eq!(fake.expect().await, json!({"type":"pull"}));
+    let id = Uuid::new_v4();
+    let mut work = turn(id, 1, "Hello");
+    work["provider"] = json!("anthropic");
+    fake.deliver(work);
+    let texts: Vec<Value> = ["Hel", "\n\n", "Hello"]
+        .iter()
+        .map(|text| json!({"kind":"text_delta","text":text}))
+        .collect();
+    for (sequence, text) in (1..).zip(&texts) {
+        assert_eq!(&fake.event(sequence).await, text);
+    }
+    assert_eq!(fake.event(4).await["stage"], "reply");
+    assert_eq!(fake.event(5).await["text"], " back");
+    assert_eq!(fake.event(6).await["stage"], "reply");
+    assert_eq!(fake.event(7).await["stage"], "memory");
+    assert_eq!(
+        fake.event(8).await,
+        json!({"kind":"done","response":"Hello back"})
+    );
+    assert_eq!(fake.expect().await, json!({"type":"pull"}));
+    let requests = fake.provider.lock().unwrap().clone();
+    assert_eq!(requests[0]["messages"], requests[1]["messages"]);
+    let sent = requests[2]["messages"].as_array().unwrap();
+    assert_eq!(
+        sent[sent.len() - 2],
+        json!({"role":"assistant","content":"Hello"})
+    );
+    let asked = sent.last().unwrap()["content"].as_str().unwrap();
+    assert!(asked.starts_with("Your last response reached the output token limit"));
+    fake.ack(id, 1..=8);
     fake.drain(&mut child).await;
     std::fs::remove_dir_all(root).unwrap();
 }

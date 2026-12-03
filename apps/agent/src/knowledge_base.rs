@@ -142,14 +142,15 @@ pub fn call<'a>(
     id: Uuid,
     input: &Value,
     tools: Option<&'a Registry>,
-) -> Option<Result<Running<'a>, &'static str>> {
+) -> Option<Result<Running<'a>, String>> {
     if !name.starts_with("kb_") {
         return None;
     }
     let Some(client) = client else {
-        return Some(Err("the knowledge base is unavailable"));
+        return Some(Err("the knowledge base is unavailable".into()));
     };
-    let workspace = || tools.ok_or("your tools are disabled, so there is no workspace");
+    let workspace =
+        || tools.ok_or_else(|| "your tools are disabled, so there is no workspace".to_owned());
     Some(match name {
         "kb_search" => search(client, input),
         "kb_outline" => outline(client),
@@ -161,24 +162,24 @@ pub fn call<'a>(
         "kb_delete" => delete(client, input),
         "kb_attach" => workspace().and_then(|tools| attach(client, id, input, tools)),
         "kb_fetch" => workspace().and_then(|tools| fetch(client, input, tools)),
-        _ => Err("no such knowledge base tool"),
+        _ => Err("no such knowledge base tool".into()),
     })
 }
 
-fn search<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, &'static str> {
+fn search<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, String> {
     let Search { query } = parse(input)?;
     Ok(Box::pin(async move {
         reported(client.kb_get("kb/search", &[("q", query.as_str())]).await)
     }))
 }
 
-fn outline(client: &MemoryClient) -> Result<Running<'_>, &'static str> {
+fn outline(client: &MemoryClient) -> Result<Running<'_>, String> {
     Ok(Box::pin(async move {
         reported(client.kb_get("kb/pages", &[]).await)
     }))
 }
 
-fn read<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, &'static str> {
+fn read<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, String> {
     let Read { page, offset } = parse(input)?;
     let page = uuid(&page)?;
     Ok(Box::pin(async move {
@@ -208,11 +209,7 @@ fn excerpted(page: String, offset: usize) -> String {
     parsed.to_string()
 }
 
-fn create<'a>(
-    client: &'a MemoryClient,
-    id: Uuid,
-    input: &Value,
-) -> Result<Running<'a>, &'static str> {
+fn create<'a>(client: &'a MemoryClient, id: Uuid, input: &Value) -> Result<Running<'a>, String> {
     let create: Create = parse(input)?;
     let parent = optional(create.parent.as_deref())?;
     // The journaled call's id, so a resent call finds the page it made.
@@ -225,7 +222,7 @@ fn create<'a>(
     }))
 }
 
-fn edit<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, &'static str> {
+fn edit<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, String> {
     let edit: Edit = parse(input)?;
     let page = uuid(&edit.page)?;
     let body = json!({"replace":{"old_text":edit.old_text,"new_text":edit.new_text}});
@@ -240,7 +237,7 @@ fn edit<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, &'st
     }))
 }
 
-fn write<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, &'static str> {
+fn write<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, String> {
     let write: Write = parse(input)?;
     let page = uuid(&write.page)?;
     let body = json!({"expected_revision":write.revision,"title":write.title,"body":write.body});
@@ -255,7 +252,7 @@ fn write<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, &'s
     }))
 }
 
-fn relocate<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, &'static str> {
+fn relocate<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, String> {
     let target: Move = parse(input)?;
     let page = uuid(&target.page)?;
     let body = json!({"parent":optional(target.parent.as_deref())?,"after":optional(target.after.as_deref())?});
@@ -270,7 +267,7 @@ fn relocate<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, 
     }))
 }
 
-fn delete<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, &'static str> {
+fn delete<'a>(client: &'a MemoryClient, input: &Value) -> Result<Running<'a>, String> {
     let Read { page, .. } = parse(input)?;
     let page = uuid(&page)?;
     Ok(Box::pin(async move {
@@ -289,7 +286,7 @@ fn attach<'a>(
     id: Uuid,
     input: &Value,
     tools: &'a Registry,
-) -> Result<Running<'a>, &'static str> {
+) -> Result<Running<'a>, String> {
     let attach: Attach = parse(input)?;
     let page = uuid(&attach.page)?;
     Ok(Box::pin(async move {
@@ -316,7 +313,7 @@ fn fetch<'a>(
     client: &'a MemoryClient,
     input: &Value,
     tools: &'a Registry,
-) -> Result<Running<'a>, &'static str> {
+) -> Result<Running<'a>, String> {
     let fetch: Fetch = parse(input)?;
     let attachment = uuid(&fetch.attachment)?;
     Ok(Box::pin(async move {

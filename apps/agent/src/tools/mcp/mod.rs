@@ -167,9 +167,9 @@ impl Tool for McpTool {
         sandbox: &'a Sandbox,
         id: Uuid,
         input: &Value,
-    ) -> Result<Running<'a>, &'static str> {
+    ) -> Result<Running<'a>, String> {
         if !input.is_object() {
-            return Err("invalid tool arguments");
+            return Err("invalid tool arguments: the arguments must be an object".into());
         }
         let params = json!({"name":self.remote,"arguments":input});
         Ok(Box::pin(async move {

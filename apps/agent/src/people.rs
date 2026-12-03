@@ -27,12 +27,12 @@ pub fn call<'a>(
     client: Option<&'a MemoryClient>,
     name: &str,
     input: &Value,
-) -> Option<Result<Running<'a>, &'static str>> {
+) -> Option<Result<Running<'a>, String>> {
     if name != TOOL {
         return None;
     }
     let Some(client) = client else {
-        return Some(Err("profiles are unavailable"));
+        return Some(Err("profiles are unavailable".into()));
     };
     Some(
         parse::<Lookup>(input).map(|Lookup { login }| -> Running<'a> {

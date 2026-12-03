@@ -1,5 +1,8 @@
 //! Saves and removals stage in the turn and commit with its completion, so a failed or cancelled turn changes nothing.
-use crate::{control::MemoryClient, tools::Running};
+use crate::{
+    control::MemoryClient,
+    tools::{Running, parse},
+};
 use cubebot_protocol::{
     runtime::{MEMORY_BYTES, MemoryChange},
     terminal::Outcome,
@@ -66,11 +69,11 @@ impl Memories {
         }
     }
 
-    pub fn call(&self, name: &str, input: &Value) -> Option<Result<Running<'_>, &'static str>> {
+    pub fn call(&self, name: &str, input: &Value) -> Option<Result<Running<'_>, String>> {
         Some(match name {
             "search_memory" => self.search(input),
             "remember" => parse(input)
-                .and_then(remember)
+                .and_then(|input| Ok(remember(input)?))
                 .map(|change| self.stage(change)),
             "forget" => parse(input).and_then(|forget: Forget| {
                 Ok(self.stage(MemoryChange::Forget {
@@ -82,10 +85,10 @@ impl Memories {
         })
     }
 
-    fn search(&self, input: &Value) -> Result<Running<'_>, &'static str> {
+    fn search(&self, input: &Value) -> Result<Running<'_>, String> {
         let Search { query } = parse(input)?;
         if query.trim().is_empty() || query.len() > 1024 {
-            return Err("query must be 1 to 1024 bytes");
+            return Err("query must be 1 to 1024 bytes".into());
         }
         Ok(Box::pin(async move {
             let found = match &self.client {
@@ -144,10 +147,6 @@ impl Memories {
     pub fn take(&self) -> Vec<MemoryChange> {
         std::mem::take(&mut self.staged.lock().unwrap())
     }
-}
-
-fn parse<T: serde::de::DeserializeOwned>(input: &Value) -> Result<T, &'static str> {
-    T::deserialize(input).map_err(|_| "arguments do not match the tool's parameters")
 }
 
 fn remember(input: Remember) -> Result<MemoryChange, &'static str> {

@@ -88,7 +88,7 @@ impl Skills {
         id: Uuid,
         input: &Value,
         tools: Option<&'a Registry>,
-    ) -> Option<Result<Running<'a>, &'static str>> {
+    ) -> Option<Result<Running<'a>, String>> {
         if TOOLS.contains(&name) {
             return Some(Ok(Box::pin(self.manage(
                 name.to_owned(),
@@ -106,7 +106,7 @@ impl Skills {
         let load = Load::deserialize(input)
             .ok()
             .filter(|load| named(&load.name))
-            .ok_or("name must be an installed skill's name");
+            .ok_or_else(|| "name must be an installed skill's name".to_owned());
         Some(load.map(|Load { name }| -> Running<'a> { Box::pin(self.load(name, tools)) }))
     }
 

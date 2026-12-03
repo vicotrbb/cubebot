@@ -328,6 +328,10 @@ async fn complete<P: Provider>(
     loop {
         tokio::select! {
             event = stream.next() => match event {
+                // A cut-off answer is not an answer here; only turns continue one.
+                Some(Ok(Event::Done { reply, .. })) if reply.cut_off => {
+                    return Err(cubebot_providers::Error::InvalidResponse(None));
+                }
                 Some(Ok(Event::Done { reply, usage })) => return Ok((reply.text, usage)),
                 Some(Ok(Event::Text(_))) => (),
                 Some(Err(error)) => return Err(error),

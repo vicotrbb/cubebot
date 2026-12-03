@@ -135,7 +135,7 @@ impl Tool for BrowserTool {
         _sandbox: &'a Sandbox,
         id: Uuid,
         input: &Value,
-    ) -> Result<Running<'a>, &'static str> {
+    ) -> Result<Running<'a>, String> {
         validate(self.kind, input)?;
         let input = input.clone();
         Ok(Box::pin(async move {

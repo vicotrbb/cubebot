@@ -70,7 +70,7 @@ pub trait Tool: Send + Sync {
         sandbox: &'a Sandbox,
         id: Uuid,
         input: &Value,
-    ) -> Result<Running<'a>, &'static str>;
+    ) -> Result<Running<'a>, String>;
 }
 
 pub struct Job {
@@ -359,7 +359,7 @@ impl Registry {
         self.definitions.iter().cloned().chain(servers).collect()
     }
 
-    pub fn call(&self, name: &str, id: Uuid, input: &Value) -> Result<Running<'_>, &'static str> {
+    pub fn call(&self, name: &str, id: Uuid, input: &Value) -> Result<Running<'_>, String> {
         if let Some(tool) = self
             .tools
             .iter()
@@ -382,7 +382,7 @@ impl Registry {
                 Ok(running) => running.await,
                 Err(error) => Outcome::Exited {
                     code: None,
-                    output: error.into(),
+                    output: error,
                 },
             }
         }))

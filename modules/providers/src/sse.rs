@@ -40,7 +40,16 @@ impl Reader {
             if self.buffer.len() > EVENT_BYTES {
                 return Err(Error::InvalidResponse(None));
             }
-            match self.response.chunk().await.map_err(unavailable)? {
+            // The response began, so a broken body lost only inference, which is safe to ask again.
+            let chunk = self
+                .response
+                .chunk()
+                .await
+                .map_err(|error| match unavailable(error) {
+                    Error::Unavailable => Error::Transient(None),
+                    other => other,
+                });
+            match chunk? {
                 // JSON never contains a raw carriage return, so CRLF framing reduces to LF.
                 Some(chunk) => self
                     .buffer

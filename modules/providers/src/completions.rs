@@ -176,9 +176,13 @@ impl Completions {
     }
 
     fn finished(&mut self) -> Result<Event, Error> {
-        // Truncated output is not a reply; a stream without a reason ended early.
-        if !matches!(self.finish.as_deref(), Some("stop" | "tool_calls")) {
-            return Err(Error::InvalidResponse(None));
+        // A stream without a reason ended early.
+        match self.finish.as_deref() {
+            Some("stop" | "tool_calls") => (),
+            Some("length") => {
+                return Ok(crate::cut_off(std::mem::take(&mut self.text), self.usage));
+            }
+            _ => return Err(Error::InvalidResponse(None)),
         }
         let calls = self
             .calls

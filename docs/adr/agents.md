@@ -339,7 +339,7 @@ Scope: this decision covers the agent's generative inference purposes. It does n
 
 ## Retry and wait for the selected model
 
-Accepted 2026-10-23.
+Accepted 2026-10-23. Amended 2026-12-03: a stream that drops after it began is retried like any transient failure, and a reply cut off at the output limit continues instead of failing the turn.
 
 **Decision.** Retry eligible transient failures within limits, then leave affected work visibly blocked pending recovery or an authorized configuration change. The user selected this behavior on 2026-10-23. Cubebot does not automatically switch models, providers, or connections, and does not offer automatic fallback chains.
 
@@ -355,6 +355,8 @@ Waiting is a durable execution state, not an unbounded busy loop. The console di
 
 Interrupted responses require explicit reconciliation. A retry may incur provider cost again and does not imply exactly-once inference. The engine must not execute incomplete tool calls or repeat already-executed tools merely because the response stream or a later inference request failed. Uncertain action outcomes retain their recovery state. Disconnected retries remain subject to the authority and journaling rules of [Bounded continuation during disconnection](#bounded-continuation-during-disconnection).
 
+Since 2026-12-03 a stream that breaks or closes after the response began counts as transient: inference has no effects, the dropped attempt's calls never ran, and the reply comes only from the attempt that finishes, so the step is asked again within the same bounded attempts. Text the dropped attempt streamed stays on screen, and a paragraph break separates the retry's text from it. A reply that reaches the output token limit (`max_tokens` on Anthropic, `length` on Chat Completions, `max_output_tokens` on the Responses API) is not a failure in a turn: its text is kept, its tool calls, which may be incomplete, are dropped without running, and the model is told it was cut off and asked to continue where it stopped and to write large files in parts. The continued text joins the cut-off text in the turn's response. After three cut-offs in a row the turn fails with `provider_invalid_response`. Compaction, dreaming and the coordinator still treat a cut-off reply as a failure, as before.
+
 This policy also applies to agent maintenance purposes. Failed compaction retains the last valid context under [Rolling context compaction](memory.md#rolling-context-compaction); if ordinary work cannot fit without compaction, it waits visibly. Maintenance failure must not falsely report successful extraction, dreaming changes, or context replacement. Provider waiting remains distinct from settled task failure, budget pauses and cancellation ([Contain delegated failures and let the parent adapt](rooms.md#contain-delegated-failures-and-let-the-parent-adapt)).
 
 Consequences: model outages or prolonged rate limits can delay autonomous work. No alternate provider is contacted automatically. Recovery scheduling, wait visibility, and preservation of partial progress become essential for unattended operation.
@@ -365,7 +367,7 @@ Consequences: model outages or prolonged rate limits can delay autonomous work. 
 
 **Open details.** Exact retry classification, timing, and attempt limits; backoff and jitter; shared-connection recovery coordination; partial-stream reconciliation; wait deadlines and notifications; lane and sandbox lifecycle while waiting; configuration-change activation; and coordinator or embedding failure policies.
 
-**Validation scenarios.** A transient failure succeeds on a bounded retry; repeated failures enter visible waiting; an unavailable override never invokes the default; authentication failure avoids a retry storm; cancellation stops further attempts; restart preserves waiting state; recovery does not replay a completed tool; and retry budgets remain bounded during orchestrator disconnection.
+**Validation scenarios.** A transient failure succeeds on a bounded retry; a stream dropped after text streamed succeeds on a retry; a cut-off reply continues and its text joins the next; repeated failures enter visible waiting; an unavailable override never invokes the default; authentication failure avoids a retry storm; cancellation stops further attempts; restart preserves waiting state; recovery does not replay a completed tool; and retry budgets remain bounded during orchestrator disconnection.
 
 ## Direct provider inference with propagated authentication
 
@@ -427,7 +429,7 @@ This decision selects inference adapter scope. Exact models, SDK or HTTP impleme
 
 ## Native core tools with MCP integrations
 
-Accepted 2026-10-23. Amended 2026-10-27: local MCP servers run inside the agent's sandbox rather than a separate tool container ([Agent-centric execution in a sandbox boundary](sandbox.md#agent-centric-execution-in-a-sandbox-boundary)).
+Accepted 2026-10-23. Amended 2026-10-27: local MCP servers run inside the agent's sandbox rather than a separate tool container ([Agent-centric execution in a sandbox boundary](sandbox.md#agent-centric-execution-in-a-sandbox-boundary)). Amended 2026-12-03: a call whose arguments do not match its tool is answered with the parser's reason, such as ``missing field `path` ``, instead of a bare "invalid tool arguments", so the model can correct it; `edit_file`'s `replace_all` defaults to false when omitted.
 
 **Decision.** Keep memory, rooms, messaging, delegation, terminal, and browser tools native to Cubebot. Use Model Context Protocol, MCP, as the default extension path for external integrations, adding native adapters when concrete requirements justify them. The user selected this model on 2026-10-23. Cubebot acts as an MCP client for this integration path; exposing Cubebot itself as an MCP server is not selected here.
 
