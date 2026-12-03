@@ -74,7 +74,7 @@ impl Check {
     }
 }
 
-fn changes_code(call: &FunctionCall) -> bool {
+pub(super) fn changes_code(call: &FunctionCall) -> bool {
     if !matches!(call.name.as_str(), "write_file" | "edit_file") {
         return false;
     }

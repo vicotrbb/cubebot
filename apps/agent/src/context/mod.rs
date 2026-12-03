@@ -208,6 +208,7 @@ mod tests {
             talk_only: false,
             meeting: None,
             situation: None,
+            worked: Default::default(),
         }
     }
     fn text(message: &Message) -> &str {

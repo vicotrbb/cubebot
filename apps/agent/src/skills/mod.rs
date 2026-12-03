@@ -131,6 +131,12 @@ impl Skills {
         Outcome::Exited { code, output }
     }
 
+    /// An installed skill's text with its files written; nothing when it is not installed or unreachable.
+    pub async fn installed(&self, name: &str, tools: Option<&Registry>) -> Option<String> {
+        let package = self.client.as_ref()?.skill(name).await.ok()??;
+        Some(materialize(&package, tools).await)
+    }
+
     async fn load(&self, name: String, tools: Option<&Registry>) -> Outcome {
         let found = match &self.client {
             Some(client) => client.skill(&name).await.ok(),

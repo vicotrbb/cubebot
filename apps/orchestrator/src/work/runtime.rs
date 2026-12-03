@@ -3,7 +3,9 @@ use crate::{
     agents::{kubernetes::Error, runtime::RuntimeActor},
     connections::Connections,
 };
-use cubebot_protocol::runtime::{EVENT_BYTES, Effort, Exchange, ProviderKind, Turn, TurnEvent};
+use cubebot_protocol::runtime::{
+    EVENT_BYTES, Effort, Exchange, ProviderKind, Turn, TurnEvent, Worked,
+};
 use uuid::Uuid;
 
 const BUDGET_EXHAUSTED: &str = "budget_exhausted";
@@ -95,7 +97,7 @@ impl Work {
         let (instructions, team_manager, present) =
             instructed(tx, actor, turn, on_call, (meeting, talk_only)).await?;
         let isolated = task || talk_only;
-        let (summary, history, message) =
+        let (summary, history, message, worked) =
             context(tx, actor, (turn, isolated), room, in_task, message).await?;
         let message = dated(tx, turn, talk_only, message).await?;
         let situation = through_app(tx, turn, present).await?;
@@ -138,6 +140,7 @@ impl Work {
             talk_only,
             meeting,
             situation,
+            worked,
         }))
     }
 
@@ -513,11 +516,12 @@ async fn context(
     room: Option<Uuid>,
     in_task: bool,
     message: String,
-) -> Result<(Option<String>, Vec<Exchange>, String), Error> {
-    let (summary, history) = if !in_task && (isolated || room.is_some()) {
-        (None, Vec::new())
+) -> Result<(Option<String>, Vec<Exchange>, String, Worked), Error> {
+    let (summary, history, worked) = if !in_task && (isolated || room.is_some()) {
+        (None, Vec::new(), Worked::default())
     } else {
-        history(tx, actor).await?
+        let (summary, history) = history(tx, actor).await?;
+        (summary, history, worked(tx, actor).await?)
     };
     let message = match room {
         Some(room) => {
@@ -530,7 +534,7 @@ async fn context(
         }
         None => message,
     };
-    Ok((summary, history, message))
+    Ok((summary, history, message, worked))
 }
 
 fn shared_room(room: Option<Uuid>, in_task: bool) -> bool {
@@ -760,6 +764,39 @@ async fn sender_allowed(
     )
     .fetch_one(&mut **tx)
     .await?)
+}
+
+/// Successful edits, plans and passing checks from the conversation's last ten claimed turns that could code:
+/// delegated, talk-only and meeting turns would crowd them out.
+async fn worked(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    actor: &RuntimeActor,
+) -> Result<Worked, Error> {
+    let calls = sqlx::query!(
+        r#"
+        SELECT c.payload->>'name' AS "name!", c.payload->'input' AS "input!"
+        FROM (
+            SELECT id, sequence FROM chat_turns
+            WHERE conversation_id=$1 AND room_message_id IS NULL AND status<>'queued'
+                AND NOT awaited AND NOT talk_only AND meeting_id IS NULL
+            ORDER BY sequence DESC LIMIT 10
+        ) t
+        JOIN turn_events c ON c.turn_id=t.id AND c.payload->>'kind'='tool_call'
+            AND c.payload->>'name' IN ('write_file','edit_file','todo_write','bash')
+            AND (c.payload->>'name'<>'bash' OR c.payload->'input'->>'verify'='true')
+        JOIN turn_events r ON r.turn_id=t.id AND r.payload->>'kind'='tool_result'
+            AND r.payload->>'id'=c.payload->>'id' AND r.payload->'outcome'->>'code'='0'
+        ORDER BY t.sequence, c.sequence
+        "#,
+        actor.agent.0,
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut worked = Worked::default();
+    for call in calls {
+        worked.record(&call.name, &call.input);
+    }
+    Ok(worked)
 }
 
 async fn history(

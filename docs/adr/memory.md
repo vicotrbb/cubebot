@@ -128,6 +128,8 @@ Implementation requirements: prepare and validate a replacement before switching
 
 Compaction consumes inference time and budget. Repeated summaries can omit or distort details; source preservation enables recovery but does not guarantee that the agent notices an omission. Summary fidelity and continuation quality need evaluation across multiple compaction cycles.
 
+Amended 2026-12-03: the implementation replaces the lane's context with the summary, the request and the situation; it does not yet retain recent messages and tool interactions. A compacted context also gets back the workspace block and the skills loaded during the turn, under [Coding continuity](agents.md#coding-continuity).
+
 **Rationale.** Rebuilding context around a structured task handoff after each compaction was considered. It makes continuation explicit but discards more conversational continuity. Rolling compaction retains recent exchanges alongside the summary and fits ongoing conversations as well as autonomous tasks.
 
 **What changed.** The original tied disconnected continuation to a finite per-turn authorization window. [Agent-centric execution in a sandbox boundary](sandbox.md#agent-centric-execution-in-a-sandbox-boundary) removed that window; the local journal and idempotent reconciliation remain.
@@ -325,7 +327,7 @@ Human members can read shared packages and contribute revisions. These capabilit
 
 Skill registration and dream results must make shared-library publication visible, including identity and revision. Publication does not prove that other agents adopted the skill. A failed registration must not appear discoverable, and a successful registration followed by failed local installation must remain a distinct recoverable outcome.
 
-Amended 2026-11-04: Cubebot ships default skills, `coding` and `design`, from `apps/orchestrator/skills`. The orchestrator adds each once at startup, installs it on every agent then and on each new agent after. They are ordinary library entries: people revise them, revisions pin as usual, and uninstalling one from an agent sticks. A name a person already took is left alone, and an upgrade never overwrites a shipped skill. Amended 2026-11-09: `create-agent` and `create-room-or-team` ship the same way, to go with the creation requests in [Agents ask to create agents, rooms and teams](agents.md#agents-ask-to-create-agents-rooms-and-teams).
+Amended 2026-11-04: Cubebot ships default skills, `coding` and `design`, from `apps/orchestrator/skills`. The orchestrator adds each once at startup, installs it on every agent then and on each new agent after. They are ordinary library entries: people revise them, revisions pin as usual, and uninstalling one from an agent sticks. A name a person already took is left alone, and an upgrade never overwrites a shipped skill. Amended 2026-11-09: `create-agent` and `create-room-or-team` ship the same way, to go with the creation requests in [Agents ask to create agents, rooms and teams](agents.md#agents-ask-to-create-agents-rooms-and-teams). Amended 2026-12-03: the runtime loads an agent's installed `coding` skill itself on a turn's first code change, under [Coding continuity](agents.md#coding-continuity).
 
 **Rationale.** Keeping skills private to the creating agent until explicitly shared was considered. The shared default supports installation-wide reuse and follows OpenBot's shared local-library direction while keeping independent installations.
 
