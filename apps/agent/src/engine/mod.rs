@@ -1,5 +1,6 @@
 mod attempts;
 mod dream;
+mod finish;
 mod turn;
 use crate::{
     Caused,

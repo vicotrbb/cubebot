@@ -5695,7 +5695,7 @@ export interface components {
       request_id: string
     }
     /** @enum {string} */
-    ReviewOutcome: 'asked' | 'complete' | 'revised'
+    ReviewOutcome: 'asked' | 'complete' | 'revised' | 'unverified'
     ReviseMemory: {
       content: string
       /** Format: int64 */

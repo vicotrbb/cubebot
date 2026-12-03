@@ -38,6 +38,8 @@ const REVIEWS: Record<string, string> = {
   asked: 'Asked the model to review its work against the request',
   complete: 'Review found the work complete; the reply stands',
   revised: 'Review changed the reply',
+  unverified:
+    'Completion check sent the model back: changed code had no passing check',
 }
 
 const LIVE = new Set(['queued', 'running'])

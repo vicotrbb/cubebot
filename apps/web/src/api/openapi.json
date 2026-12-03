@@ -13951,7 +13951,7 @@
       },
       "ReviewOutcome": {
         "type": "string",
-        "enum": ["asked", "complete", "revised"]
+        "enum": ["asked", "complete", "revised", "unverified"]
       },
       "ReviseMemory": {
         "type": "object",
