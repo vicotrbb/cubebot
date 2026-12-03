@@ -301,13 +301,18 @@ async fn instructed(
         return Ok((instructions, false, present));
     }
     let instructions = crate::knowledge::instructions(tx, actor.agent).await?;
-    let instructions = super::collaboration::briefed(tx, actor.agent, turn, instructions).await?;
+    let instructions = super::collaboration::with_peers(tx, actor.agent, instructions).await?;
     let (instructions, team_manager) = super::teams::briefed(tx, actor.agent, instructions).await?;
     let instructions = super::calls::spoken(instructions, on_call);
     let (instructions, present) =
         super::meetings::briefed(tx, actor.agent, meeting, talk_only, instructions).await?;
-    let instructions = crate::identity::profiles::introduced(tx, turn, instructions).await?;
-    Ok((instructions, team_manager, present))
+    let people = super::collaboration::people(tx, turn).await?;
+    let profile = crate::identity::profiles::introduced(tx, turn).await?;
+    let notes: Vec<String> = [Some(people), profile, present]
+        .into_iter()
+        .flatten()
+        .collect();
+    Ok((instructions, team_manager, Some(notes.join("\n\n"))))
 }
 
 async fn append(

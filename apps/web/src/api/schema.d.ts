@@ -5139,8 +5139,15 @@ export interface components {
       provider: components['schemas']['ProviderKind']
     }
     ModelSpend: {
+      /**
+       * Format: int64
+       * @description Part of `input_tokens` read from the provider's prompt cache.
+       */
+      cached_input_tokens: number
       /** Format: double */
       cost_usd: number
+      /** Format: int64 */
+      input_tokens: number
       model: string
       provider: string
       /** Format: int64 */
@@ -6263,6 +6270,16 @@ export interface components {
     }
     /** @description Tokens and estimated cost over a period. `unpriced` responses are in the tokens, not the cost. */
     Spend: {
+      /**
+       * Format: int64
+       * @description Part of `input_tokens` the provider wrote to its prompt cache; only Anthropic reports it.
+       */
+      cache_write_tokens: number
+      /**
+       * Format: int64
+       * @description Part of `input_tokens` the provider read from its prompt cache; over input, the cache hit rate.
+       */
+      cached_input_tokens: number
       /**
        * Format: double
        * @description Estimated from the model's listed price, or as the provider reported it.

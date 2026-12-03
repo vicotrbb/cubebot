@@ -151,12 +151,11 @@ pub async fn people(pool: &sqlx::PgPool, agent: Uuid) -> Result<Vec<Person>, sql
         .collect())
 }
 
-/// Appends who the turn is for, so the agent knows who it is talking with.
+/// Who the turn is for, so the agent knows who it is talking with.
 pub async fn introduced(
     tx: &mut Transaction<'_, Postgres>,
     turn: Uuid,
-    instructions: String,
-) -> Result<String, sqlx::Error> {
+) -> Result<Option<String>, sqlx::Error> {
     let row = sqlx::query!(
         r#"
         SELECT a.login, a.profile AS "profile: sqlx::types::Json<Profile>"
@@ -168,13 +167,12 @@ pub async fn introduced(
     )
     .fetch_optional(&mut **tx)
     .await?;
-    Ok(match row {
-        Some(row) => format!(
-            "{instructions}\n\n## Who you are working with\n\n{}",
+    Ok(row.map(|row| {
+        format!(
+            "## Who you are working with\n\n{}",
             row.profile.0.introduction(&row.login)
-        ),
-        None => instructions,
-    })
+        )
+    }))
 }
 
 #[cfg(test)]

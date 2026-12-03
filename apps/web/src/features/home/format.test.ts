@@ -1,6 +1,6 @@
 // @ts-expect-error bun provides this at test time
 import { describe, expect, test } from 'bun:test'
-import { count, fillDays, headline, money, pace } from './format'
+import { cacheShare, count, fillDays, headline, money, pace } from './format'
 
 test('money never shows real spend as nothing', () => {
   expect(money(0)).toBe('$0.00')
@@ -13,6 +13,17 @@ test('count', () => {
   expect(count(930)).toBe('930')
   expect(count(12_400)).toBe('12.4K')
   expect(count(3_210_000)).toBe('3.2M')
+})
+
+test('cacheShare never rounds a partial hit up to all of it', () => {
+  expect(cacheShare({ input_tokens: 0, cached_input_tokens: 0 })).toBe('None')
+  expect(cacheShare({ input_tokens: 1000, cached_input_tokens: 0 })).toBe('0%')
+  expect(cacheShare({ input_tokens: 1000, cached_input_tokens: 836 })).toBe(
+    '83%',
+  )
+  expect(cacheShare({ input_tokens: 1000, cached_input_tokens: 999 })).toBe(
+    '99%',
+  )
 })
 
 test('pace', () => {

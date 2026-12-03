@@ -890,13 +890,14 @@ async fn text_reply(
     let call = state
         .calls
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    let input = body["input"].as_array().unwrap().last().unwrap()["content"]
-        .as_str()
-        .unwrap();
-    if input == "FAIL_PROVIDER" || (state.fail_first && call == 0) {
+    let items = body["input"].as_array().unwrap();
+    let input = items.last().unwrap()["content"].as_str().unwrap();
+    // The turn's situation follows the request, so the request is not always the last item.
+    let asked = |text: &str| items.iter().any(|item| item["content"] == text);
+    if asked("FAIL_PROVIDER") || (state.fail_first && call == 0) {
         return failure(StatusCode::SERVICE_UNAVAILABLE);
     }
-    if input == "REJECT_PROVIDER" {
+    if asked("REJECT_PROVIDER") {
         return failure(StatusCode::UNAUTHORIZED);
     }
     if input.starts_with("Before this turn ends") {
@@ -1352,7 +1353,7 @@ async fn channel_runs_one_turn_at_a_time_and_settles_it_once_from_idempotent_eve
     assert_eq!(first["sequence"], 1);
     assert_eq!(first["provider"], "openai");
     assert!(
-        first["instructions"]
+        first["situation"]
             .as_str()
             .unwrap()
             .contains("comes from the person with the login admin")
@@ -1622,6 +1623,83 @@ async fn a_revoked_sender_fails_its_turn_while_an_agent_broadcast_on_their_behal
     .unwrap();
     assert_eq!(refused.status, "failed");
     assert_eq!(refused.error.as_deref(), Some("sender_access_revoked"));
+    server.abort();
+    f.task.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn two_people_get_the_same_instructions_and_their_own_situation() {
+    use cubebot_orchestrator::identity::access::{Capability, GrantRequest, Recipient, Scope};
+    let f = fixture().await;
+    let (auth, _, admin, conversation) = native_chat_setup(&f, "From admin").await;
+    let identity = Identity::new(f.pool.clone());
+    let member = identity
+        .create_account(
+            &admin,
+            "member",
+            "member password long enough",
+            false,
+            Uuid::new_v4(),
+        )
+        .await
+        .unwrap();
+    let grant = GrantRequest {
+        request_id: Uuid::new_v4(),
+        recipient: Recipient::User { id: member },
+        capability: Capability::ConversationSend,
+        scope: Scope::Conversation { id: conversation },
+    };
+    identity.grant(&admin, &grant).await.unwrap();
+    sqlx::query!(
+        "
+        INSERT INTO chat_turns (conversation_id, actor_id, request_id, message)
+        VALUES ($1, $2, gen_random_uuid(), 'From member')
+        ",
+        conversation,
+        member,
+    )
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let session = auth
+        .bootstrap("projected-token", Uuid::new_v4())
+        .await
+        .unwrap();
+    let (origin, server) = runtime_server(auth).await;
+    let mut channel = open_channel(&origin, &session.token).await;
+    report(&mut channel, json!({"type":"pull"})).await;
+    let first = next_turn(&mut channel).await;
+    event(
+        &mut channel,
+        &first["turn"],
+        1,
+        json!({"kind":"done","response":"Done"}),
+    )
+    .await;
+    let second = next_turn(&mut channel).await;
+    assert_eq!(first["instructions"], second["instructions"]);
+    let instructions = first["instructions"].as_str().unwrap();
+    assert!(
+        !instructions.contains("People on this installation")
+            && !instructions.contains("Who you are working with"),
+        "{instructions}"
+    );
+    for (turn, login) in [(&first, "admin"), (&second, "member")] {
+        let situation = turn["situation"].as_str().unwrap();
+        assert!(
+            situation.starts_with(&format!(
+                "This request comes from the person with the login {login}. People on this installation, by login: admin, member."
+            )),
+            "{situation}"
+        );
+        assert!(
+            situation.contains(&format!(
+                "## Who you are working with\n\nThis turn is for {login} (@{login})."
+            )),
+            "{situation}"
+        );
+    }
     server.abort();
     f.task.abort();
 }
