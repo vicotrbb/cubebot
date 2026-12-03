@@ -148,7 +148,7 @@ import { status } from '../../data/site'
   <h2 id="watchdog">Watchdog</h2>
   <ul>
     <li>Reads every tool call, sign-in and change as it is recorded, senses inside each sandbox, watches each KVM guest's traffic from the VMM and checks the installation's pods.</li>
-    <li>Administrators get findings in Activity and as notifications, and open the trace, dismiss, mute or stop the agent. It never stops anything by itself.</li>
+    <li>Administrators get findings in Activity and as notifications, and open the trace, dismiss, mute or stop the agent. The only thing it stops by itself is a reply that repeats one tool call twenty times, which pauses until a person retries it.</li>
     <li><a href="/docs/watchdog/">Every rule and how it works</a>.</li>
   </ul>
 

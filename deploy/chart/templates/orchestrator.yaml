@@ -99,6 +99,14 @@ spec:
             - name: CUBEBOT_UPLOAD_LIMIT_BYTES
               value: {{ . | int64 | quote }}
             {{- end }}
+            {{- with .Values.ceilings }}
+            {{- range $name, $value := dict "TURN_MODEL_CALLS" .turnModelCalls "TURN_MINUTES" .turnMinutes "TURN_TOKENS" .turnTokens "TURN_COST_USD" .turnCostUsd "RUN_TOKENS" .runTokens "RUN_COST_USD" .runCostUsd }}
+            {{- if $value }}
+            - name: CUBEBOT_{{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
             {{- with .Values.installationName }}
             - name: CUBEBOT_INSTALLATION_NAME
               value: {{ . | quote }}

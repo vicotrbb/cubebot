@@ -1,6 +1,6 @@
 //! The watchdog (docs/adr/agents.md#a-watchdog-that-notifies): rules over records the platform
 //! already keeps open findings for administrators, and a few posture checks describe how the
-//! installation is set up. It reads; it never blocks, pauses or stops an agent.
+//! installation is set up. It reads, and pauses only a reply caught repeating one tool call.
 pub mod platform;
 pub mod rules;
 pub mod sandbox;

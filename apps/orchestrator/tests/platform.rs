@@ -14,7 +14,7 @@ use cubebot_orchestrator::{
     identity::{Actor, Identity},
     knowledge::Knowledge,
     storage::Storage,
-    work::{SendMessage, SetBudget, Turn, Work, prices_due, store_prices},
+    work::{RetryMessage, SendMessage, SetBudget, Turn, Work, prices_due, store_prices},
 };
 use cubebot_providers::Price;
 use http_body_util::BodyExt;
@@ -289,6 +289,47 @@ async fn a_budget_spent_mid_turn_pauses_the_work_and_raising_it_resumes_with_its
     );
     let usage = work.agent_usage(&admin, AgentId(agent)).await.unwrap();
     assert_eq!(usage.paused_turns, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn a_run_past_its_ceiling_pauses_and_a_retry_continues_it() {
+    let f = fixture().await;
+    let (auth, work, admin, agent) = native_chat_setup(&f, "A long job").await;
+    let turn = work.history(&admin, agent, 0).await.unwrap()[0].id;
+    // Use before this attempt counts toward the run's ceiling but not the turn's own.
+    sqlx::query!(
+        "
+        INSERT INTO usage_events (agent_id, turn_id, event_sequence, kind, provider, model, input_tokens, output_tokens)
+        VALUES ($1, $2, 0, 'turn', 'openai', 'gpt-5', 100000000, 0)
+        ",
+        agent,
+        turn,
+    )
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let model = Arc::new(Model::default());
+    let replies = ["Halfway.", "Finished."].map(|reply| Step::Reply(json!([text(reply)])));
+    model.turn(replies.into(), json!([]));
+    let (provider, _provider) = http_server(
+        Router::new()
+            .route("/responses", axum::routing::post(respond))
+            .with_state(model.clone()),
+    )
+    .await;
+    let (origin, _server) = runtime_server(auth).await;
+    let _child = spawn_native_text(&origin, &provider);
+    let paused = reaches(&work, &admin, agent, "waiting").await;
+    assert_eq!(paused.error.as_deref(), Some("run_tokens"));
+    assert!(paused.response.is_none(), "a paused turn keeps no reply");
+
+    let retry = RetryMessage {
+        request_id: Uuid::new_v4(),
+    };
+    work.retry(&admin, agent, turn, &retry).await.unwrap();
+    let done = reaches(&work, &admin, agent, "complete").await;
+    assert_eq!(done.response.as_deref(), Some("Finished."));
 }
 
 const SHIPPED: [&str; 5] = [

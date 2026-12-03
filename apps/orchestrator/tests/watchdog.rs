@@ -315,6 +315,71 @@ async fn a_dismissed_and_muted_rule_stays_quiet_until_unmuted() {
     );
 }
 
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn a_turn_repeating_one_call_twenty_times_pauses_unless_the_rule_is_muted() {
+    let f = fixture().await;
+    let looping: Vec<Value> = (0..20).map(|_| bash("ls")).collect();
+    let status = |turn: Uuid| {
+        sqlx::query!("SELECT status, error FROM chat_turns WHERE id=$1", turn).fetch_one(&f.pool)
+    };
+    // One main turn runs at a time, so each new one is the only one running.
+    let running = async |events: &[Value]| {
+        let turn = f.turn(events).await;
+        sqlx::query!(
+            "
+            UPDATE chat_turns
+            SET status='running', response=NULL, completed_at=NULL
+            WHERE id=$1
+            ",
+            turn,
+        )
+        .execute(&f.pool)
+        .await
+        .unwrap();
+        turn
+    };
+    let caught = running(&looping[..19]).await;
+    sweep(&f.pool, &Reach::default()).await.unwrap();
+    assert_eq!(
+        status(caught).await.unwrap().status,
+        "running",
+        "19 is not yet a stop"
+    );
+
+    sqlx::query!("UPDATE chat_turns SET status='complete', response='Done.', completed_at=clock_timestamp() WHERE id=$1", caught)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let looped = running(&looping).await;
+    sweep(&f.pool, &Reach::default()).await.unwrap();
+    let paused = status(looped).await.unwrap();
+    assert_eq!(
+        (paused.status.as_str(), paused.error.as_deref()),
+        ("waiting", Some("tool_loop"))
+    );
+    assert_eq!(
+        f.audited("watchdog").await,
+        ["watchdog.pause", "watchdog.flag"]
+    );
+
+    sqlx::query!(
+        "INSERT INTO watchdog_mutes (rule, agent_id, muted_by) VALUES ('tool_loop', $1, $2)",
+        f.agent,
+        f.admin.id,
+    )
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let muted = running(&looping).await;
+    sweep(&f.pool, &Reach::default()).await.unwrap();
+    assert_eq!(
+        status(muted).await.unwrap().status,
+        "running",
+        "a muted loop runs on"
+    );
+}
+
 async fn findings(pool: &sqlx::PgPool, admin: &Actor) -> Vec<(String, String, Option<Uuid>)> {
     Watchdog::new(pool.clone())
         .overview(admin, &Installation::default())

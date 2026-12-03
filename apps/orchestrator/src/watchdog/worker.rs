@@ -1,6 +1,6 @@
 //! The watchdog's one worker. Every ten seconds it reads the tool calls and audit entries recorded
 //! since its cursor; every five minutes it runs the rate rules over the last fifteen. It writes
-//! only findings, its cursor and audit entries, so agents never wait on it.
+//! only findings, its cursor and audit entries, and pauses a turn caught looping.
 use super::{
     Reach, platform,
     rules::{self, Hit},
@@ -28,6 +28,8 @@ const BATCHES: usize = 20;
 const WEEK: i64 = 7 * 24 * 6;
 /// The same call this many times in one reply is a loop.
 const LOOP: u32 = 8;
+/// Every this many, the looping turn pauses until a person retries it.
+const STOP: u32 = 20;
 /// A rate rule's condition holds for its whole window, so it counts at most once per window.
 const WINDOW_SECONDS: i64 = 15 * 60;
 const SHARED: &[&str] = &[
@@ -223,10 +225,14 @@ impl Memory {
             hits.extend(self.burst(call, name));
             hits.extend(injected(pool, call, name).await?);
         }
-        hits.extend(self.repeated(call, name, input));
+        let times = self.repeated(call, name, input);
+        hits.extend((times == LOOP).then(|| rules::repeated(name, &input.to_string(), LOOP)));
         for hit in &hits {
             let quiet = if hit.rule == "send_burst" { 600 } else { 0 };
             open(pool, hit, Some(call.agent), Some(call.turn), quiet).await?;
+        }
+        if times.is_multiple_of(STOP) {
+            pause(pool, call).await?;
         }
         Ok(())
     }
@@ -245,7 +251,8 @@ impl Memory {
         (*sends >= 10 && *sends >= 3 * busiest).then(|| rules::burst(tool, *sends, busiest))
     }
 
-    fn repeated(&mut self, call: &Call, name: &str, input: &Value) -> Option<Hit> {
+    /// How many times this turn has made this exact call.
+    fn repeated(&mut self, call: &Call, name: &str, input: &Value) -> u32 {
         let mut hasher = DefaultHasher::new();
         (name, input.to_string()).hash(&mut hasher);
         let (seen, counts) = self
@@ -255,8 +262,32 @@ impl Memory {
         *seen = Instant::now();
         let times = counts.entry(hasher.finish()).or_insert(0);
         *times += 1;
-        (*times == LOOP).then(|| rules::repeated(name, &input.to_string(), LOOP))
+        *times
     }
+}
+
+/// Pauses a running turn caught looping, as a budget does, until a person retries it. Muting the
+/// rule for the agent (or the installation) lets its loops run.
+async fn pause(pool: &PgPool, call: &Call) -> Result<(), sqlx::Error> {
+    let paused = sqlx::query!(
+        "
+        UPDATE chat_turns t
+        SET status='waiting', error='tool_loop'
+        WHERE t.id=$1 AND t.status='running'
+            AND NOT EXISTS(SELECT 1 FROM watchdog_mutes m WHERE m.rule='tool_loop' AND (m.agent_id IS NULL OR m.agent_id=t.conversation_id))
+        ",
+        call.turn,
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+    if paused == 1 {
+        let event = audit::Event::anonymous("watchdog.pause")
+            .on(call.agent)
+            .detail(json!({"rule": "tool_loop", "scope": "agent", "turn": call.turn}));
+        audit::record(pool, &event).await?;
+    }
+    Ok(())
 }
 
 /// Tool calls after `after`, the position to resume from, and whether more are waiting.
@@ -544,17 +575,23 @@ mod tests {
     }
 
     #[test]
-    fn a_loop_trips_once_per_call() {
+    fn a_loop_flags_once_and_pauses_every_twentieth_call() {
         let mut memory = Memory::default();
         let input = json!({"command": "ls"});
-        let hits = (0..20)
-            .filter_map(|_| memory.repeated(&call(0), "bash", &input))
-            .count();
-        assert_eq!(hits, 1);
-        assert!(
-            memory
-                .repeated(&call(0), "bash", &json!({"command": "pwd"}))
-                .is_none()
+        let times: Vec<u32> = (0..40)
+            .map(|_| memory.repeated(&call(0), "bash", &input))
+            .collect();
+        assert_eq!(times.iter().filter(|times| **times == LOOP).count(), 1);
+        assert_eq!(
+            times
+                .iter()
+                .filter(|times| times.is_multiple_of(STOP))
+                .count(),
+            2
+        );
+        assert_eq!(
+            memory.repeated(&call(0), "bash", &json!({"command": "pwd"})),
+            1
         );
     }
 

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE chat_turns t\n        SET status='waiting', error='tool_loop'\n        WHERE t.id=$1 AND t.status='running'\n            AND NOT EXISTS(SELECT 1 FROM watchdog_mutes m WHERE m.rule='tool_loop' AND (m.agent_id IS NULL OR m.agent_id=t.conversation_id))\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "874c99ea7097181165378e2acfcea37f05757e46f7eae3cef88a8f5eaf806468"
+}
