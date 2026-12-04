@@ -321,7 +321,7 @@ Proposed schema: `access_mode = all_agents | explicit_grants`, plus the existing
 
 ## Native connectors
 
-Accepted 2026-11-05. The user decided D1–D4 below on 2026-11-05 after [the research](../research/connections.md). Amended 2026-11-10: GitHub defaults to *Full*.
+Accepted 2026-11-05. The user decided D1–D4 below on 2026-11-05 after [the research](../research/connections.md). Amended 2026-11-10: GitHub defaults to *Full*. Amended 2026-12-04: a GitHub connection also serves the agent's shell git ([Shell git through a credential proxy](#shell-git-through-a-credential-proxy)).
 
 **Decision.** External accounts connect through compiled-in **connectors**. A connector is one file in the shared crate `modules/connectors` implementing one trait: a static manifest (name, category, sign-in methods, settings, products, tools each tagged `Read`, `Write` or `Send`, events, setup guide), `check` (proves the credential and names the account), `call` (runs one tool) and an optional `poll` (events since a cursor). A **connection** is one account on a connector: a row with the connector, a unique slug, settings, one sealed credential, access, a permission level, switched-off tools, status and poll cursor. Adding a connector is its file plus one registry line; contract tests run against every registered connector and fail until its manifest keeps the rules and its `check` passes against a recorded fixture; a connector whose protocol cannot be replayed (SQL's salted logins, SSH's random key exchange) states why in its fixture and checks against real servers in its live test instead.
 
@@ -352,6 +352,24 @@ Delegation connectors: Devin (Cognition's coding agent, added 2026-11-20 at the 
 **What changed.** As accepted, GitHub defaulted to *Read and write*, which hid opening pull requests. On 2026-11-10 the user asked for agents that push and merge without an administrator raising the level, so GitHub gained `push_files` (one commit through the Git data API, creating the branch when missing) and `merge_pull_request`, both `Send` because they start the repository's workflows, and defaults to *Full*. Its app and token ask for Contents: Read and write. Connections made earlier keep their level.
 
 **Validation scenarios.** A refused key saves nothing; a sealed credential never appears in an API response, turn, journal or ledger; a connection limited to specific agents stops issuing credentials to others at the next fetch; a level hides tools above it; a refused renewal marks the connection for a new sign-in and agents are told so; a device sign-in waits for approval; a GitHub App waits for its installation and then mints tokens; a polled event starts the routine waiting for it once; and every connector checks against its recorded fixture.
+
+## Shell git through a credential proxy
+
+Accepted 2026-12-04. The user chose this on 2026-12-04 for the report's "buildable sandboxes" item: an agent that clones, builds and pushes from its shell should not need its token in the workspace.
+
+**Decision.** The agent's shell git commits as the agent and reaches github.com through its GitHub connection without the token entering the sandbox's tool user.
+
+- **Identity.** Each turn carries a committer: the agent's name, and an address made of the name in lowercase words joined by hyphens at the installation's public host (`ada-lovelace@cubebot.example.com`; `localhost` without `CUBEBOT_PUBLIC_ORIGIN`). The runtime writes it to `/run/cubebot.gitconfig`, which the image's `/etc/gitconfig` includes, so it is git's system level: the agent's own `~/.gitconfig`, a repository's config or `git -c` overrides it.
+- **A loopback proxy in the runtime.** The same file rewrites `https://github.com/` and `git@github.com:` to `http://127.0.0.1:<port>/<key>/`, a server in the agent runtime's own process. It forwards only git's smart HTTP endpoints (`info/refs`, `git-upload-pack`, `git-receive-pack`) of an `owner/repo` path to github.com with the connection's token as Basic authentication, and passes only git's own headers both ways. The token is fetched as for connector calls ([Native connectors](#native-connectors)) and never written anywhere the tool user can read. The key is random per process and the file is readable only by the runtime and the tool user's group, so the browser user cannot use the proxy; requests carrying `Origin` or `Sec-Fetch-Mode`, which every browser request does, are refused as well.
+- **Levels as for `push_files`.** A fetch uses the first GitHub connection the agent may use, and goes anonymous without one, so public repositories work for every agent. A push needs a GitHub connection that offers `push_files`, that is one at the *Full* level with the tool not switched off; otherwise git shows the refusal and why. A private repository GitHub refuses comes back as an explanation, not a password prompt. Like every connector tool, a push runs without an approval: the level is the control.
+
+Usage: an agent with a *Full* GitHub connection runs `git clone https://github.com/acme/api`, commits as itself and runs `git push origin fix/login`; the token never appears in its environment, files or output. The same agent with a *Read* connection clones the private repository but its push is refused with the reason.
+
+**Rationale.** A credential helper or a token in `~/.git-credentials` would hand the token to the tool user, which every `bash` call and therefore a prompt-injected model can read, against the rule that connector credentials stay in the runtime. A proxy in the runtime keeps the credential where connector calls already hold it and lets ordinary git, with its history, branches and large pushes, replace whole-file commits through `push_files`. Alternatives considered: SSH keys per agent, which need key management and give no level check; signing commits in as the connection's GitHub account, which the user did not choose.
+
+**Open details.** One GitHub connection serves all of github.com, so an agent granted several (one per organization) fetches and pushes with the first; GitHub Enterprise, GitLab and Gitea are not proxied; `gh` is installed but not signed in; git LFS objects are not proxied.
+
+**Validation scenarios.** Without a connection, a public clone succeeds and a push is refused with the reason; with a *Read* connection a private fetch succeeds and a push is refused; with *Full* a push carries the token upstream; the token never appears in the config, environment or output; a request from a browser page is refused; a path other than git's endpoints of one repository is not forwarded.
 
 ## A vault the desktop arbiter fills
 

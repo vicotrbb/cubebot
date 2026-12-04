@@ -4,7 +4,7 @@ use crate::{
     connections::Connections,
 };
 use cubebot_protocol::runtime::{
-    EVENT_BYTES, Effort, Exchange, ProviderKind, Turn, TurnEvent, Worked,
+    Committer, EVENT_BYTES, Effort, Exchange, ProviderKind, Turn, TurnEvent, Worked,
 };
 use uuid::Uuid;
 
@@ -34,7 +34,7 @@ impl Work {
         // A waiting turn holds its lane until it is retried or cancelled.
         let pending = sqlx::query!(
             r#"
-            SELECT t.id, t.message, t.awaited, t.room_message_id, t.command, t.command_only,
+            SELECT t.id, t.message, t.awaited, t.room_message_id, t.command, t.command_only, a.name,
                 a.broadcast AND t.broadcast_id IS NULL AS "broadcast!", a.knowledge_base, a.creates, t.in_task,
                 t.call_id IS NOT NULL AS "on_call!", CASE WHEN t.meeting_summary THEN NULL ELSE t.meeting_id END AS meeting_id, t.talk_only
             FROM chat_turns t
@@ -68,6 +68,7 @@ impl Work {
             pending.room_message_id,
         );
         let (command, command_only) = (pending.command, pending.command_only);
+        let committer = committer(&pending.name);
         let broadcast = pending.broadcast && !task;
         let knowledge_base = pending.knowledge_base;
         let creates = pending.creates;
@@ -141,6 +142,7 @@ impl Work {
             meeting,
             situation,
             worked,
+            committer: Some(committer),
         }))
     }
 
@@ -884,9 +886,46 @@ async fn provider(
     connections?.inference(tx, actor.agent).await.ok()
 }
 
+/// The agent's name at the installation's host, such as `ada-lovelace@cubebot.example.com`.
+fn committer(name: &str) -> Committer {
+    let host = std::env::var("CUBEBOT_PUBLIC_ORIGIN")
+        .ok()
+        .and_then(|origin| {
+            reqwest::Url::parse(&origin)
+                .ok()?
+                .host_str()
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "localhost".into());
+    committer_at(name, &host)
+}
+
+fn committer_at(name: &str, host: &str) -> Committer {
+    let lowered = name.to_ascii_lowercase();
+    let words = lowered.split(|c: char| !c.is_ascii_alphanumeric());
+    let local = words
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    let local = if local.is_empty() { "agent" } else { &local };
+    Committer {
+        name: name.to_owned(),
+        email: format!("{local}@{host}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Effort, ProviderKind, spoken_effort};
+    use super::{Effort, ProviderKind, committer_at, spoken_effort};
+
+    #[test]
+    fn an_agent_commits_as_its_name_at_the_installation_host() {
+        let ada = committer_at("Ada  Lovelace!", "cubebot.lan");
+        assert_eq!(ada.name, "Ada  Lovelace!");
+        assert_eq!(ada.email, "ada-lovelace@cubebot.lan");
+        assert_eq!(committer_at("Zoë", "localhost").email, "zo@localhost");
+        assert_eq!(committer_at("日本", "localhost").email, "agent@localhost");
+    }
 
     #[test]
     fn a_spoken_turn_thinks_briefly_where_the_provider_allows_it() {

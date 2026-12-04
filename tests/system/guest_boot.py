@@ -41,6 +41,7 @@ SIZES = {
     if name in os.environ
 }
 VCPUS = int(SIZES.get("CUBEBOT_GUEST_VCPUS", 2))
+MEMORY_MIB = int(SIZES.get("CUBEBOT_GUEST_MEMORY_MIB", 2048))
 PERSON = "00000000-0000-0000-0000-00000000000a"
 COMPUTER = {"CUBEBOT_COMPUTER_ENABLED": "1", "CUBEBOT_TOOL_USER": "10001:10001"}
 
@@ -371,6 +372,9 @@ def check(
     cpus = f"Brought up 1 node, {VCPUS} CPU{'s' if VCPUS > 1 else ''}".encode()
     if cpus not in console.output:
         return f"the guest did not bring up {VCPUS} vCPUs"
+    # RAM past the 3.25 GiB device hole continues at 4 GiB as its own E820 entry.
+    if MEMORY_MIB > 3328 and b"[mem 0x0000000100000000-" not in console.output:
+        return "the guest has no RAM above 4 GiB"
     for line, failure in [
         (b"Runtime startup failed", "the agent could not start, or open its journal"),
         (b"APIC ID mismatch", "the guest found its CPUID and MP table APIC IDs differ"),

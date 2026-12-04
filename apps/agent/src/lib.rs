@@ -8,6 +8,7 @@ pub mod control;
 pub mod desktop;
 pub mod engine;
 pub mod files;
+mod git;
 #[cfg(target_os = "linux")]
 pub mod guest;
 #[cfg(target_os = "linux")]

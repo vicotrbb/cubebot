@@ -27,7 +27,11 @@ pub struct DockerConfig {
     control_ca_file: Option<String>,
     #[serde(default)]
     network: Option<String>,
+    #[serde(default)]
+    memory_mib: Option<u32>,
 }
+/// A kvm guest gets the container's memory less this for its VMM, as the default 3 GiB holds a 2 GiB guest.
+const VMM_MIB: u32 = 1024;
 const CONTROL_CA: &str = "/run/cubebot/control-ca/ca.crt";
 impl DockerConfig {
     pub fn parse(input: &str) -> Result<Self, Error> {
@@ -55,6 +59,9 @@ impl DockerConfig {
                 .network
                 .as_deref()
                 .is_some_and(|name| !argument(name))
+            || config
+                .memory_mib
+                .is_some_and(|mib| !(VMM_MIB + 256..=VMM_MIB + 16384).contains(&mib))
             || config.control_ca_file.as_deref().is_some_and(|path| {
                 // `--mount` is CSV: a comma or quote would end the source and start another option.
                 !argument(path) || !path.starts_with('/') || path.contains([',', '"'])
@@ -331,6 +338,8 @@ impl Docker {
             }
         }
         args.extend(runtime_arguments(&self.config.runtime));
+        let memory = self.config.memory();
+        args.extend(memory.iter().map(String::as_str));
         args.push(self.config.image.as_str());
         args.extend(command(&self.config.runtime));
         // shortcut: Docker still keeps the token in the container's config under its data root
@@ -411,12 +420,24 @@ impl Docker {
         Ok(())
     }
 }
+impl DockerConfig {
+    /// Unset keeps the 3 GiB limit and the guest's default size, so upgrading replaces no container.
+    fn memory(&self) -> Vec<String> {
+        let Some(mib) = self.memory_mib else {
+            return vec!["--memory".into(), "3g".into()];
+        };
+        let mut args = vec!["--memory".into(), format!("{mib}m")];
+        if self.runtime == (Runtime::Kvm {}) {
+            let guest = mib - VMM_MIB;
+            args.extend(["--env".into(), format!("CUBEBOT_GUEST_MEMORY_MIB={guest}")]);
+        }
+        args
+    }
+}
 fn runtime_arguments(runtime: &Runtime) -> Vec<&str> {
     match runtime {
         // Root with only NET_ADMIN creates the guest's tap; group 10001 writes the workspace volume.
         Runtime::Kvm {} => vec![
-            "--memory",
-            "3g",
             "--pids-limit",
             "256",
             "--read-only",
@@ -435,8 +456,6 @@ fn runtime_arguments(runtime: &Runtime) -> Vec<&str> {
         ],
         Runtime::Container { class } => {
             let mut args = vec![
-                "--memory",
-                "3g",
                 "--pids-limit",
                 "1024",
                 "--tmpfs",
@@ -676,10 +695,45 @@ mod tests {
     }
 
     #[test]
+    fn memory_sizes_the_container_and_a_kvm_guest_inside_it() {
+        let config = |extra: serde_json::Value| {
+            let mut input = serde_json::json!({"image":"cubebot-sandbox:dev","orchestrator_origin":"https://cubebot.test","runtime":{"kind":"kvm"}});
+            input
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            DockerConfig::parse(&input.to_string())
+        };
+        assert_eq!(
+            config(serde_json::json!({})).unwrap().memory(),
+            ["--memory", "3g"]
+        );
+        assert_eq!(
+            config(serde_json::json!({"memory_mib":8192}))
+                .unwrap()
+                .memory(),
+            [
+                "--memory",
+                "8192m",
+                "--env",
+                "CUBEBOT_GUEST_MEMORY_MIB=7168"
+            ]
+        );
+        let container =
+            config(serde_json::json!({"memory_mib":8192,"runtime":{"kind":"container"}}));
+        assert_eq!(container.unwrap().memory(), ["--memory", "8192m"]);
+        for refused in [1279, 17409] {
+            assert!(
+                config(serde_json::json!({"memory_mib":refused})).is_err(),
+                "{refused}"
+            );
+        }
+    }
+
+    #[test]
     fn a_container_runs_the_agent_image_without_devices_or_net_admin() {
         let kvm = runtime_arguments(&Runtime::Kvm {});
         assert!(kvm.contains(&"/dev/kvm") && kvm.contains(&"NET_ADMIN"));
-        assert!(kvm.windows(2).any(|pair| pair == ["--memory", "3g"]));
         assert_eq!(command(&Runtime::Kvm {}), ["run"]);
         let container = Runtime::Container {
             class: Some("runsc".into()),
