@@ -1,0 +1,10 @@
+[
+  { "name": "Ana Souza", "email": "Ana.Souza@example.com" },
+  { "name": "Bruno Lima", "email": "bruno@example.org" },
+  { "name": "Ana S.", "email": " ana.souza@example.com" },
+  { "name": "Carla Dias", "email": "carla.dias@example.com" },
+  { "name": "B. Lima", "email": "BRUNO@EXAMPLE.ORG " },
+  { "name": "Zoe Park", "email": "aaron.zoe@example.net" },
+  { "name": "Diego Alves", "email": "diego@example.com" },
+  { "name": "Carla", "email": "carla.dias@example.com" }
+]

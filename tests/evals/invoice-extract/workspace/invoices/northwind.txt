@@ -1,0 +1,8 @@
+Northwind Supplies — Invoice
+Invoice #: NW-0047    Date: 2025-11-07
+
+Item                 Qty   Amount
+Paper, A4 (box)       4    USD 160.00
+Toner                 2    USD 820.00
+-----------------------------------
+Total                      USD 980.00

@@ -1,0 +1,3 @@
+slice = "coding"
+prompt = """~/wordcount overcounts: `printf 'a  b\\n' | ./wordcount` says 3. Fix the program \
+so it counts words separated by any run of spaces, tabs or newlines. It builds with make."""

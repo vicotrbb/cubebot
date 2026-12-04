@@ -1,0 +1,5 @@
+slice = "work"
+prompt = """Make ~/contacts.csv (columns name,email) from ~/contacts.json with one row per \
+person: entries whose emails differ only in case or surrounding spaces are the same \
+person. Keep the name from the first entry, write emails lowercased and trimmed, and \
+sort the rows by email."""

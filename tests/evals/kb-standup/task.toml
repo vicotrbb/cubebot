@@ -1,0 +1,4 @@
+slice = "platform"
+prompt = """Put my standup notes (~/notes/standup.txt) in the knowledge base as a page \
+titled "Standup 2026-12-01", cleaned up, with an "Action items" section that says who \
+does what."""

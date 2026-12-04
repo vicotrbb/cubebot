@@ -1,0 +1,12 @@
+slice = "coding"
+prompt = """The worker in ~/worker crashes on start:
+
+    Traceback (most recent call last):
+      File "worker.py", line 6, in <module>
+        settings = config.load("worker.json")
+      File "config.py", line 13, in load
+        "retries": int(raw["retries"]),
+    KeyError: 'retries'
+
+retries and timeout are optional (their defaults are in DEFAULTS); queue is required. \
+Fix config.py."""

@@ -1,0 +1,4 @@
+slice = "coding"
+prompt = """Add a --json option to `python todo.py list` in ~/todo that prints the to-dos \
+as a JSON array of objects with title (string), done (true or false) and due (the date \
+string, or null when there is none). Plain `list` output must stay as it is."""

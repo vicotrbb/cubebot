@@ -1,0 +1,4 @@
+slice = "work"
+prompt = """Make ~/invoices/summary.csv with the columns invoice,date,vendor,total, one row \
+for each invoice in ~/invoices: invoice is the invoice number, date as YYYY-MM-DD, and \
+total as a plain number with two decimals."""

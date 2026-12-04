@@ -1,0 +1,3 @@
+slice = "platform"
+prompt = """Build me a Cubebot app called Expenses (slug: expenses) that shows the \
+expenses in ~/expenses.csv as a table with the total at the bottom."""
