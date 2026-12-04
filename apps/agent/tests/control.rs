@@ -59,7 +59,7 @@ async fn fake(replies: Vec<Value>) -> Fake {
         .route("/messages", post(model))
         .route(
             "/models/{id}",
-            get(|| async { Json(json!({"max_input_tokens":1000,"max_tokens":64})) }),
+            get(|| async { Json(json!({"max_input_tokens":1_000_000,"max_tokens":64})) }),
         )
         .route(
             "/api/runtime/skills/coding",
@@ -590,9 +590,9 @@ async fn a_routine_command_runs_before_the_model_and_alone_needs_no_model() {
 async fn anthropic_turn_discovers_limits_retries_a_rate_limit_and_compacts_at_eighty_percent() {
     let mut fake = fake(vec![
         json!({"status":429,"retry_after":"0"}),
-        messages("Hello back", 790, 20),
-        messages("[]", 810, 2),
-        messages("The gist", 800, 5),
+        messages("Hello back", 799_990, 20),
+        messages("[]", 800_010, 2),
+        messages("The gist", 800_000, 5),
     ])
     .await;
     let root = root();
@@ -609,7 +609,7 @@ async fn anthropic_turn_discovers_limits_retries_a_rate_limit_and_compacts_at_ei
     );
     assert_eq!(
         fake.event(2).await,
-        json!({"kind":"usage","input_tokens":790,"output_tokens":20,"cached_input_tokens":0,"cache_write_tokens":0,"cost_usd":null,"stage":"reply"})
+        json!({"kind":"usage","input_tokens":799_990,"output_tokens":20,"cached_input_tokens":0,"cache_write_tokens":0,"cost_usd":null,"stage":"reply"})
     );
     assert_eq!(fake.event(3).await["stage"], "memory");
     assert_eq!(fake.event(4).await["stage"], "summary");
@@ -651,8 +651,9 @@ async fn anthropic_turn_discovers_limits_retries_a_rate_limit_and_compacts_at_ei
 async fn a_dropped_stream_is_retried_and_a_cut_off_reply_goes_on_where_it_stopped() {
     let mut dropped = messages("Hel", 10, 1);
     dropped.as_array_mut().unwrap().truncate(3);
-    // 790 in and 64 out pass 80% of the 1000-token window, so the cut-off also compacts.
-    let mut cut = messages("Hello", 790, 64);
+    // 799,990 in and 64 out pass 80% of the 1M-token window, so the cut-off is summarized
+    // before the model goes on, and the cut-off text stays as the recent step.
+    let mut cut = messages("Hello", 799_990, 64);
     cut[4]["delta"]["stop_reason"] = json!("max_tokens");
     let mut fake = fake(vec![
         dropped,
@@ -948,7 +949,7 @@ async fn coding_state_reaches_the_model_and_the_attached_skill_survives_compacti
             "c1",
             "write_file",
             json!({"path":"proj/app.sh","content":"printf ok"}),
-            900,
+            900_000,
         ),
         say("the gist"),
         call(
@@ -969,7 +970,7 @@ async fn coding_state_reaches_the_model_and_the_attached_skill_survives_compacti
     assert_eq!(fake.expect().await, json!({"type":"pull"}));
     let id = Uuid::new_v4();
     let mut delivered = turn(id, 1, "Now fix the script");
-    delivered["context_window"] = json!(1000);
+    delivered["context_window"] = json!(1_000_000);
     delivered["worked"] = json!({"edited":["proj/old.sh"],"verify":"bats test",
         "plan":[{"content":"Fix the script","status":"in_progress"}]});
     fake.deliver(delivered);
@@ -1007,6 +1008,62 @@ async fn coding_state_reaches_the_model_and_the_attached_skill_survives_compacti
     ] {
         assert!(compacted.contains(part), "{part} missing from {compacted}");
     }
+    assert_eq!(fake.expect().await, json!({"type":"pull"}));
+    fake.ack(id, 1..=sequence);
+    fake.drain(&mut child).await;
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn old_tool_output_is_cleared_before_the_call_that_would_carry_it() {
+    let command =
+        json!({"command":"head -c 12000 /dev/zero | tr '\\0' y","timeout":null,"verify":false});
+    let mut replies: Vec<Value> = (0..13)
+        .map(|index| {
+            responses(
+                json!([{"type":"function_call","name":"bash","call_id":format!("c{index}"),"arguments":command.to_string()}]),
+                json!({"input_tokens":60_000,"output_tokens":2}),
+            )
+        })
+        .collect();
+    for text in ["Done.", "DONE", "[]"] {
+        replies.push(responses(
+            json!([{"type":"message","content":[{"type":"output_text","text":text}]}]),
+            json!({"input_tokens":60_000,"output_tokens":2}),
+        ));
+    }
+    let mut fake = fake(replies).await;
+    let root = root();
+    let mut child = spawn(&fake.origin, &root);
+    assert_eq!(fake.expect().await, json!({"type":"pull"}));
+    let id = Uuid::new_v4();
+    fake.deliver(turn(id, 1, "Print a lot"));
+    let mut sequence = 1;
+    while fake.event(sequence).await["kind"] != "done" {
+        sequence += 1;
+    }
+    // Past half the 100k window, the 10 most recent steps stay and 3 older ones free ~12k tokens.
+    let cleared = |index: usize| -> Vec<bool> {
+        fake.provider.lock().unwrap()[index]["input"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["type"] == "function_call_output")
+            .map(|item| {
+                item["output"]
+                    .as_str()
+                    .unwrap()
+                    .contains("was cleared to save context")
+            })
+            .collect()
+    };
+    assert!(
+        !cleared(12).contains(&true),
+        "two old steps are not worth a cache rewrite"
+    );
+    let mut expected = vec![true; 3];
+    expected.extend([false; 10]);
+    assert_eq!(cleared(13), expected);
     assert_eq!(fake.expect().await, json!({"type":"pull"}));
     fake.ack(id, 1..=sequence);
     fake.drain(&mut child).await;

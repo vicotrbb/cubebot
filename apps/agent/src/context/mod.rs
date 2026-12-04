@@ -15,6 +15,15 @@ const TASK: &str = "This turn is part of a task. Everyone working on it talks in
 
 const DEFERRED: &str = "Tools for less frequent work, such as apps, routines, wakes, teams, creating agents and rooms, the vault, and writing to the knowledge base or to skills, load on demand: call find_tools with what you want to do, and the tools it finds can be called from then on.";
 
+/// Old tool output is cleared once a call would pass this many tokens, or half the window when that is smaller.
+const MASK_AT: u64 = 100_000;
+/// The tool results of this many most recent model steps always stay whole.
+const RECENT_STEPS: usize = 10;
+/// A 1280x800 screenshot is about 1,400 tokens on Anthropic.
+const IMAGE_TOKENS: u64 = 1_600;
+const MASKED: &str =
+    "(This output was cleared to save context. Run the call again if you still need it.)";
+
 const SUMMARIZE: &str = "Write a structured summary of this conversation so far so you can continue the work without it. Include the objective; constraints and corrections; decisions; completed actions and their outcomes, which must never be repeated; unresolved work; and evidence references such as file paths and commands. Reply with the summary only and do not call tools.";
 
 pub struct Context {
@@ -23,6 +32,8 @@ pub struct Context {
     pub messages: Vec<Message>,
     pub window: u64,
     anchor: usize,
+    /// The tokens the provider last reported and this context's estimate at that point.
+    measured: Option<(u64, u64)>,
 }
 
 impl Context {
@@ -63,6 +74,7 @@ impl Context {
             messages,
             window,
             anchor,
+            measured: None,
         }
     }
 
@@ -80,9 +92,89 @@ impl Context {
         }
     }
 
-    pub fn full(&self, usage: Option<Usage>) -> bool {
-        usage
-            .is_some_and(|usage| (usage.input_tokens + usage.output_tokens) * 10 >= self.window * 8)
+    /// Records the provider's count for the call that produced `reply`, which is not yet in the messages.
+    pub fn measured(&mut self, usage: Option<Usage>, reply: &Reply) {
+        if let Some(usage) = usage {
+            let then = self.estimate() + tokens(&Message::Assistant(reply.clone()));
+            self.measured = Some((usage.input_tokens + usage.output_tokens, then));
+        }
+    }
+
+    pub fn full(&self) -> bool {
+        self.projected() * 10 >= self.window * 8
+    }
+
+    /// The size of the next call: the provider's last count plus the estimated growth since,
+    /// or the whole estimate before any count.
+    fn projected(&self) -> u64 {
+        match self.measured {
+            Some((reported, then)) => (reported + self.estimate()).saturating_sub(then),
+            None => self.estimate(),
+        }
+    }
+
+    fn estimate(&self) -> u64 {
+        let tools: usize = self
+            .tools
+            .iter()
+            .map(|tool| {
+                tool.name.len() + tool.description.len() + tool.parameters.to_string().len()
+            })
+            .sum();
+        text_tokens(self.system.len() + tools) + self.messages.iter().map(tokens).sum::<u64>()
+    }
+
+    fn masks_at(&self) -> u64 {
+        MASK_AT.min(self.window / 2)
+    }
+
+    /// Starts of the model steps of this turn, oldest first.
+    fn steps(&self) -> Vec<usize> {
+        (self.anchor..self.messages.len())
+            .filter(|&index| matches!(self.messages[index], Message::Assistant(_)))
+            .collect()
+    }
+
+    /// Clears the output and images of old tool results once the context is big, keeping the
+    /// recent steps and loaded skills. It clears in one large step or not at all, since every
+    /// clear rewrites the provider's cache from the first cleared result.
+    pub fn mask(&mut self) {
+        let at = self.masks_at();
+        if self.projected() < at {
+            return;
+        }
+        let steps = self.steps();
+        let Some(&recent) = steps.iter().rev().nth(RECENT_STEPS - 1) else {
+            return;
+        };
+        let skills: Vec<String> = self.messages[..recent]
+            .iter()
+            .filter_map(|message| match message {
+                Message::Assistant(reply) => Some(&reply.calls),
+                _ => None,
+            })
+            .flatten()
+            .filter(|call| call.name == "load_skill")
+            .map(|call| call.call_id.clone())
+            .collect();
+        let cleared = text_tokens(MASKED.len());
+        let old = |message: &Message| match message {
+            Message::ToolResult { call_id, .. } if !skills.contains(call_id) => {
+                tokens(message).saturating_sub(cleared)
+            }
+            _ => 0,
+        };
+        if self.messages[..recent].iter().map(old).sum::<u64>() < at / 5 {
+            return;
+        }
+        for message in &mut self.messages[..recent] {
+            if old(message) > 0
+                && let Message::ToolResult { output, image, .. } = message
+            {
+                *output = MASKED.into();
+                *image = None;
+            }
+        }
     }
 
     pub fn summarizing(&self) -> Vec<Message> {
@@ -91,12 +183,48 @@ impl Context {
         messages
     }
 
-    /// Completed tool calls leave with their results, so no call/result pair is split.
-    pub fn compacted(&mut self, text: &str, turn: &Turn) {
+    /// Keeps the most recent whole steps that fit in half the masking size, and at least the
+    /// last one, so no call/result pair is split and the step in progress goes on.
+    pub fn compacted(&mut self, text: &str, turn: &Turn, notes: Vec<String>) {
+        let mut start = None;
+        for index in self.steps().into_iter().rev() {
+            let size: u64 = self.messages[index..].iter().map(tokens).sum();
+            if start.is_some() && size > self.masks_at() / 2 {
+                break;
+            }
+            start = Some(index);
+        }
+        let recent = start.map_or_else(Vec::new, |index| self.messages.split_off(index));
         self.messages = vec![summary(text), Message::User(asked(turn))];
         self.messages
             .extend(turn.situation.clone().map(Message::User));
+        self.messages.extend(notes.into_iter().map(Message::User));
+        self.messages.extend(recent);
         self.anchor = 1;
+        self.measured = None;
+    }
+}
+
+/// Errs high, since JSON and code run nearer three bytes a token than four.
+fn text_tokens(bytes: usize) -> u64 {
+    bytes as u64 / 3
+}
+
+fn tokens(message: &Message) -> u64 {
+    match message {
+        Message::User(text) => text_tokens(text.len()),
+        Message::Image { .. } => IMAGE_TOKENS,
+        Message::Assistant(reply) => text_tokens(
+            reply.text.len()
+                + reply
+                    .calls
+                    .iter()
+                    .map(|call| call.name.len() + call.arguments.len())
+                    .sum::<usize>(),
+        ),
+        Message::ToolResult { output, image, .. } => {
+            text_tokens(output.len()) + image.as_ref().map_or(0, |_| IMAGE_TOKENS)
+        }
     }
 }
 
@@ -264,29 +392,149 @@ mod tests {
         assert!(system(&[tool("bash"), tool("edit_file")], "x").contains(CODING));
     }
 
+    fn usage(input_tokens: u64, output_tokens: u64) -> Option<Usage> {
+        Some(Usage {
+            input_tokens,
+            output_tokens,
+            cached_input_tokens: 0,
+            cache_write_tokens: 0,
+            cost_usd: None,
+        })
+    }
+
+    /// One model step: a reply calling `name`, and its result of `bytes` bytes.
+    fn step(context: &mut Context, id: &str, name: &str, bytes: usize, image: bool) {
+        context.messages.push(Message::Assistant(Reply {
+            text: String::new(),
+            calls: vec![cubebot_providers::FunctionCall {
+                call_id: id.into(),
+                name: name.into(),
+                arguments: String::new(),
+            }],
+            native: serde_json::Value::Null,
+            cut_off: false,
+        }));
+        context.messages.push(Message::ToolResult {
+            call_id: id.into(),
+            output: "y".repeat(bytes),
+            image: image.then(|| "png".into()),
+            loaded: Vec::new(),
+        });
+    }
+
+    fn cleared(message: &Message) -> bool {
+        matches!(message, Message::ToolResult { output, image: None, .. } if output == MASKED)
+    }
+
     #[test]
-    fn compaction_triggers_at_eighty_percent_of_reported_tokens_and_keeps_the_request() {
+    fn the_last_count_plus_estimated_growth_decides_when_to_summarize() {
         let mut context = Context::assemble(&turn(None), Vec::new(), 1000, Vec::new());
-        let usage = |input_tokens, output_tokens| {
-            Some(Usage {
-                input_tokens,
-                output_tokens,
-                cached_input_tokens: 0,
-                cache_write_tokens: 0,
-                cost_usd: None,
-            })
+        assert!(!context.full());
+        context.messages.push(Message::User("x".repeat(2400)));
+        assert!(context.full(), "before any count, the estimate decides");
+        let mut context = Context::assemble(&turn(None), Vec::new(), 1000, Vec::new());
+        let said = Reply {
+            text: String::new(),
+            calls: Vec::new(),
+            native: serde_json::Value::Null,
+            cut_off: false,
         };
-        assert!(!context.full(None));
-        assert!(!context.full(usage(700, 99)));
-        assert!(context.full(usage(700, 100)));
+        context.measured(usage(700, 90), &said);
+        context.messages.push(Message::Assistant(said.clone()));
+        assert!(!context.full());
+        context.measured(None, &said);
+        step(&mut context, "c", "bash", 24, false);
+        assert!(!context.full(), "799 of 1000");
+        context.messages.push(Message::User("zzz".into()));
+        assert!(
+            context.full(),
+            "a result appended after the count tips it to 80%"
+        );
         assert_eq!(text(context.summarizing().last().unwrap()), SUMMARIZE);
+    }
+
+    #[test]
+    fn old_tool_output_is_cleared_in_one_large_step_keeping_recent_steps_and_skills() {
+        let mut context = Context::assemble(&turn(None), Vec::new(), 1_000_000, Vec::new());
+        step(&mut context, "skill", "load_skill", 30_000, false);
+        step(&mut context, "shot", "computer", 30_000, true);
+        for index in 2..12 {
+            step(
+                &mut context,
+                &format!("c{index}"),
+                "read_file",
+                30_000,
+                false,
+            );
+        }
+        context.mask();
+        assert!(
+            !context.messages.iter().any(cleared),
+            "two old steps free under 20k tokens, so nothing is cleared yet"
+        );
+        step(&mut context, "c12", "read_file", 30_000, false);
+        context.mask();
+        let results: Vec<&Message> = context
+            .messages
+            .iter()
+            .filter(|message| matches!(message, Message::ToolResult { .. }))
+            .collect();
+        assert!(!cleared(results[0]), "a loaded skill stays whole");
+        assert!(cleared(results[1]) && cleared(results[2]));
+        assert!(!results[3..].iter().any(|message| cleared(message)));
+        step(&mut context, "c13", "read_file", 30_000, false);
+        context.mask();
+        assert_eq!(context.messages.iter().filter(|m| cleared(m)).count(), 2);
+    }
+
+    #[test]
+    fn a_small_context_keeps_every_tool_result() {
+        let mut context = Context::assemble(&turn(None), Vec::new(), 1_000_000, Vec::new());
+        for index in 0..30 {
+            step(&mut context, &format!("c{index}"), "bash", 3_000, true);
+        }
+        context.mask();
+        assert!(!context.messages.iter().any(cleared));
+    }
+
+    #[test]
+    fn compaction_keeps_the_request_and_the_recent_steps_that_fit() {
         let mut present = turn(None);
         present.situation = Some("Present: Ana.".into());
-        context.compacted("the gist", &present);
+        let mut context = Context::assemble(&present, Vec::new(), 1000, Vec::new());
+        for id in ["c1", "c2", "c3"] {
+            step(&mut context, id, "bash", 300, false);
+        }
+        context.messages.push(Message::User("go on".into()));
+        context.compacted("the gist", &present, vec!["Workspace.".into()]);
         let texts: Vec<&str> = context.messages.iter().map(text).collect();
         assert!(texts[0].ends_with("the gist"));
-        assert_eq!(texts[1..], ["now", "Present: Ana."]);
+        let output = "y".repeat(300);
+        assert_eq!(
+            texts[1..],
+            [
+                "now",
+                "Present: Ana.",
+                "Workspace.",
+                "",
+                &output,
+                "",
+                &output,
+                "go on"
+            ]
+        );
         assert_eq!(context.request(&present, None).anchor, Some(1));
+        let mut context = Context::assemble(&present, Vec::new(), 1000, Vec::new());
+        step(&mut context, "big", "bash", 3_000, false);
+        context.compacted("the gist", &present, Vec::new());
+        assert_eq!(
+            context.messages.len(),
+            5,
+            "the last step stays even when large"
+        );
+        let mut context = Context::assemble(&present, Vec::new(), 1000, Vec::new());
+        context.compacted("the gist", &present, Vec::new());
+        assert_eq!(context.messages.len(), 3);
     }
 
     #[test]
