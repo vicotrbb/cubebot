@@ -34,14 +34,13 @@ use virtio::{Mmio, Slot, block::Block, net::Net, vsock::Vsock};
 const WORKSPACE_SIZE: u64 = 8 << 30;
 /// 32 is the guest kernel's NR_CPUS; shortcut: a 64-vCPU guest hung in reboot on a 16-core host, find why before raising it.
 const VCPUS: (u32, std::ops::RangeInclusive<u32>) = (2, 1..=32);
-const MEMORY_MIB: (u32, std::ops::RangeInclusive<u32>) = (2048, 256..=3072);
+const MEMORY_MIB: (u32, std::ops::RangeInclusive<u32>) = (2048, 256..=16384);
 const CMDLINE: &str = "console=ttyS0 earlyprintk=serial reboot=t panic=-1 \
     root=/dev/vda ro rootfstype=ext4 init=/usr/local/bin/cubebot-agent";
 const SERIAL: std::ops::RangeInclusive<u16> = 0x3f8..=0x3ff;
 const SERIAL_IRQ: u32 = 4;
-/// Device windows sit above guest RAM, which the E820 map ends at the guest memory size.
-const MMIO: u64 = 0xd000_0000;
-const _: () = assert!((*MEMORY_MIB.1.end() as u64) << 20 <= MMIO);
+/// Device windows sit in the hole below 4 GiB, where the E820 map has no RAM.
+const MMIO: u64 = memory::HOLE;
 /// Free ISA interrupts once COM1 has IRQ 4; Linux names the disks vda and vdb in this order.
 const IRQS: [u32; 4] = [5, 6, 9, 10];
 const GUEST_OWNED: [&str; 2] = ["CUBEBOT_JOURNAL_DIRECTORY", "CUBEBOT_WORKSPACE_DIRECTORY"];
@@ -72,7 +71,9 @@ pub fn run() -> io::Result<u8> {
         environment,
         cmdline,
     } = devices(vm.as_raw_fd())?;
-    let entry = boot::load(memory.as_mut_slice(), &kernel, &cmdline, vcpus)?;
+    let low = memory.low();
+    let (low, high) = memory.as_mut_slice().split_at_mut(low);
+    let entry = boot::load(low, high.len() as u64, &kernel, &cmdline, vcpus)?;
     let memory: &'static GuestMemory = Box::leak(Box::new(memory));
     let vcpus = create_vcpus(&kvm, vm.as_raw_fd(), vcpus, entry)?;
     let size = unsafe { sys::get_vcpu_mmap_size(kvm.as_raw_fd(), 0) }
@@ -399,15 +400,29 @@ fn sized(name: &str, (default, range): (u32, std::ops::RangeInclusive<u32>)) -> 
 fn guest_memory(vm: &OwnedFd, size: usize) -> io::Result<GuestMemory> {
     let fd = vm.as_raw_fd();
     let memory = GuestMemory::map(size)?;
-    let region = sys::MemoryRegion {
-        slot: 0,
-        flags: 0,
-        guest_phys_addr: 0,
-        memory_size: memory.size() as u64,
-        userspace_addr: memory.host_address(),
-    };
+    let low = memory.low() as u64;
+    let regions = [
+        (0, low, memory.host_address()),
+        (
+            memory::HIGH,
+            memory.size() as u64 - low,
+            memory.host_address() + low,
+        ),
+    ];
+    for (slot, (guest_phys_addr, memory_size, userspace_addr)) in (0..).zip(regions) {
+        let region = sys::MemoryRegion {
+            slot,
+            flags: 0,
+            guest_phys_addr,
+            memory_size,
+            userspace_addr,
+        };
+        if memory_size > 0 {
+            unsafe { sys::set_user_memory_region(fd, &region) }
+                .map_err(failed("KVM_SET_USER_MEMORY_REGION"))?;
+        }
+    }
     unsafe {
-        sys::set_user_memory_region(fd, &region).map_err(failed("KVM_SET_USER_MEMORY_REGION"))?;
         // Intel VMX needs three pages for the real-mode TSS; this is the address every VMM uses.
         Errno::result(libc::ioctl(fd, sys::SET_TSS_ADDR, 0xfffb_d000_u64))
             .map_err(failed("KVM_SET_TSS_ADDR"))?;

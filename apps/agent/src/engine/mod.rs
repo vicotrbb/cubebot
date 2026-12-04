@@ -31,7 +31,12 @@ pub async fn run() -> Result<(), Caused> {
     let root =
         std::env::var_os("CUBEBOT_JOURNAL_DIRECTORY").ok_or("runtime storage not configured")?;
     let tools = crate::tools::Registry::load().await?.map(Arc::new);
+    let git = match &tools {
+        Some(tools) => shell_git(tools.sandbox().gid()).await,
+        None => None,
+    };
     let mut agent = Agent::open(Path::new(&root), tools)?;
+    agent.git = git;
     let mut client = RuntimeClient::new(config)
         .map_err(|error| Caused::new("runtime transport unavailable", error))?;
     let mut terminate = tokio::signal::unix::signal(SignalKind::terminate())
@@ -50,6 +55,14 @@ pub async fn run() -> Result<(), Caused> {
             _ = tokio::time::sleep(Duration::from_secs(5)) => (),
         }
     }
+}
+
+async fn shell_git(gid: u32) -> Option<crate::git::Git> {
+    let config = crate::git::CONFIG.into();
+    crate::git::Git::start(config, Some(gid), crate::git::GITHUB)
+        .await
+        .inspect_err(|error| eprintln!("Shell git proxy unavailable: {error}"))
+        .ok()
 }
 
 async fn shutdown(terminate: &mut Signal) {
@@ -93,6 +106,7 @@ struct Agent {
     vitals: crate::vitals::Sampler,
     sensor: crate::sensor::Sensor,
     workspace: std::path::PathBuf,
+    git: Option<crate::git::Git>,
 }
 
 impl Agent {
@@ -132,6 +146,7 @@ impl Agent {
             vitals: crate::vitals::Sampler::default(),
             sensor: crate::sensor::Sensor::new(&workspace),
             workspace,
+            git: None,
         })
     }
 
@@ -350,6 +365,12 @@ impl Agent {
         let (cancel, cancelled) = watch::channel(false);
         let turn = work.turn;
         let steering = crate::collaboration::Steering::default();
+        // A talk-only turn carries no connections, which says nothing about the agent's grants.
+        if let Some(git) = self.git.as_ref().filter(|_| !work.talk_only) {
+            let connections =
+                crate::connections::Connections::new(self.memory.clone(), &work.connections);
+            git.turn(connections, work.committer.as_ref());
+        }
         let knowledge = (
             crate::memory::Memories::new(self.memory.clone()),
             crate::skills::Skills::new(self.memory.clone(), turn),

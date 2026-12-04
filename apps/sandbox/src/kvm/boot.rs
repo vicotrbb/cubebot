@@ -1,5 +1,5 @@
 //! The Linux x86 boot protocol's 64-bit entry (Documentation/arch/x86/boot.rst); the guest mounts its root disk itself, so there is no initramfs.
-use super::memory::invalid;
+use super::memory::{HIGH, invalid};
 use std::io;
 
 pub const ZERO_PAGE: u64 = 0x7000;
@@ -14,7 +14,14 @@ const IOAPIC: u32 = 0xfec0_0000;
 const LOCAL_APIC: u32 = 0xfee0_0000;
 
 #[tracing::instrument(name = "boot_load", skip_all, fields(vcpus = vcpus))]
-pub fn load(memory: &mut [u8], kernel: &[u8], cmdline: &str, vcpus: u8) -> io::Result<u64> {
+/// `memory` is guest RAM below the hole; `high` more bytes of it start at 4 GiB.
+pub fn load(
+    memory: &mut [u8],
+    high: u64,
+    kernel: &[u8],
+    cmdline: &str,
+    vcpus: u8,
+) -> io::Result<u64> {
     let header = Header::parse(kernel)?;
     let payload = &kernel[header.payload_offset..];
     put(memory, KERNEL, payload)?;
@@ -27,7 +34,7 @@ pub fn load(memory: &mut [u8], kernel: &[u8], cmdline: &str, vcpus: u8) -> io::R
     }
     put(memory, CMDLINE, cmdline.as_bytes())?;
     put(memory, CMDLINE + cmdline.len() as u64, &[0])?;
-    zero_page(memory, kernel)?;
+    zero_page(memory, high, kernel)?;
     put(memory, EBDA, &mp_table(vcpus))?;
     page_tables(memory)?;
     // Null, null, 64-bit code at selector 0x10, data at 0x18: the selectors the kernel expects.
@@ -69,16 +76,21 @@ impl Header {
     }
 }
 
-fn zero_page(memory: &mut [u8], kernel: &[u8]) -> io::Result<()> {
+fn zero_page(memory: &mut [u8], high: u64, kernel: &[u8]) -> io::Result<()> {
     let mut page = [0u8; 4096];
     // The setup header runs from 0x1f1 to the end its own length byte at 0x201 declares.
     let end = 0x202 + kernel[0x201] as usize;
     page[0x1f1..end].copy_from_slice(&kernel[0x1f1..end]);
     page[0x210] = 0xff; // type_of_loader: undefined
     page[0x228..0x22c].copy_from_slice(&(CMDLINE as u32).to_le_bytes());
-    let ram = [(0, EBDA), (KERNEL, memory.len() as u64 - KERNEL)];
-    page[0x1e8] = ram.len() as u8;
-    for (index, (address, size)) in ram.into_iter().enumerate() {
+    let ram = [
+        (0, EBDA),
+        (KERNEL, memory.len() as u64 - KERNEL),
+        (HIGH, high),
+    ];
+    let ram = ram.into_iter().filter(|&(_, size)| size > 0);
+    page[0x1e8] = ram.clone().count() as u8;
+    for (index, (address, size)) in ram.enumerate() {
         let entry = 0x2d0 + index * 20;
         page[entry..entry + 8].copy_from_slice(&address.to_le_bytes());
         page[entry + 8..entry + 16].copy_from_slice(&size.to_le_bytes());
@@ -183,7 +195,7 @@ mod tests {
     #[test]
     fn places_the_kernel_and_boot_parameters() {
         let mut memory = vec![0u8; 64 << 20];
-        let entry = load(&mut memory, &bzimage(), "console=ttyS0", 2).unwrap();
+        let entry = load(&mut memory, 0, &bzimage(), "console=ttyS0", 2).unwrap();
         assert_eq!(entry, 0x10_0200);
         assert_eq!(memory[0x10_0000], 0xe9);
         let page = &memory[0x7000..0x8000];
@@ -194,6 +206,17 @@ mod tests {
         assert_eq!(u64_at(&memory, PML4), 0xa003);
         assert_eq!(u64_at(&memory, 0xb000 + 8), 0x20_0083);
         assert_eq!(&memory[0x9_fc00..0x9_fc04], b"_MP_");
+    }
+
+    #[test]
+    fn ram_above_the_hole_is_a_third_e820_entry() {
+        let mut memory = vec![0u8; 64 << 20];
+        load(&mut memory, 5 << 30, &bzimage(), "", 2).unwrap();
+        let page = &memory[0x7000..0x8000];
+        assert_eq!(page[0x1e8], 3);
+        let entry = 0x2d0 + 2 * 20;
+        assert_eq!(u64_at(page, entry), 1 << 32);
+        assert_eq!(u64_at(page, entry + 8), 5 << 30);
     }
 
     #[test]
@@ -228,10 +251,10 @@ mod tests {
         let mut memory = vec![0u8; 64 << 20];
         let mut old = bzimage();
         old[0x236] = 0;
-        assert!(load(&mut memory, &old, "", 1).is_err());
-        assert!(load(&mut memory, b"not a kernel", "", 1).is_err());
+        assert!(load(&mut memory, 0, &old, "", 1).is_err());
+        assert!(load(&mut memory, 0, b"not a kernel", "", 1).is_err());
         let mut small = vec![0u8; 19 << 20];
-        assert!(load(&mut small, &bzimage(), "", 1).is_err());
+        assert!(load(&mut small, 0, &bzimage(), "", 1).is_err());
     }
 
     fn u64_at(bytes: &[u8], offset: u64) -> u64 {

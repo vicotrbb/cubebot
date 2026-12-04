@@ -303,6 +303,43 @@ impl Connections {
         }
     }
 
+    /// A token for shell git on github.com (crate::git): none without a GitHub connection, and a
+    /// push only through one that offers push_files.
+    pub async fn git_token(&self, push: bool) -> Result<Option<String>, String> {
+        // shortcut: the first GitHub connection serves all of github.com; pick by owner when one agent needs several.
+        let chosen = self.offered.iter().find(|offered| {
+            offered.connection.connector == "github"
+                && (!push || offered.tools.iter().any(|tool| tool.name == "push_files"))
+        });
+        let Some(offered) = chosen else {
+            return match push {
+                false => Ok(None),
+                true => Err("No GitHub connection lets you push: that takes one whose level allows push_files, which an administrator sets.".into()),
+            };
+        };
+        let slug = &offered.connection.slug;
+        let credential = self
+            .credential(&offered.connection)
+            .await
+            .map_err(|problem| format!("The {slug} connection is unavailable: {problem}."))?;
+        let cx = Context::new(offered.connection.config.clone(), credential);
+        cx.token()
+            .map(|token| Some(token.to_owned()))
+            .map_err(|_| format!("The {slug} connection has no token for git."))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn holding(self, credential: Credential) -> Self {
+        for offered in &self.offered {
+            let held = (credential.clone(), None);
+            self.held
+                .lock()
+                .unwrap()
+                .insert(offered.connection.id, held);
+        }
+        self
+    }
+
     /// The connection's credential, fetched once a turn and again before it expires.
     async fn credential(&self, connection: &Connection) -> Result<Credential, &'static str> {
         let now = now();

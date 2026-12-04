@@ -32,8 +32,10 @@ fn lock(
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// Where rustup and `go install` put programs, so a toolchain installed once stays on the PATH.
 pub(crate) fn user_path(home: &std::path::Path) -> String {
-    format!("{}/.local/bin:/usr/local/bin:/usr/bin:/bin", home.display())
+    let home = home.display();
+    format!("{home}/.local/bin:{home}/.cargo/bin:{home}/go/bin:/usr/local/bin:/usr/bin:/bin")
 }
 
 pub(crate) fn tool_user(user: &str) -> Option<(u32, u32)> {
@@ -129,6 +131,10 @@ impl Sandbox {
 
     pub(crate) fn uid(&self) -> u32 {
         self.uid
+    }
+
+    pub(crate) fn gid(&self) -> u32 {
+        self.gid
     }
 
     fn output(&self, id: Uuid) -> PathBuf {

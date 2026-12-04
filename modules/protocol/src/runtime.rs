@@ -237,6 +237,16 @@ pub struct Turn {
     pub situation: Option<String>,
     #[serde(default)]
     pub worked: Worked,
+    /// Who the agent's shell git commits as, unless its own git config says otherwise.
+    #[serde(default)]
+    pub committer: Option<Committer>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Committer {
+    pub name: String,
+    pub email: String,
 }
 
 /// What this conversation's recent turns did in the workspace, so a later or compacted turn does not rediscover it.
@@ -936,6 +946,10 @@ mod tests {
             meeting: None,
             situation: None,
             worked: Worked::default(),
+            committer: Some(Committer {
+                name: "Ada".into(),
+                email: "ada@cubebot.lan".into(),
+            }),
         }));
         let text = serde_json::to_string(&turn).unwrap();
         assert!(text.contains(r#""provider":"anthropic""#));
