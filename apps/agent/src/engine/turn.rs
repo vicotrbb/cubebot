@@ -420,6 +420,7 @@ impl<P: Provider> Session<'_, P> {
         let mut cut = CutOff::default();
         loop {
             self.steer(context);
+            self.fit(context).await;
             let request = context.request(self.turn, self.max_output_tokens);
             let asked = matches!(review, Review::Asked(_));
             let (reply, usage) = match self.step(&request, !asked).await {
@@ -427,10 +428,10 @@ impl<P: Provider> Session<'_, P> {
                 Err(code) => return failed(code),
             };
             self.usage(usage, stage_of(asked));
-            // Compaction waits for a safe point: after the tool result, or before the reply.
-            let full = context.full(usage);
+            context.measured(usage, &reply);
+            let full = context.full();
             if reply.cut_off {
-                if !self.go_on(context, &mut cut, reply, full).await {
+                if !cut.go_on(&mut context.messages, reply) {
                     return failed("provider_invalid_response");
                 }
                 continue;
@@ -442,10 +443,7 @@ impl<P: Provider> Session<'_, P> {
                 response = self.reviewed(earlier, response, calls.is_empty());
             }
             if calls.is_empty() {
-                if self
-                    .held(context, (full, worked), &mut review, &response)
-                    .await
-                {
+                if self.held(context, (full, worked), &mut review, &response) {
                     continue;
                 }
                 if let Err(code) = self.extract(context).await {
@@ -457,9 +455,18 @@ impl<P: Provider> Session<'_, P> {
                 return done(self.check.standing(response), self.memories.take());
             }
             worked = true;
-            if let Err(code) = self.act(context, calls, full).await {
+            if let Err(code) = self.act(context, calls).await {
                 return failed(code);
             }
+        }
+    }
+
+    /// Before each call, at a safe point: clear old tool output, then summarize if the call would
+    /// still pass 80% of the window.
+    async fn fit(&mut self, context: &mut Context) {
+        context.mask();
+        if context.full() {
+            self.compact(context).await;
         }
     }
 
@@ -467,7 +474,6 @@ impl<P: Provider> Session<'_, P> {
         &mut self,
         context: &mut Context,
         calls: Vec<FunctionCall>,
-        full: bool,
     ) -> Result<(), &'static str> {
         let outputs = self.call(&calls).await?;
         for (call, (output, image)) in calls.into_iter().zip(outputs) {
@@ -480,9 +486,6 @@ impl<P: Provider> Session<'_, P> {
             });
         }
         self.attach(context).await?;
-        if full {
-            self.compact(context).await;
-        }
         Ok(())
     }
 
@@ -518,14 +521,14 @@ impl<P: Provider> Session<'_, P> {
     }
 
     /// Whether the turn goes on instead of ending: to verify changed code, or for its one review.
-    async fn held(
+    fn held(
         &mut self,
         context: &mut Context,
         (full, worked): (bool, bool),
         review: &mut Review,
         response: &str,
     ) -> bool {
-        if self.sent_back(context, full, response).await {
+        if self.sent_back(context, response) {
             return true;
         }
         if !self.reviews(worked && !full, review) {
@@ -545,7 +548,7 @@ impl<P: Provider> Session<'_, P> {
     }
 
     /// Sends the agent back to verify code it changed; a spoken meeting turn is never held.
-    async fn sent_back(&mut self, context: &mut Context, full: bool, response: &str) -> bool {
+    fn sent_back(&mut self, context: &mut Context, response: &str) -> bool {
         if self.turn.meeting.is_some() {
             return false;
         }
@@ -567,26 +570,8 @@ impl<P: Provider> Session<'_, P> {
                 None,
             );
         }
-        if full {
-            self.compact(context).await;
-        }
         context.messages.push(Message::User(reminder));
         true
-    }
-
-    /// False once replies were cut off too many times in a row.
-    /// Compaction comes first: it replaces the history, which would drop the cut-off text and the request to go on.
-    async fn go_on(
-        &mut self,
-        context: &mut Context,
-        cut: &mut CutOff,
-        reply: Reply,
-        full: bool,
-    ) -> bool {
-        if full {
-            self.compact(context).await;
-        }
-        cut.go_on(&mut context.messages, reply)
     }
 
     fn reviews(&self, eligible: bool, review: &Review) -> bool {
@@ -882,11 +867,9 @@ impl<P: Provider> Session<'_, P> {
             return keep_context();
         }
         self.run.emit(summary, None);
-        context.compacted(&reply.text, self.turn);
         let sandbox = self.tools.filter(|_| self.turn.meeting.is_none());
-        for note in self.work.restored(sandbox.map(Registry::sandbox)).await {
-            context.messages.push(Message::User(note));
-        }
+        let notes = self.work.restored(sandbox.map(Registry::sandbox)).await;
+        context.compacted(&reply.text, self.turn, notes);
     }
 }
 

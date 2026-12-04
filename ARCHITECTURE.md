@@ -113,7 +113,7 @@ pull the next messages and assignments from the switchboard
 assemble context from the conversation, checkpoint, instructions, memory and skill metadata
 repeat:
   apply cancellation, steering and pending outcomes
-  compact at a safe boundary if context requires it
+  estimate the next call; clear old tool output, then compact, if it requires it
   request the selected provider/model
   journal, execute and record each tool call inside the sandbox
   write results, memory changes and usage to the ledger
