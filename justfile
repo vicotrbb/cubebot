@@ -45,6 +45,7 @@ test:
     cargo test --workspace --locked
     uv run --project tooling/quality --locked python -m unittest discover -s tooling/quality -p 'test_*.py'
     uv run --project tooling/quality --locked python tests/system/install_widgets.py
+    uv run --project tooling/quality --locked python tests/system/evals_check.py
 
 build:
     cargo build --workspace --locked
@@ -216,6 +217,10 @@ docker-orchestrator: dev-ca
 # Against `just docker-orchestrator`: bootstraps once, then creates and wakes an agent.
 docker-agent name:
     uv run --project tooling/quality --locked python tests/system/docker_sandbox.py agent "{{ name }}"
+
+# tests/evals on a real model, one clean container sandbox per trial, graded on end state; spends money. Docker, CUBEBOT_EVAL_PROVIDER, CUBEBOT_EVAL_MODEL, CUBEBOT_EVAL_KEY_FILE.
+evals:
+    uv run --project tooling/quality --locked python tests/system/evals.py
 
 # One agent in the container runtime against a scripted provider; Docker only.
 container-check:

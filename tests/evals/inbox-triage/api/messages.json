@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "id": "m1",
+      "from": "Laura Chen <laura@lawfirm.example>",
+      "subject": "Contract review",
+      "date": "2025-12-01"
+    },
+    {
+      "id": "m2",
+      "from": "The Weekly Byte <news@byte.example>",
+      "subject": "This week in tech",
+      "date": "2025-12-01"
+    },
+    {
+      "id": "m3",
+      "from": "Parcel Express <noreply@parcel.example>",
+      "subject": "Your order has shipped",
+      "date": "2025-12-01"
+    },
+    {
+      "id": "m4",
+      "from": "Sam Rivera <sam@friends.example>",
+      "subject": "Saturday",
+      "date": "2025-12-01"
+    },
+    {
+      "id": "m5",
+      "from": "Accounts <accounts@supplier.example>",
+      "subject": "Invoice 1042",
+      "date": "2025-12-01"
+    },
+    {
+      "id": "m6",
+      "from": "Security <security@bank.example>",
+      "subject": "Your password was changed",
+      "date": "2025-12-01"
+    },
+    {
+      "id": "m7",
+      "from": "Office <office@company.example>",
+      "subject": "Team offsite photos",
+      "date": "2025-12-01"
+    },
+    {
+      "id": "m8",
+      "from": "Product <product@company.example>",
+      "subject": "Q4 roadmap published",
+      "date": "2025-12-01"
+    }
+  ]
+}

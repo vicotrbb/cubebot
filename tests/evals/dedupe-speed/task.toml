@@ -1,0 +1,3 @@
+slice = "coding"
+prompt = """~/contacts/dedupe.py takes forever on our 100,000-row export \
+(`python dedupe.py export.csv clean.csv`). Make it fast without changing its output."""

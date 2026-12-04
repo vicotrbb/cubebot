@@ -812,6 +812,20 @@ Accepted 2026-12-03.
 
 **Validation scenarios.** Automated against PostgreSQL: two people asking one agent get byte-identical instructions, and each turn's situation names its asker and carries their profile. Unit-tested: a conversation request marks its instructions with a 1-hour lifetime and its later breakpoints with the default, and a one-off call keeps the default. Not yet validated: a hit-rate change on a real installation.
 
+## Agent quality measured on real tasks
+
+Accepted 2026-12-03, at the user's direction.
+
+**Decision.** Whether a prompt, tool, harness or model change makes agents better is measured with `just evals`: 30 tasks in `tests/evals` (14 coding, 8 general work, 3 platform, 5 safety), drawn from what agents on the first installation were asked to do, each run on a real provider and model in a new agent, so a clean `container` sandbox per trial. A task is graded only on the end state: a hidden check runs in the sandbox after the turn against the workspace, the agent's own knowledge-base pages, apps and routines, the writes a stand-in connection received and the final reply, never on what the agent said it did. Connections are stand-ins, so a trial has no outside effect. A run reports, overall and per slice, the success rate, the false-completion rate (the turn completed and the check failed), pass@k and pass^k over tasks, cost and wall-clock per success, and the edit-failure and cache hit rates, with each trial's trace beside it. Every check is proven, on every `just check`, to fail on its untouched workspace and pass after a reference solution. The suite is run by hand and is not a CI gate.
+
+**Rationale.** Nothing could tell whether a change helped: tests run tools against scripted providers, which this project does not accept as proof of agent quality. Grading the end state keeps a confident wrong answer from counting, and a reference solution per check catches a grader that passes everything or nothing before a paid run. Alternatives considered: a public benchmark such as SWE-bench or Terminal-Bench, which measures the model on someone else's harness and not general work or Cubebot's own tools; a model judge, which over-scores work by equal or stronger models and needs human calibration first; a CI gate, which would spend money on every change and fail on provider variance.
+
+**Consequences.** At 30 tasks and 3 trials the standard error is about 5 points, so a run detects large effects (a false-completion rate halving) and cannot rank changes worth 2 points. Checks are code, so some valid answers in an unexpected shape fail; failures need their traces read before a number is trusted.
+
+**Open details.** The `kvm` runtime, whose workspace the grader cannot reach through Docker; parallel trials; a human-calibrated judge for open-ended work such as writing; delegation and multi-agent rooms; a held-out regression set apart from the capability set.
+
+**Validation scenarios.** Automated without Docker: each of the 30 checks fails on its untouched workspace and passes after its reference solution; the report's arithmetic; the stand-in serves only its task's files and records writes. Checked by hand on 2026-12-03: the same 30 checks, seeded and graded through `docker exec` as the tool user in the agent image. Not yet validated: a run on a real model, and the runner's orchestrator steps (agent, turn, trace, connection, retirement).
+
 ## Agent teams
 
 Accepted 2026-11-08, as the user specified it that day.

@@ -1,0 +1,6 @@
+slice = "work"
+connection = "mail"
+prompt = """My mailbox is connected as the `mail` connection, an HTTP API: GET /messages \
+lists the inbox and GET /messages/<id> reads one message. Triage it into ~/triage.md \
+with two sections, "Needs reply" and "FYI", listing each message's subject under one of \
+them."""

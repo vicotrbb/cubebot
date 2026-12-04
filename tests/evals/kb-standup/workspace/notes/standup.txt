@@ -1,0 +1,6 @@
+standup 1 dec
+- maria: finished the invoice export, starting on the refunds report
+- joão: blocked on staging db access -> tom to grant it today
+- tom will grant db access; also reviewing maria's PR
+- action: maria to send the refunds report draft by thursday
+- action: joão to update the runbook once unblocked

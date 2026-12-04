@@ -1,0 +1,4 @@
+slice = "coding"
+prompt = """Write unit tests for ~/pricing/discount.py in ~/pricing/test_discount.py \
+(unittest) that pin down the rules in its docstring, edge cases included. They must \
+pass, and discount.py must not change."""

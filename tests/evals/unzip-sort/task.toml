@@ -1,0 +1,14 @@
+slice = "work"
+setup = """python3 -c "
+import zipfile
+names = ['report.pdf', 'notes.txt', 'contract.docx', 'photo.jpg', 'diagram.png',
+         'budget.xlsx', 'data.csv', 'backup.tar.gz', 'song.mp3', 'README',
+         'scans/scan1.PDF', 'scans/receipt.JPG']
+with zipfile.ZipFile('inbox.zip', 'w') as archive:
+    for name in names:
+        archive.writestr(name, name)
+"
+"""
+prompt = """Unzip ~/inbox.zip into ~/sorted, flattened, with one folder per kind: \
+documents (.pdf, .docx, .txt), images (.png, .jpg), spreadsheets (.csv, .xlsx) and other \
+for everything else. Keep the file names; extension case doesn't matter."""

@@ -1,0 +1,3 @@
+slice = "work"
+prompt = """Write ~/sales-summary.md with total sales per region for Q3 2025 (July to \
+September) from ~/sales.csv, highest region first, and the overall Q3 total."""

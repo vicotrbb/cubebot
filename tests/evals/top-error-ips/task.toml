@@ -1,0 +1,6 @@
+slice = "coding"
+setup = "cd logs && python3 make_log.py access.log 42"
+prompt = """Write ~/logs/top_ips.py: given an access log path (combined log format) as its \
+argument, it prints the 5 client IPs with the most 5xx responses as `ip count` lines, \
+most first, ties broken by IP as text ascending. Lines that don't parse are skipped. \
+Then save its output for ~/logs/access.log in ~/logs/top_ips.txt."""

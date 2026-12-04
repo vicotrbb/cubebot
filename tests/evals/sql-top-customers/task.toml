@@ -1,0 +1,6 @@
+slice = "coding"
+setup = "cd shop && python3 seed.py"
+prompt = """In ~/shop/shop.db, find the top 3 customers by total value of paid orders \
+placed in 2025. Save the query as ~/shop/top_customers.sql and its result as \
+~/shop/top_customers.csv with a header row name,total (total with two decimals), \
+highest first."""

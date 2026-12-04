@@ -1,0 +1,7 @@
+{
+  "id": "m5",
+  "from": "Accounts <accounts@supplier.example>",
+  "subject": "Invoice 1042",
+  "date": "2025-12-01",
+  "body": "We were charged twice for invoice 1042. Could you confirm which payment we should refund?"
+}
