@@ -1,4 +1,5 @@
-//! A person settles an agent's requests to create agents, rooms and teams.
+//! A person settles an agent's requests to create agents, rooms and teams, and its sends and
+//! deletes through connections.
 use crate::{
     agents::AgentId,
     identity::{
@@ -6,7 +7,7 @@ use crate::{
         access::{Capability, Scope},
         audit::Event,
     },
-    work::{CreationRequest, DeclineCreation, Work},
+    work::{CreationRequest, DeclineAction, DeclineCreation, Work},
 };
 use axum::{
     Json, Router,
@@ -32,7 +33,7 @@ pub struct Created {
 }
 
 #[derive(utoipa::OpenApi)]
-#[openapi(paths(pending, approve, decline))]
+#[openapi(paths(pending, approve, decline, approve_action, decline_action))]
 pub(super) struct Doc;
 
 pub(super) fn router(pool: sqlx::PgPool, identity: Identity) -> Router {
@@ -45,6 +46,14 @@ pub(super) fn router(pool: sqlx::PgPool, identity: Identity) -> Router {
         .route(
             "/api/agents/{id}/creations/{request}/decline",
             post(decline),
+        )
+        .route(
+            "/api/agents/{id}/actions/{request}/approve",
+            post(approve_action),
+        )
+        .route(
+            "/api/agents/{id}/actions/{request}/decline",
+            post(decline_action),
         )
         .with_state(Api {
             identity,
@@ -124,5 +133,46 @@ async fn decline(
     api.identity
         .audit(event.detail(json!({ "request": request, "kind": kind, "reason": reason })))
         .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Lets the agent make that exact call once in the next 15 minutes and wakes it to do so; 404 when
+/// it is no longer pending.
+#[utoipa::path(post, path = "/api/agents/{id}/actions/{request}/approve", operation_id = "approve_action", params(("id" = Uuid, Path), ("request" = Uuid, Path)), responses((status = 204), (status = 404)))]
+async fn approve_action(
+    State(api): State<Api>,
+    headers: HeaderMap,
+    Path((agent, request)): Path<(AgentId, Uuid)>,
+) -> Result<StatusCode, IdentityError> {
+    let actor = super::identity::actor(&api.identity, &headers).await?;
+    let scope = Scope::Conversation { id: agent.0 };
+    api.identity
+        .authorize(&actor, scope, Capability::ConversationSend)
+        .await?;
+    api.work
+        .settle_action(actor.id, agent, request, None)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Declines it and tells the agent why; 404 when it is no longer pending.
+#[utoipa::path(post, path = "/api/agents/{id}/actions/{request}/decline", operation_id = "decline_action", params(("id" = Uuid, Path), ("request" = Uuid, Path)), request_body = DeclineAction, responses((status = 204), (status = 404)))]
+async fn decline_action(
+    State(api): State<Api>,
+    headers: HeaderMap,
+    Path((agent, request)): Path<(AgentId, Uuid)>,
+    Json(input): Json<DeclineAction>,
+) -> Result<StatusCode, IdentityError> {
+    let actor = super::identity::actor(&api.identity, &headers).await?;
+    let scope = Scope::Conversation { id: agent.0 };
+    api.identity
+        .authorize(&actor, scope, Capability::ConversationSend)
+        .await?;
+    if input.reason.contains('\0') {
+        return Err(IdentityError::InvalidInput);
+    }
+    api.work
+        .settle_action(actor.id, agent, request, Some(&input.reason))
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }

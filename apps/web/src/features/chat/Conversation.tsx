@@ -19,6 +19,7 @@ import { MeetingMessage } from '../meetings/MeetingMessage'
 import { Attachments } from './Attachments'
 import { Composer } from './Composer'
 import { Markdown } from './Markdown'
+import { ActionApproval, isActionAsk } from './ActionApproval'
 import { CardApproval, isCardAsk } from './CardApproval'
 import { Message, type Part } from './MessageTools'
 import { isOpen, isUnsettled, useConversation } from './useConversation'
@@ -269,7 +270,7 @@ function Exchange({
   const asking = turn.terminal.some(
     (tool) =>
       (isAsk(tool) && approvals.statusOf(tool).status === 'pending') ||
-      (isCardAsk(tool) && tool.approval === 'pending'),
+      ((isCardAsk(tool) || isActionAsk(tool)) && tool.approval === 'pending'),
   )
   if (hidden(turn)) return null
   const deletable = canSend && SETTLED.includes(turn.status)
@@ -331,6 +332,12 @@ function Exchange({
                     )}
                     {isCardAsk(tool) ? (
                       <CardApproval
+                        agent={agent}
+                        tool={tool}
+                        canSettle={canSend}
+                      />
+                    ) : isActionAsk(tool) ? (
+                      <ActionApproval
                         agent={agent}
                         tool={tool}
                         canSettle={canSend}

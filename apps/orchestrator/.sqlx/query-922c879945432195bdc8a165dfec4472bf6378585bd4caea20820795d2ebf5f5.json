@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE connections\n        SET slug = COALESCE($2, slug), config = $3, credential = $4, access = COALESCE($5, access),\n            level = COALESCE($6, level), disabled_tools = COALESCE($7, disabled_tools),\n            free = COALESCE($8, free), updated_at = clock_timestamp()\n        WHERE id = $1 AND NOT EXISTS(SELECT 1 FROM connections o WHERE o.slug = $2 AND o.id <> $1)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Bytea",
+        "Jsonb",
+        "Text",
+        "Jsonb",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "922c879945432195bdc8a165dfec4472bf6378585bd4caea20820795d2ebf5f5"
+}

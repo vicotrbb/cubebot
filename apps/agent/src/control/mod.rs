@@ -476,6 +476,35 @@ impl MemoryClient {
         }
     }
 
+    /// True when an unused approval of this exact call let it run, false when a person was asked.
+    #[tracing::instrument(skip_all)]
+    pub async fn action_gate(
+        &self,
+        ask: &runtime::ActionAsk,
+    ) -> Result<Result<bool, String>, Error> {
+        match self.post("actions", ask).await? {
+            Ok(response) if response.status() == reqwest::StatusCode::ACCEPTED => Ok(Ok(false)),
+            Ok(response) if response.status().is_success() => Ok(Ok(true)),
+            Ok(_) => Err(Error::Unavailable(None)),
+            Err(reason) => Ok(Err(reason)),
+        }
+    }
+
+    /// The approved call `request` stands for, which this uses up.
+    #[tracing::instrument(skip_all, fields(request = %request))]
+    pub async fn run_approved(
+        &self,
+        request: Uuid,
+    ) -> Result<Result<runtime::ApprovedAction, String>, Error> {
+        match self.post(&format!("actions/{request}/run"), &()).await? {
+            Ok(response) if response.status().is_success() => {
+                Ok(Ok(transport::decode(response, 9 * 1024 * 1024).await?))
+            }
+            Ok(_) => Err(Error::Unavailable(None)),
+            Err(reason) => Ok(Err(reason)),
+        }
+    }
+
     /// Never log `request`.
     #[tracing::instrument(skip_all)]
     pub async fn vault_put(

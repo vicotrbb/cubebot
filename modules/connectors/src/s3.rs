@@ -144,7 +144,7 @@ static MANIFEST: Manifest = Manifest {
         ToolSpec {
             name: "delete_object",
             description: "Delete an object. Without versioning it cannot be recovered.",
-            risk: Risk::Write,
+            risk: Risk::Destructive,
             product: None,
             input: concat!(
                 r#"{"type":"object","properties":{"#,

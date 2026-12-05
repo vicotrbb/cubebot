@@ -944,6 +944,15 @@ async fn an_apps_client_credentials_are_traded_for_tokens_again_before_they_laps
         .await
         .unwrap();
     assert_eq!(renamed.slug, "zoom_work");
+    assert!(!saved.free, "sends and deletes ask a person by default");
+    let freed = serde_json::from_value(json!({ "free": true })).unwrap();
+    assert!(
+        connections
+            .update_connection(saved.id, freed)
+            .await
+            .unwrap()
+            .free
+    );
     assert!(
         connections
             .update_connection(saved.id, rename("zoom__work"))

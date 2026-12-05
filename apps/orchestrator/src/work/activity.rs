@@ -84,6 +84,15 @@ impl Work {
                 WHERE f.status='pending'
                   AND (a.role='administrator' OR (v.agent_id IS NOT NULL AND EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='agent' AND p.scope_id=g.id AND p.capability='browser.control')))
                 UNION ALL
+                SELECT 'approval_pending', g.id, NULL, x.turn_id, x.created_at,
+                       CASE WHEN x.tool='git_push' THEN format('Asks to push to %s', x.input->>'repo')
+                            ELSE format('Asks to run %s on %s', x.tool, c.slug) END, NULL
+                FROM connection_actions x
+                JOIN agents g ON g.id=x.agent_id
+                JOIN connections c ON c.id=x.connection_id
+                WHERE x.status='pending'
+                  AND (a.role='administrator' OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='conversation' AND p.scope_id=g.id AND p.capability='conversation.send'))
+                UNION ALL
                 SELECT 'watchdog', f.agent_id, NULL, f.turn_id, f.opened_at, f.summary, NULL
                 FROM watchdog_findings f
                 WHERE a.role='administrator' AND f.dismissed_at IS NULL AND f.severity IN ('high','medium')

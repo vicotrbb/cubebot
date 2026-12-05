@@ -167,6 +167,10 @@ impl Sandbox {
             ])
             .args(["tool", OUTPUT, &id.to_string()])
             .args(&job.argv)
+            // Names this call to the git proxy (crate::git), so a push's approval shows on it.
+            .env("GIT_CONFIG_COUNT", "1")
+            .env("GIT_CONFIG_KEY_0", "http.extraHeader")
+            .env("GIT_CONFIG_VALUE_0", format!("{}: {id}", crate::git::CALL))
             .stdin(if job.stdin.is_some() {
                 Stdio::piped()
             } else {

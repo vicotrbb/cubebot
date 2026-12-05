@@ -177,7 +177,7 @@ static MANIFEST: Manifest = Manifest {
         ToolSpec {
             name: "delete_event",
             description: "Delete an event, or with its occurrence only that occurrence of a repeating event; with its etag, only if it has not changed since it was read.",
-            risk: Risk::Write,
+            risk: Risk::Destructive,
             product: Some("calendar"),
             input: r#"{"type":"object","properties":{"event":{"type":"string","description":"The event's href from list_events."},"etag":{"type":"string"},"occurrence":{"type":"string","description":"The occurrence from list_events, to delete only that one."},"time_zone":{"type":"string","description":"The occurrence's time_zone from list_events."}},"required":["event"],"additionalProperties":false}"#,
         },

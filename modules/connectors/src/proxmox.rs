@@ -82,7 +82,7 @@ static MANIFEST: Manifest = Manifest {
         ToolSpec {
             name: "control_guest",
             description: "Start, shut down, stop (pull the plug) or reboot a VM or container. Answers the task id.",
-            risk: Risk::Write,
+            risk: Risk::Destructive,
             product: None,
             input: r#"{"type":"object","properties":{"node":{"type":"string"},"vmid":{"type":"integer","minimum":100},"kind":{"type":"string","enum":["qemu","lxc"]},"action":{"type":"string","enum":["start","shutdown","stop","reboot"]}},"required":["node","vmid","kind","action"],"additionalProperties":false}"#,
         },

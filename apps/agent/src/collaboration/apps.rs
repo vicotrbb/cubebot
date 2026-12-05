@@ -96,13 +96,21 @@ fn refusal(workspace: &Path, input: &Value, connections: &Connections) -> Option
             ));
         }
     }
-    let missing = input["tools"]
-        .as_array()?
-        .iter()
-        .filter_map(Value::as_str)
-        .find(|tool| !connections.offers(tool))?;
+    let named = || {
+        input["tools"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+    };
+    if let Some(missing) = named().find(|tool| !connections.offers(tool)) {
+        return Some(format!(
+            "Refused: {missing} is not offered by a connection you may use; check the name with find_tools."
+        ));
+    }
+    let asking = named().find(|tool| connections.asks(tool))?;
     Some(format!(
-        "Refused: {missing} is not offered by a connection you may use; check the name with find_tools."
+        "Refused: {asking} waits for a person's approval on every call, which an app cannot ask for; leave it out and send from a conversation instead."
     ))
 }
 
@@ -213,6 +221,7 @@ mod tests {
             config: json!({}),
             level: "write".into(),
             disabled_tools: vec![],
+            free: false,
         };
         let connections = Connections::new(None, &[gmail]);
         let input = |tool: &str| json!({"folder": "budget", "tools": [tool]});
@@ -220,6 +229,30 @@ mod tests {
         assert!(refusal(&root, &input("gmail-work__gmail_send"), &connections).is_some());
         assert!(refusal(&root, &input("other__gmail_modify"), &connections).is_some());
         assert!(refusal(&root, &input("gmail_modify"), &connections).is_some());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn register_refuses_a_tool_that_waits_for_a_person_unless_the_connection_runs_freely() {
+        let root = workspace();
+        let gmail = |free| cubebot_protocol::runtime::Connection {
+            id: Uuid::new_v4(),
+            connector: "google".into(),
+            slug: "gmail-work".into(),
+            account: None,
+            config: json!({}),
+            level: "full".into(),
+            disabled_tools: vec![],
+            free,
+        };
+        let input = json!({"folder": "budget", "tools": ["gmail-work__gmail_send"]});
+        let asking = Connections::new(None, &[gmail(false)]);
+        let refused = refusal(&root, &input, &asking).unwrap();
+        assert!(
+            refused.contains("waits for a person's approval"),
+            "{refused}"
+        );
+        assert!(refusal(&root, &input, &Connections::new(None, &[gmail(true)])).is_none());
         let _ = std::fs::remove_dir_all(root);
     }
 

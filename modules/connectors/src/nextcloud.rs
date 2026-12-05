@@ -101,7 +101,7 @@ static MANIFEST: Manifest = Manifest {
         ToolSpec {
             name: "delete",
             description: "Delete a file or folder. Nextcloud keeps it in the trash bin, where it can be restored, unless the trash app is off.",
-            risk: Risk::Write,
+            risk: Risk::Destructive,
             product: None,
             input: r#"{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}"#,
         },

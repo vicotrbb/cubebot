@@ -28,7 +28,7 @@ export const LEVELS: { id: Level; label: string; meaning: string }[] = [
   {
     id: 'write',
     label: 'Read and write',
-    meaning: 'Also create and change things, but never send or post.',
+    meaning: 'Also create, change and delete things, but never send or post.',
   },
   {
     id: 'full',
@@ -37,8 +37,8 @@ export const LEVELS: { id: Level; label: string; meaning: string }[] = [
   },
 ]
 
-const RISKS = ['read', 'write', 'send'] as const
-const REACH: Record<Level, number> = { read: 0, write: 1, full: 2 }
+const RISKS = ['read', 'write', 'destructive', 'send'] as const
+const REACH: Record<Level, number> = { read: 0, write: 2, full: 3 }
 
 export function permitted(level: Level, risk: Tool['risk']) {
   return RISKS.indexOf(risk) <= REACH[level]
@@ -154,5 +154,6 @@ export function grouped(manifest: Manifest, products: string[] | null) {
 export const RISK_LABEL: Record<Tool['risk'], string> = {
   read: 'Reads',
   write: 'Changes',
+  destructive: 'Deletes and controls',
   send: 'Reaches people',
 }

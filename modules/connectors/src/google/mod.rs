@@ -229,7 +229,7 @@ static MANIFEST: Manifest = Manifest {
         ToolSpec {
             name: "calendar_delete_event",
             description: "Delete an event without notifying its guests.",
-            risk: Risk::Write,
+            risk: Risk::Destructive,
             product: Some("calendar"),
             input: r#"{"type":"object","properties":{"calendar":{"type":"string"},"event":{"type":"string"}},"required":["event"],"additionalProperties":false}"#,
         },

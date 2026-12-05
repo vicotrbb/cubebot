@@ -10,17 +10,27 @@ use serde_json::Value;
 pub enum Risk {
     Read,
     Write,
+    /// A write that cannot be undone on a shared resource: a delete, a SQL statement, stopping a machine.
+    Destructive,
     Send,
 }
 
-/// A connection's permission level: the tools at or below it are offered. With no approval queue,
-/// this is the safety control (docs/adr/agents.md#autonomous-tool-use-within-granted-permissions).
+impl Risk {
+    /// Waits for a person's approval unless the connection runs freely
+    /// (docs/adr/identity.md#a-person-approves-sends-and-deletes).
+    pub fn asks(self) -> bool {
+        self >= Self::Destructive
+    }
+}
+
+/// A connection's permission level: the tools at or below it are offered, and sends and
+/// destructive tools among them also wait for a person unless the connection runs freely.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Level {
     Read,
-    /// Read and write.
+    /// Read and write, deletes included.
     Write,
     /// Includes sending.
     Full,
@@ -325,6 +335,9 @@ mod tests {
         assert!(Level::Write.permits(Risk::Write));
         assert!(!Level::Write.permits(Risk::Send));
         assert!(Level::Full.permits(Risk::Send));
+        assert!(Level::Write.permits(Risk::Destructive));
+        assert!(!Level::Read.permits(Risk::Destructive));
+        assert!(Risk::Send.asks() && Risk::Destructive.asks() && !Risk::Write.asks());
         assert_eq!(Level::parse("write"), Some(Level::Write));
         assert_eq!(Level::parse("admin"), None);
     }

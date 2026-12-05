@@ -1,15 +1,17 @@
 //! Shell git (docs/adr/identity.md#shell-git-through-a-credential-proxy): the tool user's git commits as
 //! the agent and reaches github.com through this loopback proxy, which adds a GitHub connection's
-//! token, so the token never enters the tool user's processes or the model's context.
+//! token, so the token never enters the tool user's processes or the model's context. A push waits
+//! for a person unless the connection runs freely (docs/adr/identity.md#a-person-approves-sends-and-deletes).
 use crate::connections::Connections;
 use cubebot_protocol::runtime::Committer;
-use futures_util::TryStreamExt;
+use futures_util::{StreamExt, TryStreamExt};
 use http_body_util::{BodyDataStream, BodyExt, Full, StreamBody, combinators::BoxBody};
 use hyper::{
-    Request, Response, StatusCode, Uri,
+    HeaderMap, Method, Request, Response, StatusCode, Uri,
     body::{Bytes, Frame, Incoming},
     header::{self, HeaderName},
 };
+use serde_json::{Value, json};
 use std::{
     convert::Infallible,
     io,
@@ -30,6 +32,10 @@ const PASSED: [HeaderName; 4] = [
     header::CACHE_CONTROL,
 ];
 const PROTOCOL: &str = "git-protocol";
+/// The bash call running git, which its environment sets (crate::tools::Sandbox); never forwarded.
+pub const CALL: &str = "x-cubebot-call";
+/// The most of a push read ahead of its pack to find the ref updates.
+const COMMANDS: usize = 1024 * 1024;
 
 type Body = BoxBody<Bytes, io::Error>;
 
@@ -176,7 +182,15 @@ async fn handle(
         Ok(token) => token,
         Err(problem) => return Ok(refused(StatusCode::FORBIDDEN, &problem)),
     };
-    Ok(forward(&shared, request, &path, token)
+    let (parts, body) = request.into_parts();
+    let body = match push && parts.method == Method::POST && connections.push_asks() {
+        true => match pushed(&connections, &path, &parts.headers, body).await {
+            Ok(body) => body,
+            Err(problem) => return Ok(refused(StatusCode::FORBIDDEN, &problem)),
+        },
+        false => reqwest::Body::wrap_stream(BodyDataStream::new(body)),
+    };
+    Ok(forward(&shared, parts, body, &path, token)
         .await
         .unwrap_or_else(|error| {
             let problem = format!("GitHub could not be reached: {error}");
@@ -210,17 +224,75 @@ fn route(key: &str, uri: &Uri) -> Option<(String, bool)> {
     (name(owner) && name(repo)).then(|| (format!("/{owner}/{repo}/{endpoint}{query}"), push))
 }
 
+/// The push's body once a person approved its ref updates; a probe without any needs no approval.
+async fn pushed(
+    connections: &Connections,
+    path: &str,
+    headers: &HeaderMap,
+    body: Incoming,
+) -> Result<reqwest::Body, String> {
+    if headers.contains_key(header::CONTENT_ENCODING) {
+        return Err("A compressed push cannot be checked; push without compression.".into());
+    }
+    let mut stream = BodyDataStream::new(body).map_err(io::Error::other);
+    let mut read = Vec::new();
+    let refs = loop {
+        if let Some(refs) = updates(&read) {
+            break refs;
+        }
+        match stream.try_next().await {
+            Ok(Some(chunk)) if read.len() < COMMANDS => read.extend_from_slice(&chunk),
+            _ => return Err("The push's ref updates could not be read.".into()),
+        }
+    };
+    if !refs.is_empty() {
+        let repo = path
+            .trim_start_matches('/')
+            .trim_end_matches("/git-receive-pack")
+            .trim_end_matches(".git");
+        let call = headers
+            .get(CALL)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse().ok());
+        connections.push_gate(repo, json!(refs), call).await?;
+    }
+    let head = futures_util::stream::iter([Ok(Bytes::from(read))]);
+    Ok(reqwest::Body::wrap_stream(head.chain(stream)))
+}
+
+/// The ref updates a push lists in pkt-lines ahead of its pack; `None` until their flush arrived.
+fn updates(read: &[u8]) -> Option<Vec<Value>> {
+    let mut at = 0;
+    let mut refs = Vec::new();
+    loop {
+        let size = std::str::from_utf8(read.get(at..at + 4)?).ok()?;
+        let size = usize::from_str_radix(size, 16).ok()?;
+        if size == 0 {
+            return Some(refs);
+        }
+        let line = read.get(at + 4..at + size)?;
+        at += size;
+        // The first line carries capabilities after a NUL.
+        let line = line.split(|byte| *byte == 0).next().unwrap_or_default();
+        let line = String::from_utf8_lossy(line);
+        let words: Vec<&str> = line.trim_end().split(' ').collect();
+        if let [old, new, name] = words[..] {
+            refs.push(json!({"ref": name, "old": old, "new": new}));
+        }
+    }
+}
+
 async fn forward(
     shared: &Shared,
-    request: Request<Incoming>,
+    parts: hyper::http::request::Parts,
+    body: reqwest::Body,
     path: &str,
     token: Option<String>,
 ) -> Result<Response<Body>, reqwest::Error> {
-    let (parts, body) = request.into_parts();
     let mut upstream = shared
         .client
         .request(parts.method, format!("{}{path}", shared.upstream))
-        .body(reqwest::Body::wrap_stream(BodyDataStream::new(body)));
+        .body(body);
     for name in PASSED.iter().chain([&header::USER_AGENT]) {
         if let Some(value) = parts.headers.get(name) {
             upstream = upstream.header(name, value);
@@ -371,6 +443,7 @@ mod tests {
             config: serde_json::json!({}),
             level: level.into(),
             disabled_tools: Vec::new(),
+            free: level == "full",
         }
     }
 
@@ -474,6 +547,64 @@ mod tests {
         assert!(
             text.contains("Basic "),
             "a fetch still uses the read credential: {text}"
+        );
+        std::fs::remove_dir_all(config.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_push_lists_its_ref_updates_before_the_flush() {
+        let (old, new) = ("0".repeat(40), "a".repeat(40));
+        let first = format!("{old} {new} refs/heads/fix\0report-status side-band-64k\n");
+        let second = format!("{new} {old} refs/heads/gone\n");
+        let mut body = format!(
+            "{:04x}{first}{:04x}{second}",
+            first.len() + 4,
+            second.len() + 4
+        );
+        assert_eq!(updates(body.as_bytes()), None, "no flush yet");
+        body.push_str("0000PACK");
+        let refs = updates(body.as_bytes()).unwrap();
+        assert_eq!(
+            refs,
+            [
+                json!({"ref": "refs/heads/fix", "old": old, "new": new}),
+                json!({"ref": "refs/heads/gone", "old": new, "new": old}),
+            ]
+        );
+        assert_eq!(
+            updates(b"0000"),
+            Some(Vec::new()),
+            "a probe updates nothing"
+        );
+        assert_eq!(updates(b"zz"), None);
+    }
+
+    #[tokio::test]
+    async fn a_push_through_a_connection_that_asks_waits_for_a_person() {
+        let (git, config, client) = started().await;
+        let mut asking = github("full");
+        asking.free = false;
+        let credential = Credential::Token {
+            token: "ghs_secret".into(),
+        };
+        git.turn(Connections::new(None, &[asking]).holding(credential), None);
+        let push = format!("{}acme/api/git-receive-pack", git.base);
+        let probe = client.post(&push).body("0000").send().await.unwrap();
+        assert_eq!(probe.status(), 200, "a probe pushes nothing");
+        let line = format!("{} {} refs/heads/main\n", "0".repeat(40), "b".repeat(40));
+        let update = format!("{:04x}{line}0000PACK", line.len() + 4);
+        let answer = client
+            .post(&push)
+            .header(CALL, uuid::Uuid::new_v4().to_string())
+            .body(update)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(answer.status(), 403);
+        let text = answer.text().await.unwrap();
+        assert!(
+            text.contains("did not run"),
+            "nothing reaches GitHub unasked: {text}"
         );
         std::fs::remove_dir_all(config.parent().unwrap()).unwrap();
     }

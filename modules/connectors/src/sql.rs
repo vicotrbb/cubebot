@@ -150,7 +150,7 @@ static MANIFEST: Manifest = Manifest {
         ToolSpec {
             name: "execute",
             description: "Run one statement that changes data or schema, such as INSERT, UPDATE, DELETE or CREATE TABLE, and commit it. Answers the rows affected.",
-            risk: Risk::Write,
+            risk: Risk::Destructive,
             product: None,
             input: r#"{"type":"object","properties":{"sql":{"type":"string"}},"required":["sql"],"additionalProperties":false}"#,
         },

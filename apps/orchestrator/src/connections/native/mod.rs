@@ -93,6 +93,8 @@ pub struct ConnectionSummary {
     pub level: String,
     #[schema(value_type = Vec<String>)]
     pub disabled_tools: sqlx::types::Json<Vec<String>>,
+    /// Sends and destructive tools run without a person's approval.
+    pub free: bool,
     /// `connected`, `sign_in_again` or `error`.
     pub status: String,
     pub problem: Option<String>,
@@ -152,6 +154,9 @@ pub struct UpdateConnection {
     pub level: Option<Level>,
     #[serde(default)]
     pub disabled_tools: Option<Vec<String>>,
+    /// True lets agents send and delete without asking a person first.
+    #[serde(default)]
+    pub free: Option<bool>,
 }
 
 /// A connection as one agent's Connections tab shows it.
@@ -335,7 +340,7 @@ impl Connections {
             ConnectionSummary,
             r#"
             SELECT id, connector, slug, auth, account, config AS "config!: _", access AS "access!: Access",
-                level, disabled_tools AS "disabled_tools!: _", status, problem,
+                level, disabled_tools AS "disabled_tools!: _", free, status, problem,
                 (to_jsonb(checked_at) #>> '{}') AS checked_at, (to_jsonb(expires_at) #>> '{}') AS expires_at,
                 (to_jsonb(polled_at) #>> '{}') AS polled_at, personal, created_by AS owner
             FROM connections
@@ -899,7 +904,7 @@ pub(crate) async fn granted(
 ) -> Result<Vec<Connection>, IdentityError> {
     let rows = sqlx::query!(
             r#"
-            SELECT id, connector, slug, account, config, level, disabled_tools AS "disabled_tools!: sqlx::types::Json<Vec<String>>"
+            SELECT id, connector, slug, account, config, level, disabled_tools AS "disabled_tools!: sqlx::types::Json<Vec<String>>", free
             FROM connections
             WHERE (access->>'mode' = 'all_agents' OR access->'agents' @> jsonb_build_array($1::uuid))
               AND (NOT personal OR EXISTS(SELECT 1 FROM human_accounts o WHERE o.id = created_by AND o.active AND (o.role = 'administrator' OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id = o.id AND p.scope_kind = 'agent' AND p.scope_id = $1 AND p.capability = 'agent.manage'))))
@@ -920,6 +925,7 @@ pub(crate) async fn granted(
             config: row.config,
             level: row.level,
             disabled_tools: row.disabled_tools.0,
+            free: row.free,
         })
         .collect())
 }
@@ -990,7 +996,7 @@ async fn updated(
         UPDATE connections
         SET slug = COALESCE($2, slug), config = $3, credential = $4, access = COALESCE($5, access),
             level = COALESCE($6, level), disabled_tools = COALESCE($7, disabled_tools),
-            updated_at = clock_timestamp()
+            free = COALESCE($8, free), updated_at = clock_timestamp()
         WHERE id = $1 AND NOT EXISTS(SELECT 1 FROM connections o WHERE o.slug = $2 AND o.id <> $1)
         "#,
         id,
@@ -1000,6 +1006,7 @@ async fn updated(
         input.access.as_ref().map(sqlx::types::Json) as _,
         input.level.map(Level::as_str),
         disabled.map(sqlx::types::Json) as _,
+        input.free,
     )
     .execute(&mut **tx)
     .await?;
