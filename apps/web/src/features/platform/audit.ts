@@ -99,6 +99,14 @@ const PHRASES: Record<string, (detail: Detail) => string> = {
     `approved paying ${text(detail.amount)} on ${text(detail.domain)} with`,
   'vault.card_decline': (detail) =>
     `declined paying ${text(detail.amount)} on ${text(detail.domain)} with`,
+  'connection.action_request': (detail) =>
+    `asked to run ${text(detail.tool)} on`,
+  'connection.action_approve': (detail) =>
+    `approved running ${text(detail.tool)} on`,
+  'connection.action_decline': (detail) =>
+    `declined running ${text(detail.tool)} on`,
+  'connection.action_run': (detail) =>
+    `ran the approved ${text(detail.tool)} on`,
   'mcp.create': () => 'added the MCP server',
   'mcp.update': () => 'changed the MCP server',
   'mcp.delete': () => 'removed the MCP server',

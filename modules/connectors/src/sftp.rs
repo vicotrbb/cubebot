@@ -160,7 +160,7 @@ static MANIFEST: Manifest = Manifest {
         ToolSpec {
             name: "remove",
             description: "Delete a file or an empty folder. It cannot be recovered.",
-            risk: Risk::Write,
+            risk: Risk::Destructive,
             product: None,
             input: r#"{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}"#,
         },

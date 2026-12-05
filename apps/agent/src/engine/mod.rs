@@ -375,7 +375,8 @@ impl Agent {
             crate::memory::Memories::new(self.memory.clone()),
             crate::skills::Skills::new(self.memory.clone(), turn),
             crate::collaboration::Collaboration::new(self.memory.clone(), turn, steering.clone()),
-            crate::connections::Connections::new(self.memory.clone(), &work.connections),
+            crate::connections::Connections::new(self.memory.clone(), &work.connections)
+                .for_turn(turn),
         );
         let task = tokio::spawn(turn::run(
             work,

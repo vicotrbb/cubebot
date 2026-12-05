@@ -13,9 +13,9 @@ use axum::{
     routing::{get, post},
 };
 use cubebot_protocol::runtime::{
-    Bootstrap, Broadcast, Broadcasted, Collaborate, Collaborated, Dream, DreamEnd, FileShare,
-    Memory, MemoryChange, ProviderKey, REPORT_BYTES, RequestLogin, RoutineAnswer, RoutineCall,
-    RuntimeSession, SkillChange, SkillPackage, VaultFill, VaultItem, VaultPut,
+    ActionAsk, Bootstrap, Broadcast, Broadcasted, Collaborate, Collaborated, Dream, DreamEnd,
+    FileShare, Memory, MemoryChange, ProviderKey, REPORT_BYTES, RequestLogin, RoutineAnswer,
+    RoutineCall, RuntimeSession, SkillChange, SkillPackage, VaultFill, VaultItem, VaultPut,
 };
 use uuid::Uuid;
 
@@ -51,6 +51,11 @@ pub(super) fn router(identity: RuntimeIdentity) -> Router {
         )
         .route("/api/runtime/vault", get(vault).post(vault_put))
         .route("/api/runtime/vault/fills", post(vault_fill))
+        .route(
+            "/api/runtime/actions",
+            post(action_gate).layer(DefaultBodyLimit::max(8 * 1024 * 1024)),
+        )
+        .route("/api/runtime/actions/{request}/run", post(run_approved))
         .route("/api/runtime/files", get(files).post(upload_file))
         .route(
             "/api/runtime/backups/{backup}/workspace",
@@ -447,6 +452,42 @@ async fn connection_credential(
         }
         Err(_) => Err(Failure(StatusCode::CONFLICT)),
     }
+}
+/// 200 when an approval of this exact call was unused, 202 when a person was asked.
+async fn action_gate(
+    State(identity): State<RuntimeIdentity>,
+    headers: HeaderMap,
+    Json(input): Json<ActionAsk>,
+) -> Result<Response, Failure> {
+    let actor = active(&identity, &headers).await?;
+    let gated = crate::work::Work::new(identity.pool.clone())
+        .action_gate(&actor, &input)
+        .await
+        .map_err(action_unavailable)?;
+    Ok(match gated {
+        Ok(crate::work::ActionGate::Approved) => StatusCode::OK.into_response(),
+        Ok(crate::work::ActionGate::Asked) => StatusCode::ACCEPTED.into_response(),
+        Err(reason) => refused(&reason),
+    })
+}
+async fn run_approved(
+    State(identity): State<RuntimeIdentity>,
+    headers: HeaderMap,
+    Path(request): Path<Uuid>,
+) -> Result<Response, Failure> {
+    let actor = active(&identity, &headers).await?;
+    let approved = crate::work::Work::new(identity.pool.clone())
+        .run_approved(&actor, request)
+        .await
+        .map_err(action_unavailable)?;
+    Ok(match approved {
+        Ok(action) => Json(action).into_response(),
+        Err(reason) => refused(&reason),
+    })
+}
+fn action_unavailable(error: crate::identity::IdentityError) -> Failure {
+    tracing::warn!(?error, "runtime action approval failed");
+    Failure(StatusCode::SERVICE_UNAVAILABLE)
 }
 async fn vault(
     State(identity): State<RuntimeIdentity>,

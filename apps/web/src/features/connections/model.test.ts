@@ -14,7 +14,7 @@ import {
 
 const tool = (
   name: string,
-  risk: 'read' | 'write' | 'send',
+  risk: 'read' | 'write' | 'destructive' | 'send',
   product?: string,
 ) => ({
   name,
@@ -83,6 +83,8 @@ test('levels permit what is at or below them', () => {
   assert.equal(permitted('write', 'write'), true)
   assert.equal(permitted('write', 'send'), false)
   assert.equal(permitted('full', 'send'), true)
+  assert.equal(permitted('write', 'destructive'), true)
+  assert.equal(permitted('read', 'destructive'), false)
 })
 
 test('tools group by risk and skip products switched off', () => {

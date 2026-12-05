@@ -387,6 +387,43 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/agents/{id}/actions/{request}/approve': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Lets the agent make that exact call once in the next 15 minutes and wakes it to do so; 404 when
+     *     it is no longer pending.
+     */
+    post: operations['approve_action']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/agents/{id}/actions/{request}/decline': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Declines it and tells the agent why; 404 when it is no longer pending. */
+    post: operations['decline_action']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/agents/{id}/card-fills/{request}/approve': {
     parameters: {
       query?: never
@@ -3518,6 +3555,15 @@ export interface components {
       sessions: number
       two_factor: boolean
     }
+    ActionRequest: {
+      approved_until?: string | null
+      /** @description The connection's slug. */
+      connection: string
+      /** @description The agent's arguments: untrusted text to show, never markup. */
+      input: Record<string, never>
+      /** @description The connector tool, or `git_push` with `repo` and `refs` in its input. */
+      tool: string
+    }
     ActivityItem: {
       /** Format: uuid */
       agent?: string | null
@@ -4158,6 +4204,8 @@ export interface components {
       disabled_tools: string[]
       /** @description When the current access token expires; the orchestrator renews it before then. */
       expires_at?: string | null
+      /** @description Sends and destructive tools run without a person's approval. */
+      free: boolean
       /** Format: uuid */
       id: string
       level: components['schemas']['Level']
@@ -4258,6 +4306,10 @@ export interface components {
       day: string
       /** Format: int64 */
       tokens: number
+    }
+    DeclineAction: {
+      /** @description Returned to the agent; empty when the person gave none. */
+      reason: string
     }
     DeclineCardFill: {
       reason: string
@@ -4843,8 +4895,8 @@ export interface components {
      */
     Language: 'english' | 'portuguese'
     /**
-     * @description A connection's permission level: the tools at or below it are offered. With no approval queue,
-     *     this is the safety control (docs/adr/agents.md#autonomous-tool-use-within-granted-permissions).
+     * @description A connection's permission level: the tools at or below it are offered, and sends and
+     *     destructive tools among them also wait for a person unless the connection runs freely.
      * @enum {string}
      */
     Level: 'read' | 'write' | 'full'
@@ -5498,6 +5550,7 @@ export interface components {
       time_zone: string
     }
     Progress: {
+      action?: null | components['schemas']['ActionRequest']
       approval?: string | null
       approval_note?: string | null
       card?: null | components['schemas']['CardRequest']
@@ -5740,7 +5793,7 @@ export interface components {
      * @description What a tool can do. `Send` is irreversible or reaches other people: email, a chat post, a comment.
      * @enum {string}
      */
-    Risk: 'read' | 'write' | 'send'
+    Risk: 'read' | 'write' | 'destructive' | 'send'
     /** @enum {string} */
     Role: 'administrator' | 'auditor' | 'member' | 'guest'
     Room: {
@@ -6725,6 +6778,8 @@ export interface components {
       access?: null | components['schemas']['ProviderAccess']
       config?: Record<string, never> | null
       disabled_tools?: string[] | null
+      /** @description True lets agents send and delete without asking a person first. */
+      free?: boolean | null
       level?: null | components['schemas']['Level']
       secrets?: {
         [key: string]: string
@@ -7630,6 +7685,62 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Agent']
         }
+      }
+    }
+  }
+  approve_action: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+        request: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  decline_action: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+        request: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DeclineAction']
+      }
+    }
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
     }
   }

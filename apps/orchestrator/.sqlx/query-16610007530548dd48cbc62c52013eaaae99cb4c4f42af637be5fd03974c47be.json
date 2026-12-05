@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(*) AS \"all!\", count(*) FILTER (WHERE connection_id=$2 AND tool=$3 AND input=$4) AS \"same!\"\n        FROM connection_actions WHERE agent_id=$1 AND status='pending'\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "all!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "same!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "16610007530548dd48cbc62c52013eaaae99cb4c4f42af637be5fd03974c47be"
+}

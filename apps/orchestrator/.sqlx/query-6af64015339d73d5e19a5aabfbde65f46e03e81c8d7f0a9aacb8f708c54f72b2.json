@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT t.id\n        FROM chat_turns t\n        WHERE t.conversation_id=$1 AND t.status='running' AND t.attempt_id=$2\n          AND ($3::uuid = t.id OR ($3::uuid IS NULL AND EXISTS(\n              SELECT 1 FROM turn_events e\n              WHERE e.turn_id=t.id AND e.payload->>'kind'='tool_call' AND e.payload->>'id'=$4::uuid::text)))\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6af64015339d73d5e19a5aabfbde65f46e03e81c8d7f0a9aacb8f708c54f72b2"
+}

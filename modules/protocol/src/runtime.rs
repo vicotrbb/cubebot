@@ -308,6 +308,9 @@ pub struct Connection {
     pub level: String,
     #[serde(default)]
     pub disabled_tools: Vec<String>,
+    /// Sends and destructive tools run without a person's approval.
+    #[serde(default)]
+    pub free: bool,
 }
 
 /// `GET /api/runtime/connections/{id}/credential`: short-lived where the vendor allows. The agent
@@ -489,6 +492,28 @@ pub struct VaultFill {
     pub turn: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<Uuid>,
+}
+/// `POST /api/runtime/actions`: a send or destructive connector call, or a push (`git_push`), that
+/// waits for a person. 200 when an approval for this exact call is unused, 202 when a person was
+/// asked; a refusal is 409 with the reason the model reads.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActionAsk {
+    /// Absent for a push, which names only the bash call running it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<Uuid>,
+    pub call: Uuid,
+    pub connection: Uuid,
+    pub tool: String,
+    pub input: serde_json::Value,
+}
+/// `POST /api/runtime/actions/{id}/run`: an approved call, which this answer uses up.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovedAction {
+    pub connection: Uuid,
+    pub tool: String,
+    pub input: serde_json::Value,
 }
 /// `POST /api/runtime/vault`. A refusal is 409 with the reason the model reads.
 #[derive(Serialize, Deserialize)]

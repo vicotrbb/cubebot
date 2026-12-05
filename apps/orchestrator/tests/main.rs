@@ -8,6 +8,7 @@ mod support;
 mod tls;
 
 mod access;
+mod actions;
 mod agent_lifecycle;
 mod agents;
 mod apps;

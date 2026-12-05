@@ -38,7 +38,7 @@ const RG: [&str; 8] = [
 /// A call that exports nothing never writes, so it cannot undo a parallel call's export.
 /// The runner's own variables are not saved, and its PATH directories are kept, so an image upgrade's new ones still apply.
 // shortcut: two parallel calls that both change exports keep only the last to exit; merge them if agents trip on it.
-const KEEP_ENV: &str = r#"__cubebot_path=$PATH; [ -r ~/.cubebot-tool-output/env ] && . ~/.cubebot-tool-output/env; __cubebot_merge() { local IFS=: dir; for dir in $__cubebot_path; do case ":$PATH:" in *":$dir:"*) ;; *) PATH=$PATH:$dir ;; esac; done; }; __cubebot_merge; unset -f __cubebot_merge; unset __cubebot_path; __cubebot_exports() { export -p | grep -Ev "^declare -x (DISPLAY|HOME|LANG|OLDPWD|PWD|SHLVL)(=|$)"; }; __cubebot_before=$(__cubebot_exports); trap '__cubebot_after=$(__cubebot_exports); [ "$__cubebot_after" = "$__cubebot_before" ] || { printf "%s\n" "$__cubebot_after" > ~/.cubebot-tool-output/env.$$ && mv -f ~/.cubebot-tool-output/env.$$ ~/.cubebot-tool-output/env; }' EXIT; "#;
+const KEEP_ENV: &str = r#"__cubebot_path=$PATH; [ -r ~/.cubebot-tool-output/env ] && . ~/.cubebot-tool-output/env; __cubebot_merge() { local IFS=: dir; for dir in $__cubebot_path; do case ":$PATH:" in *":$dir:"*) ;; *) PATH=$PATH:$dir ;; esac; done; }; __cubebot_merge; unset -f __cubebot_merge; unset __cubebot_path; __cubebot_exports() { export -p | grep -Ev "^declare -x (DISPLAY|HOME|LANG|OLDPWD|PWD|SHLVL|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_0|GIT_CONFIG_VALUE_0)(=|$)"; }; __cubebot_before=$(__cubebot_exports); trap '__cubebot_after=$(__cubebot_exports); [ "$__cubebot_after" = "$__cubebot_before" ] || { printf "%s\n" "$__cubebot_after" > ~/.cubebot-tool-output/env.$$ && mv -f ~/.cubebot-tool-output/env.$$ ~/.cubebot-tool-output/env; }' EXIT; "#;
 const RETAINED: &str = "Combined output is kept for at least a week in the workspace file named in the result; longer output is shown as its head and tail.";
 const DEFAULT_SECONDS: u64 = 600;
 const MOST_SECONDS: u64 = 3600;
@@ -527,6 +527,34 @@ mod tests {
         let folder = sandbox.workspace.file_name().unwrap().to_string_lossy();
         let directory = output.lines().nth(1).unwrap_or_default();
         assert!(directory.ends_with(&*folder), "{output}");
+        std::fs::remove_dir_all(&sandbox.workspace).unwrap();
+    }
+
+    #[tokio::test]
+    async fn each_bash_call_names_itself_to_git_even_after_exports_were_saved() {
+        let sandbox = super::super::tests::sandbox();
+        let tools = tools();
+        let header = |call: Uuid| {
+            let (tools, sandbox) = (&tools, &sandbox);
+            async move {
+                let input = json!({"command":"export SAVED=1; echo \"$GIT_CONFIG_VALUE_0\"","timeout":null});
+                match tools[0].call(sandbox, call, &input).unwrap().await {
+                    Outcome::Exited { output, .. } => output,
+                    other => panic!("unexpected outcome {other:?}"),
+                }
+            }
+        };
+        let (first, second) = (Uuid::new_v4(), Uuid::new_v4());
+        assert!(
+            header(first)
+                .await
+                .starts_with(&format!("x-cubebot-call: {first}\n"))
+        );
+        let next = header(second).await;
+        assert!(
+            next.starts_with(&format!("x-cubebot-call: {second}\n")),
+            "{next}"
+        );
         std::fs::remove_dir_all(&sandbox.workspace).unwrap();
     }
 

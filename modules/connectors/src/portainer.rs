@@ -72,7 +72,7 @@ static MANIFEST: Manifest = Manifest {
         ToolSpec {
             name: "control_container",
             description: "Start, stop or restart a container.",
-            risk: Risk::Write,
+            risk: Risk::Destructive,
             product: None,
             input: r#"{"type":"object","properties":{"environment":{"type":"integer"},"container":{"type":"string","description":"The container's name or id."},"action":{"type":"string","enum":["start","stop","restart"]}},"required":["environment","container","action"],"additionalProperties":false}"#,
         },

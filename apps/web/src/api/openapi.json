@@ -1218,6 +1218,86 @@
         }
       }
     },
+    "/api/agents/{id}/actions/{request}/approve": {
+      "post": {
+        "tags": [],
+        "summary": "Lets the agent make that exact call once in the next 15 minutes and wakes it to do so; 404 when\nit is no longer pending.",
+        "operationId": "approve_action",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/actions/{request}/decline": {
+      "post": {
+        "tags": [],
+        "summary": "Declines it and tells the agent why; 404 when it is no longer pending.",
+        "operationId": "decline_action",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclineAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/agents/{id}/card-fills/{request}/approve": {
       "post": {
         "tags": [],
@@ -8288,6 +8368,27 @@
           }
         }
       },
+      "ActionRequest": {
+        "type": "object",
+        "required": ["connection", "tool", "input"],
+        "properties": {
+          "approved_until": {
+            "type": ["string", "null"]
+          },
+          "connection": {
+            "type": "string",
+            "description": "The connection's slug."
+          },
+          "input": {
+            "type": "object",
+            "description": "The agent's arguments: untrusted text to show, never markup."
+          },
+          "tool": {
+            "type": "string",
+            "description": "The connector tool, or `git_push` with `repo` and `refs` in its input."
+          }
+        }
+      },
       "ActivityItem": {
         "type": "object",
         "required": ["kind", "at", "text", "unread"],
@@ -9965,6 +10066,7 @@
           "access",
           "level",
           "disabled_tools",
+          "free",
           "status",
           "personal",
           "owner"
@@ -10000,6 +10102,10 @@
           "expires_at": {
             "type": ["string", "null"],
             "description": "When the current access token expires; the orchestrator renews it before then."
+          },
+          "free": {
+            "type": "boolean",
+            "description": "Sends and destructive tools run without a person's approval."
           },
           "id": {
             "type": "string",
@@ -10291,6 +10397,17 @@
             "format": "int64"
           }
         }
+      },
+      "DeclineAction": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Returned to the agent; empty when the person gave none."
+          }
+        },
+        "additionalProperties": false
       },
       "DeclineCardFill": {
         "type": "object",
@@ -11727,7 +11844,7 @@
       },
       "Level": {
         "type": "string",
-        "description": "A connection's permission level: the tools at or below it are offered. With no approval queue,\nthis is the safety control (docs/adr/agents.md#autonomous-tool-use-within-granted-permissions).",
+        "description": "A connection's permission level: the tools at or below it are offered, and sends and\ndestructive tools among them also wait for a person unless the connection runs freely.",
         "enum": ["read", "write", "full"]
       },
       "LifecycleAction": {
@@ -13422,6 +13539,17 @@
           "reobserved"
         ],
         "properties": {
+          "action": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActionRequest",
+                "description": "A send, delete or push waiting for or settled by a person."
+              }
+            ]
+          },
           "approval": {
             "type": ["string", "null"]
           },
@@ -14056,7 +14184,7 @@
       "Risk": {
         "type": "string",
         "description": "What a tool can do. `Send` is irreversible or reaches other people: email, a chat post, a comment.",
-        "enum": ["read", "write", "send"]
+        "enum": ["read", "write", "destructive", "send"]
       },
       "Role": {
         "type": "string",
@@ -16650,6 +16778,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "free": {
+            "type": ["boolean", "null"],
+            "description": "True lets agents send and delete without asking a person first."
           },
           "level": {
             "oneOf": [

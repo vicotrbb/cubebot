@@ -27,6 +27,7 @@ type Change = {
   level?: Level
   disabled_tools?: string[]
   access?: Connection['access']
+  free?: boolean
 }
 
 const STATUS: Record<string, string> = {
@@ -277,8 +278,22 @@ function Permission({
         ))}
       </div>
       <p className="small faint">
-        {current?.meaning} Agents act without asking, so this is the limit.
+        {current?.meaning}{' '}
+        {connection.level === 'read' || connection.free
+          ? 'Agents act without asking, so this is the limit.'
+          : 'Sending, deleting and pushing wait for a person to approve each call in the conversation.'}
       </p>
+      {connection.level !== 'read' && (
+        <div className="account__row">
+          <h5>Ask a person before sending or deleting</h5>
+          <Switch
+            checked={!connection.free}
+            disabled={busy}
+            label={`Ask a person before ${connection.slug} sends or deletes`}
+            onChange={(on) => onChange({ free: !on })}
+          />
+        </div>
+      )}
     </section>
   )
 }

@@ -186,7 +186,7 @@ static MANIFEST: Manifest = Manifest {
         ToolSpec {
             name: "calendar_delete_event",
             description: "Delete an event or one occurrence of a repeating one, or with all the whole series.",
-            risk: Risk::Write,
+            risk: Risk::Destructive,
             product: CALENDAR,
             input: r#"{"type":"object","properties":{"event":{"type":"string"},"all":{"type":"boolean","description":"Delete the whole series an occurrence belongs to."}},"required":["event"],"additionalProperties":false}"#,
         },

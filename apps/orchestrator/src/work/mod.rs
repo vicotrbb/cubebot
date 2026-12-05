@@ -1,5 +1,6 @@
 //! Durable text conversations. Human access and machine execution are separate boundaries.
 pub(crate) mod access;
+mod actions;
 mod activity;
 mod broadcasts;
 mod calls;
@@ -29,6 +30,7 @@ use crate::{
     agents::AgentId,
     identity::{Actor, IdentityError},
 };
+pub use actions::{ActionGate, DeclineAction};
 pub use activity::{ActivityItem, UnreadReply};
 pub use broadcasts::{BroadcastFeed, BroadcastMessage};
 pub use calls::{CallRecord, Reply, ReplyEvent};
