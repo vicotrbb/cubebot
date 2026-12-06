@@ -841,7 +841,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "futures-util",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "lettre",
  "mail-parser",
  "reqwest",
