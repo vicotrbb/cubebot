@@ -14,7 +14,7 @@ base64 = "0.23.1"
 chrono = { version = "0.4", default-features = false }
 chrono-tz = { workspace = true }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
-hmac = "0.12.1"
+hmac = "0.13.0"
 lettre = { version = "0.11.23", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "ring", "webpki-roots"] }
 mail-parser = "0.11"
 reqwest = { version = "0.12.28", default-features = false, features = ["json", "rustls-tls"] }
