@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE connection_actions SET status=CASE WHEN tool=$5 THEN status ELSE 'used' END\n        WHERE id=(\n            SELECT id FROM connection_actions\n            WHERE agent_id=$1 AND connection_id=$2 AND tool=$3 AND input=$4 AND status='approved'\n              AND approved_until > clock_timestamp()\n            ORDER BY created_at LIMIT 1 FOR UPDATE\n        )\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ee3cc0f1496f22d591a69f6cc3b6a2b54b5be0e1bf5a38c337950c4dd5769754"
+}

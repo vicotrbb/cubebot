@@ -59,9 +59,15 @@ impl DockerConfig {
                 .network
                 .as_deref()
                 .is_some_and(|name| !argument(name))
-            || config
-                .memory_mib
-                .is_some_and(|mib| !(VMM_MIB + 256..=VMM_MIB + 16384).contains(&mib))
+            || config.memory_mib.is_some_and(|mib| {
+                // A kvm guest's RAM ends below the device hole at 3.25 GiB.
+                let most = if config.runtime == (Runtime::Kvm {}) {
+                    3072
+                } else {
+                    16384
+                };
+                !(VMM_MIB + 256..=VMM_MIB + most).contains(&mib)
+            })
             || config.control_ca_file.as_deref().is_some_and(|path| {
                 // `--mount` is CSV: a comma or quote would end the source and start another option.
                 !argument(path) || !path.starts_with('/') || path.contains([',', '"'])
@@ -709,20 +715,20 @@ mod tests {
             ["--memory", "3g"]
         );
         assert_eq!(
-            config(serde_json::json!({"memory_mib":8192}))
+            config(serde_json::json!({"memory_mib":4096}))
                 .unwrap()
                 .memory(),
             [
                 "--memory",
-                "8192m",
+                "4096m",
                 "--env",
-                "CUBEBOT_GUEST_MEMORY_MIB=7168"
+                "CUBEBOT_GUEST_MEMORY_MIB=3072"
             ]
         );
         let container =
             config(serde_json::json!({"memory_mib":8192,"runtime":{"kind":"container"}}));
         assert_eq!(container.unwrap().memory(), ["--memory", "8192m"]);
-        for refused in [1279, 17409] {
+        for refused in [1279, 4097] {
             assert!(
                 config(serde_json::json!({"memory_mib":refused})).is_err(),
                 "{refused}"

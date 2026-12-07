@@ -33,23 +33,6 @@ function shown(value: unknown) {
   return typeof value === 'string' ? value : JSON.stringify(value, null, 2)
 }
 
-// The complexity parser reads a property named `new` as the keyword.
-type Ref = Record<string, unknown>
-
-function Refs({ input }: { input: Action['input'] }) {
-  const refs = Array.isArray(input.refs) ? (input.refs as Ref[]) : []
-  return (
-    <ul className="action-ask__args">
-      {refs.map((update, index) => (
-        <li key={index}>
-          <span className="action-ask__key">{shown(update['ref'])}</span>
-          <code className="tabular">{shown(update['new']).slice(0, 12)}</code>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 function Args({ input }: { input: Action['input'] }) {
   return (
     <ul className="action-ask__args">
@@ -186,12 +169,12 @@ export function ActionApproval({
 
 function explained(name: string, push: boolean) {
   return push
-    ? `${name} asks to push these commits. Approving lets it push exactly these once in the next 15 minutes.`
+    ? `${name} asks to push to this repository. Approving lets its pushes there go through for the next 15 minutes.`
     : `${name} asks to make this call. Approving lets it run exactly these arguments once in the next 15 minutes.`
 }
 
 function Arguments({ action }: { action: Action }) {
-  if (action.tool === PUSH) return <Refs input={action.input} />
+  if (action.tool === PUSH) return null
   return <Args input={action.input} />
 }
 

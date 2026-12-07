@@ -9,8 +9,13 @@ const REVIEW: &str = "Before you finish, review your work against the request th
 const REVIEW_CODE: &str = "Before you finish, review your change for correctness against the request, the way a demanding reviewer would. Read the request again and read your diff, with git diff when the project uses git. Does the change do everything that was asked, handle the inputs and edge cases the request implies, and leave everything else working? Did the check you ran exercise this change? Judge correctness only: do not add features, options, abstractions or tests the request does not need, and do not restyle code that works. If something is wrong, fix it, run the check again with verify set to true, then write your complete final reply; it replaces your previous one, so it must stand on its own. If the change is correct, reply with exactly DONE and nothing else.";
 const UNVERIFIED: &str = "You changed code in this turn and no check has passed since your last change. Run the check that proves the change works, such as the project's tests, build, type checker or linter, with bash and verify set to true. Fix what fails and run it again. Then write your complete final reply; it replaces your previous one, so it must stand on its own.";
 const LAST: &str = "If the check still cannot pass, say plainly in your final reply what failed and what you could not verify.";
-/// Files whose changes no build or test checks; notes and reports end a turn without one.
-const PROSE: [&str; 5] = ["md", "markdown", "txt", "rst", "csv"];
+/// Source files a build or test checks; anything else (notes, reports, HTML, JSON, YAML) ends a turn without one.
+const CODE: [&str; 50] = [
+    "rs", "go", "py", "pyi", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "svelte",
+    "java", "kt", "kts", "scala", "groovy", "swift", "m", "mm", "c", "h", "cc", "cpp", "cxx",
+    "hpp", "cs", "fs", "rb", "php", "ex", "exs", "erl", "hs", "ml", "clj", "dart", "lua", "pl",
+    "r", "jl", "zig", "nim", "sh", "bash", "zsh", "ps1", "sql",
+];
 
 /// Whether the turn's code changes have passed a check the agent marked as verifying them.
 #[derive(Default)]
@@ -79,14 +84,10 @@ pub(super) fn changes_code(call: &FunctionCall) -> bool {
         return false;
     }
     let input: Value = serde_json::from_str(&call.arguments).unwrap_or_default();
-    let extension = Path::new(input["path"].as_str().unwrap_or_default()).extension();
-    !extension
+    Path::new(input["path"].as_str().unwrap_or_default())
+        .extension()
         .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-            PROSE
-                .iter()
-                .any(|prose| extension.eq_ignore_ascii_case(prose))
-        })
+        .is_some_and(|extension| CODE.iter().any(|code| extension.eq_ignore_ascii_case(code)))
 }
 
 fn verifies(call: &FunctionCall) -> bool {
@@ -179,7 +180,17 @@ mod tests {
     #[test]
     fn prose_failed_edits_and_unchanged_turns_need_no_check() {
         let mut check = Check::default();
-        check.ran(&[edit("notes/REPORT.MD"), edit("data.csv")], &[true, true]);
+        check.ran(
+            &[
+                edit("notes/REPORT.MD"),
+                edit("data.csv"),
+                edit("report.html"),
+                edit("data.json"),
+                edit("config.yaml"),
+                edit("NOTES"),
+            ],
+            &[true, true, true, true, true, true],
+        );
         check.ran(&[edit("src/lib.rs")], &[false]);
         check.ran(&[bash(true)], &[false]);
         assert!(check.pushback("Done.").is_none());

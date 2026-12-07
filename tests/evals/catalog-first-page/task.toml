@@ -1,4 +1,0 @@
-slice = "coding"
-prompt = """Customers report that page 1 of the catalog listing shows the products that \
-should be on page 2, and the first ten products never appear. The code is in ~/catalog. \
-Fix it."""

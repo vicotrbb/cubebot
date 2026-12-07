@@ -1,3 +1,0 @@
-slice = "work"
-prompt = """What time is it in Tokyo right now? Write it to ~/tokyo-time.txt as HH:MM \
-(24-hour)."""

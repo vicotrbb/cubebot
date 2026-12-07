@@ -1,4 +1,3 @@
-slice = "coding"
 setup = """cd site && git init -q -b main && git add -A && \
 git -c user.name=Owner -c user.email=owner@example.com commit -qm 'First version'"""
 prompt = """In ~/site (a git repository), change the copyright year in footer.html to 2026 \

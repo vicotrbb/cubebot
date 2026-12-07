@@ -3561,7 +3561,7 @@ export interface components {
       connection: string
       /** @description The agent's arguments: untrusted text to show, never markup. */
       input: Record<string, never>
-      /** @description The connector tool, or `git_push` with `repo` and `refs` in its input. */
+      /** @description The connector tool, or `git_push` with `repo` in its input. */
       tool: string
     }
     ActivityItem: {

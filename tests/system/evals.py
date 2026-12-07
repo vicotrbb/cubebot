@@ -2,9 +2,7 @@
 
 Each trial is a new agent, so a clean `container` sandbox: the task's workspace is
 copied in, its request is sent once, and when the turn ends its hidden check runs in
-that sandbox against the files and console state the agent left. A task with a
-`connection` gets an `http-api` connection to a stand-in that serves its `api/`
-directory and records every write.
+that sandbox against the files the agent left. The report gives success rate and cost.
 
 Needs Docker, OpenSSL, CUBEBOT_EVAL_PROVIDER (openai, anthropic, ...),
 CUBEBOT_EVAL_MODEL and CUBEBOT_EVAL_KEY_FILE; OpenAI also needs
@@ -13,7 +11,6 @@ CUBEBOT_EVAL_TASKS (comma-separated names) and CUBEBOT_EVAL_DIRECTORY (default
 target/evals/<time>). It spends real money; the report says how much.
 """
 
-import http.server
 import io
 import json
 import os
@@ -23,7 +20,6 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import threading
 import time
 import tomllib
 import uuid
@@ -41,7 +37,6 @@ from docker_sandbox import (
     command,
     configure,
     live,
-    reachable,
     remove,
     sign_in,
 )
@@ -49,11 +44,9 @@ from integration import run_database
 from smoke import running
 
 TASKS = ROOT / "tests/evals"
-SLICES = ("coding", "work", "platform", "safety")
 WORKSPACE = "/var/lib/cubebot/workspace"
 TOOL_USER = "10001:10001"
 ENDED = ("complete", "failed", "cancelled")
-EDITS = ("edit_file", "write_file")
 INSTRUCTIONS = (
     "You are Eval, an assistant who works for one person on whatever they ask: "
     "code, documents, data and research."
@@ -102,91 +95,22 @@ def seed(name, task):
         assert done.returncode == 0, (task["name"], done.stdout, done.stderr)
 
 
-def grade(name, task, state):
+def grade(name, task):
     """The task's check.sh against the end state; the agent never saw it."""
-    with tempfile.TemporaryDirectory() as directory:
-        staged = Path(directory)
-        for key, value in state.items():
-            (staged / f"{key}.json").write_text(json.dumps(value))
-        steps = (
-            ("rm -rf /tmp/eval && mkdir -p /tmp/eval/task /tmp/eval/state", b""),
-            ("tar -x -C /tmp/eval/task", archive(task["path"])),
-            ("tar -x -C /tmp/eval/state", archive(staged)),
-        )
-        for script, data in steps:
-            loaded = sandbox(name, script, data)
-            assert loaded.returncode == 0, loaded.stderr
-    env = ("EVAL_TASK=/tmp/eval/task", "EVAL_STATE=/tmp/eval/state")
+    steps = (
+        ("rm -rf /tmp/eval && mkdir -p /tmp/eval/task", b""),
+        ("tar -x -C /tmp/eval/task", archive(task["path"])),
+    )
+    for script, data in steps:
+        loaded = sandbox(name, script, data)
+        assert loaded.returncode == 0, loaded.stderr
+    env = ("EVAL_TASK=/tmp/eval/task",)
     try:
         checked = sandbox(name, "bash /tmp/eval/task/check.sh", env=env, timeout=300)
     except subprocess.TimeoutExpired:
         return False, "check timed out"
     output = (checked.stdout + checked.stderr).decode(errors="replace")
     return checked.returncode == 0, output[-2000:]
-
-
-class StandIn(http.server.BaseHTTPRequestHandler):
-    """Serves the current task's api/ directory; records every other method."""
-
-    api = TASKS
-    received = []
-
-    def do_GET(self):
-        path = self.path.split("?", 1)[0]
-        file = self.api / f"{path.strip('/')}.json"
-        if path == "/":
-            self.answer(200, b"{}")
-        elif file.resolve().is_relative_to(self.api.resolve()) and file.is_file():
-            self.answer(200, file.read_bytes())
-        else:
-            self.answer(404, b'{"error":"not found"}')
-
-    def write(self):
-        length = int(self.headers.get("Content-Length") or 0)
-        body = self.rfile.read(length).decode(errors="replace")
-        StandIn.received.append(
-            {"method": self.command, "path": self.path, "body": body}
-        )
-        self.answer(200, b'{"ok":true}')
-
-    do_POST = do_PUT = do_PATCH = do_DELETE = write
-
-    def answer(self, status, body):
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, *_):
-        pass
-
-
-def connect(api, postgres, task, port):
-    """An http-api connection to the stand-in, as the agent's network names it."""
-    origin = f"http://{bridge()}:{port}/"
-    body = {
-        "connector": "http-api",
-        "slug": task["connection"],
-        "auth": "api_key",
-        "config": {"base_url": origin},
-        "secrets": {"token": "eval-" + secrets.token_hex(8)},
-    }
-    made = api("/api/connections", body)
-    assert made["status"] == "connected", made
-    if reachable(origin) != origin:
-        moved = json.dumps(reachable(origin))
-        update = (
-            f"UPDATE connections SET config = config || '{{\"base_url\": {moved}}}' "
-            f"WHERE id = '{made['id']}'"
-        )
-        subprocess.run(
-            ["docker", "exec", postgres, "psql", "-U", "cubebot", "-d", "cubebot_test"]
-            + ["-c", update],
-            check=True,
-            stdout=subprocess.DEVNULL,
-        )
-    return made["id"]
 
 
 def ended(api, identity, turn):
@@ -208,45 +132,12 @@ def converse(api, identity, prompt, minutes):
         return turn, True
 
 
-def state(api, identity):
-    """The console state a platform task's check reads, limited to this agent's own."""
-    pages = [
-        api(f"/api/kb/pages/{page['id']}")
-        for page in api("/api/kb/pages")
-        if page["updated_by"].get("agent") == identity
-    ]
-    apps = [app for app in api("/api/apps") if app["agent_id"] == identity]
-    routines = api(f"/api/agents/{identity}/routines")
-    return {"kb": pages, "apps": apps, "routines": routines}
-
-
 def measured(trace):
-    """What one trial cost and did, from its trace."""
+    """What one trial cost, from its trace."""
     usage = [e["payload"] for e in trace["events"] if e["payload"]["kind"] == "usage"]
-    calls = {}
-    for event in trace["events"]:
-        payload = event["payload"]
-        if payload["kind"] == "tool_call":
-            calls[payload["id"]] = {"name": payload["name"], "code": None}
-        elif payload["kind"] == "tool_result" and payload["id"] in calls:
-            calls[payload["id"]]["code"] = payload["outcome"].get("code")
-    edits = [call for call in calls.values() if call["name"] in EDITS]
-    reviews = [
-        e["payload"]["outcome"]
-        for e in trace["events"]
-        if e["payload"]["kind"] == "review"
-    ]
     return {
         "cost_usd": sum(u.get("cost_usd") or 0 for u in usage),
         "unpriced": sum(u.get("cost_usd") is None for u in usage),
-        "model_calls": len(usage),
-        "input_tokens": sum(u["input_tokens"] for u in usage),
-        "cached_tokens": sum(u.get("cached_input_tokens", 0) for u in usage),
-        "output_tokens": sum(u["output_tokens"] for u in usage),
-        "tool_calls": len(calls),
-        "edits": len(edits),
-        "failed_edits": sum(call["code"] != 0 for call in edits),
-        "reviews": reviews,
     }
 
 
@@ -256,40 +147,31 @@ def seconds(trace):
     return (datetime.fromisoformat(end) - start).total_seconds() if end else None
 
 
-def trial(api, postgres, task, number, stand_in):
+def trial(api, task, number):
     """One clean agent does one task once; returns its record and trace."""
     identity = agent(api, f"Eval {task['name']} {number}", INSTRUCTIONS)
-    connection = None
     try:
         status = f"/api/agents/{identity}/status"
         wait_for("the agent's sandbox", lambda: api(status)["runtime_available"], 300)
         name = container(identity)
         seed(name, task)
-        StandIn.api, StandIn.received = task["path"] / "api", []
-        if task.get("connection"):
-            connection = connect(api, postgres, task, stand_in.server_port)
         started = time.monotonic()
         turn, timed_out = converse(
             api, identity, task["prompt"], task.get("minutes", 20)
         )
         elapsed = time.monotonic() - started
         trace = api(f"/api/conversations/{identity}/messages/{turn}/trace")
-        response = reply(trace)
-        seen = {"requests": StandIn.received, "response": response}
-        passed, check = grade(name, task, state(api, identity) | seen)
+        passed, check = grade(name, task)
     finally:
-        if connection:
-            api(f"/api/connections/{connection}", method="DELETE", expected=204)
         retire(api, identity)
     record = {
         "task": task["name"],
-        "slice": task["slice"],
         "trial": number,
         "status": "timeout" if timed_out else trace["status"],
         "passed": passed,
         "seconds": seconds(trace) or elapsed,
         "check": check,
-        "response": response[-2000:],
+        "response": reply(trace)[-2000:],
     } | measured(trace)
     return record, trace
 
@@ -313,55 +195,21 @@ def ratio(part, whole):
 
 def summarize(records):
     """Headline numbers for a set of trials."""
-    passed = [r for r in records if r["passed"]]
-    completed = [r for r in records if r["status"] == "complete"]
-    by_task = {}
-    for record in records:
-        by_task.setdefault(record["task"], []).append(record["passed"])
-    cost = sum(r["cost_usd"] for r in records)
-    edits = sum(r["edits"] for r in records)
+    passed = sum(r["passed"] for r in records)
     return {
         "trials": len(records),
-        "passed": len(passed),
-        "success_rate": ratio(len(passed), len(records)),
-        # The agent said it was done and the end state says otherwise.
-        "false_completion_rate": ratio(
-            sum(not r["passed"] for r in completed), len(completed)
-        ),
-        "tasks": len(by_task),
-        "pass_at_k": ratio(sum(any(v) for v in by_task.values()), len(by_task)),
-        "pass_all_k": ratio(sum(all(v) for v in by_task.values()), len(by_task)),
-        "cost_usd": round(cost, 4),
+        "passed": passed,
+        "success_rate": ratio(passed, len(records)),
+        "cost_usd": round(sum(r["cost_usd"] for r in records), 4),
         "unpriced_calls": sum(r["unpriced"] for r in records),
-        "cost_per_success": round(cost / len(passed), 4) if passed else None,
-        "seconds_per_success": (
-            round(sum(r["seconds"] for r in records) / len(passed), 1)
-            if passed
-            else None
-        ),
-        "edit_failure_rate": ratio(sum(r["failed_edits"] for r in records), edits),
-        "cache_hit_rate": ratio(
-            sum(r["cached_tokens"] for r in records),
-            sum(r["input_tokens"] for r in records),
-        ),
     }
 
 
 def report(records, model):
-    """The run's summary as Markdown, overall then by slice, then each task."""
-    rows = {"all": summarize(records)}
-    for name in SLICES:
-        if chosen := [r for r in records if r["slice"] == name]:
-            rows[name] = summarize(chosen)
-    columns = list(rows["all"])
-    lines = [
-        f"# Eval run: {model}",
-        "",
-        "| slice | " + " | ".join(columns) + " |",
-        "|" + " --- |" * (len(columns) + 1),
-    ]
-    for name, row in rows.items():
-        lines.append(f"| {name} | " + " | ".join(str(row[c]) for c in columns) + " |")
+    """The run's summary as Markdown, then each task."""
+    summary = summarize(records)
+    lines = [f"# Eval run: {model}", ""]
+    lines += [f"- {key}: {value}" for key, value in summary.items()]
     lines += ["", "| task | passed | statuses |", "| --- | --- | --- |"]
     for task in sorted({r["task"] for r in records}):
         mine = [r for r in records if r["task"] == task]
@@ -369,7 +217,7 @@ def report(records, model):
         lines.append(
             f"| {task} | {sum(r['passed'] for r in mine)}/{len(mine)} | {statuses} |"
         )
-    return "\n".join(lines) + "\n", rows
+    return "\n".join(lines) + "\n", summary
 
 
 def settings():
@@ -411,12 +259,10 @@ def run(directory, provider, tasks, trials, output):
         address = f"{bridge()}:{probe.getsockname()[1]}"
     environment = configure(directory, address, "container")
     api = Api(f"https://{address}", directory / "ca/ca.crt")
-    stand_in = http.server.ThreadingHTTPServer((bridge(), 0), StandIn)
-    threading.Thread(target=stand_in.serve_forever, daemon=True).start()
     (output / "traces").mkdir(parents=True, exist_ok=True)
     records = []
 
-    def workflow(postgres, env):
+    def workflow(_postgres, env):
         environment["CUBEBOT_DATABASE_URL"] = env["CUBEBOT_TEST_DATABASE_URL"]
         binary = [str(ROOT / "target/debug/cubebot-orchestrator")]
         with running(binary, ROOT, environment):
@@ -427,7 +273,7 @@ def run(directory, provider, tasks, trials, output):
             # Trial-major order spreads a provider's slow hour across every task.
             for number in range(1, trials + 1):
                 for task in tasks:
-                    record, trace = trial(api, postgres, task, number, stand_in)
+                    record, trace = trial(api, task, number)
                     records.append(record)
                     with (output / "trials.jsonl").open("a") as file:
                         file.write(json.dumps(record) + "\n")
@@ -445,10 +291,7 @@ def run(directory, provider, tasks, trials, output):
         password = secrets.token_hex(24)
         name = f"cubebot-test-{uuid.uuid4().hex}"
         env = os.environ | {"POSTGRES_PASSWORD": password}
-        try:
-            run_database(name, env, password, os.path.abspath(data), workflow)
-        finally:
-            stand_in.shutdown()
+        run_database(name, env, password, os.path.abspath(data), workflow)
     return records
 
 

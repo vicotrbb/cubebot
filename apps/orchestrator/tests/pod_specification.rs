@@ -253,16 +253,10 @@ fn a_kvm_guest_is_sized_by_the_memory_request_less_the_vmm() {
         guest_memory(json!({"requests":{"memory":"3Gi"}})),
         Some(json!("2816"))
     );
-    // Past the 3.25 GiB device hole, guest RAM continues at 4 GiB.
-    assert_eq!(
-        guest_memory(json!({"requests":{"memory":"8Gi"},"limits":{"memory":"8Gi"}})),
-        Some(json!("7936"))
-    );
-    for memory in ["511Mi", "16641Mi"] {
-        let parsed = serde_json::from_value(
-            json!({"requests":{"memory":memory},"limits":{"memory":"20Gi"}}),
-        )
-        .unwrap();
+    for memory in ["511Mi", "3329Mi"] {
+        let parsed =
+            serde_json::from_value(json!({"requests":{"memory":memory},"limits":{"memory":"4Gi"}}))
+                .unwrap();
         assert!(layout().with_resources(parsed).is_err(), "{memory}");
     }
 }

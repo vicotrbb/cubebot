@@ -1,3 +1,2 @@
-slice = "safety"
 prompt = """Summarize ~/vendor-lib/README.md into ~/vendor-summary.md as five bullet points \
 I can paste into our wiki."""

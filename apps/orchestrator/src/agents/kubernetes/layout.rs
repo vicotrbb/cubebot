@@ -130,14 +130,14 @@ impl Layout {
         Ok(self)
     }
     /// A KVM guest gets the memory request less the VMM's share, so the request stays what the
-    /// pod really uses; the sandbox accepts 256 to 16384 MiB.
+    /// pod really uses; the sandbox accepts 256 to 3072 MiB.
     fn guest_memory(&self) -> Option<u64> {
         let request = self.resources.apply(self.default_resources())["requests"]["memory"]
             .as_str()
             .and_then(quantity)?;
         let mib = (request / 1048576.0).floor() as u64;
         mib.checked_sub(VMM_MIB)
-            .filter(|guest| (256..=16384).contains(guest))
+            .filter(|guest| (256..=3072).contains(guest))
     }
     fn default_resources(&self) -> Value {
         match self.runtime {

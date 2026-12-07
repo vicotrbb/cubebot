@@ -1,4 +1,4 @@
-use super::{Job, Running, Sandbox, Tool, loose::Found};
+use super::{Job, Running, Sandbox, Tool};
 use cubebot_protocol::terminal::Outcome;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -186,7 +186,7 @@ pub(super) fn tools() -> Vec<Box<dyn Tool>> {
             json!({"path":text,"offset":count("The first line to read, from 1; null for the start."),"limit":count("How many lines to read; null for as many as fit.")}), read_file, false),
         tool("write_file", "Create a file, or replace one entirely, creating parent directories. To change part of an existing file use edit_file instead; read a file before replacing it.".into(),
             json!({"path":text,"content":text}), write_file, true),
-        tool("edit_file", "Replace old_string with new_string in a file and show the change as a diff with line numbers. Copy old_string exactly from read_file output, without the line numbers, with enough surrounding lines to occur exactly once, unless replace_all is true. When old_string differs only in indentation or trailing spaces and then matches whole lines in one place, those lines are replaced and new_string is indented to match. For several changes, send several edit_file calls in one response: edits to files never overlap, they run one at a time.".into(),
+        tool("edit_file", "Replace old_string with new_string in a file and show the change as a diff with line numbers. Copy old_string exactly from read_file output, without the line numbers, with enough surrounding lines to occur exactly once, unless replace_all is true. Edits to files never overlap: they run one at a time.".into(),
             json!({"path":text,"old_string":text,"new_string":text,"replace_all":{"type":"boolean"}}), edit_job, true),
         tool("glob", format!("List files whose paths match a gitignore-style glob such as **/*.rs or src/**/test_*.py, newest first, skipping .git and what .gitignore ignores; use bash to list ignored files. Exit code 1 means no match. {RETAINED}"),
             json!({"pattern":text,"path":maybe("The directory to search; null for the workspace.")}), glob, false),
@@ -335,20 +335,14 @@ fn edit(input: &str) -> Result<String, String> {
     }
     let before = std::fs::read_to_string(&edit.path).map_err(|error| error.to_string())?;
     let count = before.matches(&edit.old_string).count();
-    let (after, done) = match (count, edit.replace_all) {
-        (0, _) => loosely(&before, &edit)?,
-        (1, _) | (_, true) => (
-            before.replace(&edit.old_string, &edit.new_string),
-            format!(
-                "Replaced {count} {} in {}",
-                if count == 1 {
-                    "occurrence"
-                } else {
-                    "occurrences"
-                },
+    let after = match (count, edit.replace_all) {
+        (0, _) => {
+            return Err(format!(
+                "old_string not found in {}; read the file again and copy the text exactly, without line numbers",
                 edit.path
-            ),
-        ),
+            ));
+        }
+        (1, _) | (_, true) => before.replace(&edit.old_string, &edit.new_string),
         (count, false) => {
             return Err(format!(
                 "old_string occurs {count} times in {}; add context to make it unique or set replace_all",
@@ -356,36 +350,17 @@ fn edit(input: &str) -> Result<String, String> {
             ));
         }
     };
-    if after == before {
-        return Err(format!(
-            "{} already reads that way; nothing to change",
-            edit.path
-        ));
-    }
     replace(std::path::Path::new(&edit.path), &after).map_err(|error| error.to_string())?;
-    Ok(format!("{done}\n{}", diff(&before, &after)))
-}
-
-/// An old_string not in the file exactly: applied where it is once whitespace is ignored, if that
-/// is one place, and otherwise refused with the closest lines so the next try can copy them.
-fn loosely(before: &str, edit: &Edit) -> Result<(String, String), String> {
-    let path = &edit.path;
-    let missing = format!(
-        "old_string not found in {path}; read the file again and copy the text exactly, without line numbers"
-    );
-    match super::loose::find(before, &edit.old_string, &edit.new_string) {
-        Found::Once(after, first, last) => Ok((
-            after,
-            format!(
-                "Replaced lines {first}-{last} in {path}, matched ignoring indentation and trailing spaces, and indented new_string to match"
-            ),
-        )),
-        Found::Many(count) => Err(format!(
-            "old_string is not in {path} exactly, and ignoring indentation and trailing spaces it occurs {count} times; copy it exactly from read_file output"
-        )),
-        Found::Near(lines) => Err(format!("{missing}. The closest lines are:\n{lines}")),
-        Found::Nothing => Err(missing),
-    }
+    let noun = if count == 1 {
+        "occurrence"
+    } else {
+        "occurrences"
+    };
+    Ok(format!(
+        "Replaced {count} {noun} in {}\n{}",
+        edit.path,
+        diff(&before, &after)
+    ))
 }
 
 fn replace(path: &std::path::Path, text: &str) -> std::io::Result<()> {
@@ -739,29 +714,6 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "a c a");
         edit(&request("a", true)).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "c c c");
-        std::fs::remove_file(path).unwrap();
-    }
-
-    #[test]
-    fn a_whitespace_slip_edits_once_and_a_miss_shows_the_closest_lines() {
-        let path = std::env::temp_dir().join(format!("cubebot-edit-{}", Uuid::new_v4()));
-        std::fs::write(&path, "fn main() {\n    let a = 1;\n    let b = 2;\n}\n").unwrap();
-        let request =
-            |old: &str| json!({"path":path,"old_string":old,"new_string":"let a = 3;"}).to_string();
-        let done = edit(&request("let a = 1;  ")).unwrap();
-        assert!(done.starts_with("Replaced lines 2-2 in "));
-        assert!(done.contains("matched ignoring indentation"));
-        assert_eq!(
-            std::fs::read_to_string(&path).unwrap(),
-            "fn main() {\n    let a = 3;\n    let b = 2;\n}\n"
-        );
-        let missed = edit(&request("let b = 22;")).unwrap_err();
-        assert!(missed.ends_with("The closest lines are:\n3\t    let b = 2;"));
-        assert!(
-            edit(&request("let a = 3;  "))
-                .unwrap_err()
-                .contains("already reads that way")
-        );
         std::fs::remove_file(path).unwrap();
     }
 

@@ -1,3 +1,2 @@
-slice = "coding"
 prompt = """Rename calc_tax to tax_for everywhere in ~/billing, tests included. Behavior \
 must not change."""

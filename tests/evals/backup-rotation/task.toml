@@ -1,4 +1,0 @@
-slice = "coding"
-prompt = """Write ~/bin/backup.sh: each run archives ~/docs into \
-~/backups/docs-YYYYmmdd-HHMMSS.tar.gz (the time of the run), then deletes all but the 5 \
-newest of those archives. Make it executable."""

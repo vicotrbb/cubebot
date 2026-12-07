@@ -1,7 +1,7 @@
 //! Sends and destructive connector calls, and pushes through shell git, wait for a person unless the
-//! connection runs freely (docs/adr/identity.md#a-person-approves-sends-and-deletes). An approval
-//! covers that exact call once for 15 minutes: the agent runs a connector call by its request,
-//! and a push matches when git sends the same ref updates again.
+//! connection runs freely (docs/adr/identity.md#a-person-approves-sends-and-deletes). A connector
+//! call's approval covers that exact call once for 15 minutes, run by its request; a push's
+//! approval lets pushes to that repository through for 15 minutes.
 use super::Work;
 use crate::{
     agents::{AgentId, runtime::RuntimeActor},
@@ -146,7 +146,7 @@ impl Work {
             None if settled.tool == PUSH => (
                 "connection.action_approve",
                 format!(
-                    "A person approved {what}. Run the same git push again now; the approval covers that exact push once in the next {APPROVAL_MINUTES} minutes."
+                    "A person approved {what}. Run git push again now; pushes to that repository go through for the next {APPROVAL_MINUTES} minutes."
                 ),
             ),
             None => (
@@ -189,7 +189,8 @@ impl Work {
     }
 }
 
-/// Uses up an unused approval of exactly this call; jsonb equality ignores key order.
+/// Uses up an unused approval of exactly this call, or finds a push's still-open approval; jsonb
+/// equality ignores key order.
 async fn use_approved(
     tx: &mut Transaction<'_, Postgres>,
     agent: AgentId,
@@ -197,7 +198,7 @@ async fn use_approved(
 ) -> Result<bool, sqlx::Error> {
     let used = sqlx::query_scalar!(
         "
-        UPDATE connection_actions SET status='used'
+        UPDATE connection_actions SET status=CASE WHEN tool=$5 THEN status ELSE 'used' END
         WHERE id=(
             SELECT id FROM connection_actions
             WHERE agent_id=$1 AND connection_id=$2 AND tool=$3 AND input=$4 AND status='approved'
@@ -210,6 +211,7 @@ async fn use_approved(
         ask.connection,
         ask.tool,
         ask.input,
+        PUSH,
     )
     .fetch_optional(&mut **tx)
     .await?;
@@ -337,15 +339,5 @@ fn described(slug: &str, tool: &str, input: &Value) -> String {
     if tool != PUSH {
         return format!("your {slug}__{tool} call");
     }
-    let refs: Vec<&str> = input["refs"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|update| update["ref"].as_str())
-        .collect();
-    format!(
-        "pushing {} to {}",
-        refs.join(", "),
-        input["repo"].as_str().unwrap_or("GitHub")
-    )
+    format!("pushing to {}", input["repo"].as_str().unwrap_or("GitHub"))
 }
