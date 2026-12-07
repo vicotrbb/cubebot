@@ -2,6 +2,7 @@
 pub(crate) mod browser;
 mod builtin;
 mod computer;
+mod loose;
 mod mcp;
 
 pub use builtin::edit_file;
