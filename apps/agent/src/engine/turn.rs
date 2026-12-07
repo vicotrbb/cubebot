@@ -362,9 +362,11 @@ fn offered(
             .filter(|tool| !(turn.task && tool.computer)),
     );
     for tool in tools.iter_mut() {
-        tool.deferred = defers && on_demand(&tool.name);
+        tool.deferred = on_demand(&tool.name);
     }
     connections.hold(tools.iter().filter(|tool| tool.deferred).cloned().collect());
+    // A provider that cannot defer gets the core only; find_tools loads the rest.
+    tools.retain(|tool| defers || !tool.deferred);
     tools.extend(connections.definitions(defers));
     tools
 }
@@ -389,7 +391,8 @@ fn on_demand(name: &str) -> bool {
             | "kb_delete"
             | "kb_attach"
     );
-    !name.contains("__") && (family || rare)
+    // Connection tools are added after this, so a `__` name here is an MCP server's.
+    name.contains("__") || family || rare
 }
 
 struct Session<'a, P> {
@@ -695,7 +698,7 @@ impl<P: Provider> Session<'_, P> {
         }
     }
 
-    /// Connection tools a search found join the context for the rest of the turn.
+    /// Tools a search found join the context for the rest of the turn.
     fn load(&self, context: &mut Context, call: &FunctionCall) -> Vec<String> {
         if self.turn.talk_only || call.name != crate::connections::FIND {
             return Vec::new();
@@ -707,7 +710,8 @@ impl<P: Provider> Session<'_, P> {
         if self.defers {
             return found.into_iter().map(|tool| tool.name).collect();
         }
-        for tool in found {
+        for mut tool in found {
+            tool.deferred = false;
             if !context.tools.iter().any(|loaded| loaded.name == tool.name) {
                 context.tools.push(tool);
             }
@@ -1207,13 +1211,35 @@ mod tests {
         let found = connections.search("schedule a routine");
         assert!(found.iter().any(|tool| tool.name == "routine_create"));
         assert!(found.iter().all(|tool| tool.deferred));
-        let plain = offered(&turn, Some(&registry), &Connections::new(None, &[]), false);
+    }
+
+    #[test]
+    fn a_provider_without_deferral_is_sent_the_core_and_find_tools_only() {
+        let turn: Turn = serde_json::from_value(serde_json::json!({
+            "turn": Uuid::nil(), "sequence": 1, "message": "hi", "instructions": "",
+            "provider": "openai", "model": "m", "api_key": "k", "context_window": 1000,
+            "summary": null, "history": [], "prior": [], "knowledge_base": true,
+            "team_manager": true, "creates": true,
+        }))
+        .unwrap();
+        let connections = Connections::new(None, &[]);
+        let plain = offered(&turn, Some(&Registry::with_desktop()), &connections, false);
+        let names: Vec<&str> = plain.iter().map(|tool| tool.name.as_str()).collect();
         assert!(plain.iter().all(|tool| !tool.deferred));
+        assert!(names.contains(&crate::connections::FIND) && names.contains(&"kb_search"));
+        assert!(!names.contains(&"routine_create") && !names.contains(&"kb_write"));
         assert!(
-            !plain
+            connections
+                .search("schedule a routine")
                 .iter()
-                .any(|tool| tool.name == crate::connections::FIND)
+                .any(|tool| tool.name == "routine_create")
         );
+    }
+
+    #[test]
+    fn mcp_server_tools_load_on_demand() {
+        assert!(on_demand("files__read") && on_demand("routine_create"));
+        assert!(!on_demand("bash") && !on_demand("kb_search"));
     }
 
     #[test]
