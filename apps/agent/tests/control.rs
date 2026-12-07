@@ -1069,3 +1069,52 @@ async fn old_tool_output_is_cleared_before_the_call_that_would_carry_it() {
     fake.drain(&mut child).await;
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[tokio::test]
+async fn a_provider_without_deferral_gets_rare_tools_only_after_find_tools() {
+    let search = json!({"query":"schedule a routine"});
+    let mut replies = vec![responses(
+        json!([{"type":"function_call","name":"find_tools","call_id":"c1","arguments":search.to_string()}]),
+        json!({"input_tokens":10,"output_tokens":2}),
+    )];
+    for text in ["Done.", "DONE", "[]"] {
+        replies.push(responses(
+            json!([{"type":"message","content":[{"type":"output_text","text":text}]}]),
+            json!({"input_tokens":10,"output_tokens":2}),
+        ));
+    }
+    let mut fake = fake(replies).await;
+    let root = root();
+    let mut child = spawn(&fake.origin, &root);
+    assert_eq!(fake.expect().await, json!({"type":"pull"}));
+    let id = Uuid::new_v4();
+    fake.deliver(turn(id, 1, "Remind me daily"));
+    let mut sequence = 1;
+    while fake.event(sequence).await["kind"] != "done" {
+        sequence += 1;
+    }
+    let names = |index: usize| -> Vec<String> {
+        fake.provider.lock().unwrap()[index]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let first = names(0);
+    assert!(first.iter().any(|name| name == "find_tools"));
+    assert!(first.iter().any(|name| name == "remember"));
+    assert!(!first.iter().any(|name| name.starts_with("routine_")));
+    assert!(names(1).iter().any(|name| name == "routine_create"));
+    let system = fake.provider.lock().unwrap()[0]["input"][0]["content"].clone();
+    assert!(
+        system
+            .as_str()
+            .unwrap()
+            .contains("load on demand: call find_tools")
+    );
+    assert_eq!(fake.expect().await, json!({"type":"pull"}));
+    fake.ack(id, 1..=sequence);
+    fake.drain(&mut child).await;
+    std::fs::remove_dir_all(root).unwrap();
+}

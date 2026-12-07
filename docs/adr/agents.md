@@ -523,7 +523,7 @@ Consequences: fine-grained restrictions require integration-specific support and
 
 ## Explicit tool search with on-demand discovery
 
-Accepted 2026-10-23. Amended 2026-11-05: native connection tools are found with `find_tools`, which loads the matching definitions for the rest of the turn; only it and the instructions' list of connected accounts start in context. MCP server tools are still offered up front.
+Accepted 2026-10-23. Amended 2026-11-05: native connection tools are found with `find_tools`, which loads the matching definitions for the rest of the turn; only it and the instructions' list of connected accounts start in context. Amended 2026-12-07: the rarely used built-in families (apps, routines, wakes, teams, the vault, creating agents and rooms, writing skills and the knowledge base) and every MCP server tool also wait behind `find_tools`, on every provider. A provider with native deferral (current Anthropic models) receives them marked for deferred loading and `find_tools` returns references; any other provider is sent only the core, and `find_tools` appends the found definitions to the tool list for the rest of the turn. The instructions name each MCP server so the agent knows to search for its tools.
 
 **Decision.** Expose a small core tool set and provide explicit tool search that remains available throughout execution. Agents search the eligible catalog and load relevant tool definitions on demand. The user selected this model and explicitly required tool search analogous to memory search on 2026-10-23.
 
@@ -539,7 +539,7 @@ Execution rechecks current authority and validates arguments against the applica
 
 Loaded definitions are bounded context material that can be released and resolved again. They are not automatically written into long-term memory. Tool search itself must remain accessible so an agent cannot lose the means to rediscover capabilities after compaction.
 
-**Rationale.** On-demand discovery adds a lookup step while keeping ordinary requests smaller as the installation's integrations grow. Alternative considered: include all granted tool schemas upfront. That simplifies initial exposure but grows context with the installation's integrations.
+**Rationale.** On-demand discovery adds a lookup step while keeping ordinary requests smaller as the installation's integrations grow. Alternative considered: include all granted tool schemas upfront. That simplifies initial exposure but grows context with the installation's integrations. Appending found definitions changes the tool list mid-turn, which costs an implicit prefix cache from that call on; that is one miss per search against sending every rare and MCP definition on every call, and its size per provider is unmeasured. Exposing connections as a command-line tool inside the sandbox was considered on 2026-12-07 and not adopted, because any program the agent runs could then read connected accounts without the model choosing each call.
 
 **Open details.** Exact core set; search interface and ranking; catalog freshness; definition-loading mechanics for each provider; per-lane definition budgets and eviction; and discovery diagnostics.
 

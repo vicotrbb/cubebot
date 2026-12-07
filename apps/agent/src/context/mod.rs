@@ -268,7 +268,7 @@ fn system(tools: &[Tool], instructions: &str) -> String {
     if has(|name| name == "computer" || name.starts_with("browser_")) {
         system = format!("{system}\n\n{DESKTOP}");
     }
-    if has(|name| name == "skill_create") {
+    if has(|name| name == "load_skill") {
         system = format!("{system}\n\n{SKILLS}");
     }
     if has(|name| name == "send_attachment") {
@@ -280,10 +280,7 @@ fn system(tools: &[Tool], instructions: &str) -> String {
     if has(|name| name == "task_item") {
         system = format!("{system}\n\n{TASK}");
     }
-    if tools
-        .iter()
-        .any(|tool| tool.deferred && !tool.name.contains("__"))
-    {
+    if has(|name| name == crate::connections::FIND) {
         system = format!("{system}\n\n{DEFERRED}");
     }
     format!("{system}\n\n{instructions}")
@@ -569,7 +566,7 @@ mod tests {
     }
 
     #[test]
-    fn tools_held_for_later_are_named_once_in_the_instructions() {
+    fn tools_held_for_later_are_named_whenever_find_tools_is_offered() {
         let tool = |name: &str, deferred: bool| Tool {
             name: name.into(),
             description: String::new(),
@@ -579,7 +576,6 @@ mod tests {
             deferred,
         };
         assert!(!system(&[tool("bash", false)], "x").contains(DEFERRED));
-        assert!(!system(&[tool("gmail__send", true)], "x").contains(DEFERRED));
-        assert!(system(&[tool("routine_create", true)], "x").contains(DEFERRED));
+        assert!(system(&[tool(crate::connections::FIND, false)], "x").contains(DEFERRED));
     }
 }
