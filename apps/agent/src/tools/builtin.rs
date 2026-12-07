@@ -181,7 +181,7 @@ pub(super) fn tools() -> Vec<Box<dyn Tool>> {
     });
     vec![
         tool("bash", format!("Execute a command using /bin/bash --noprofile --norc in the persistent workspace. The result includes the exit status as code; run programs directly without appending echo $? which masks that status. {RETAINED} Each call starts in the workspace with a fresh shell: exported variables, PATH included, carry over to later calls, but cd and unexported variables do not, so chain those with && in one call. After an installer adds itself to a shell profile, source the line it added once, such as `. ~/.cargo/env`; delete .cubebot-tool-output/env to reset the environment. A call stops after timeout seconds, {DEFAULT_SECONDS} unless you set it, at most {MOST_SECONDS}; background jobs stop when it ends, so start a server with `setsid server > server.log 2>&1 &`. Calls in one response run in parallel. Prefer read_file, edit_file, grep and glob over cat, sed, grep and find. Check exit status and verify results. Cancellation cannot undo effects. Never blindly repeat uncertain effects."),
-            json!({"command":text,"timeout":count("Seconds before the call stops; null for the default."),"verify":{"type":"boolean","description":"True when this command checks a change you made: the project's tests, build, type checker or linter. After you change code, a verify call must pass before you finish."}}), bash, false),
+            json!({"command":text,"timeout":count("Seconds before the call stops; null for the default."),"verify":{"type":"boolean","description":"True when this command checks a change you made: the project's tests, build, type checker or linter. After you change code, a verify call must pass before you finish. It runs with pipefail, so a failing stage fails the whole pipeline."}}), bash, false),
         tool("read_file", format!("Read a text file with line numbers, as `number<TAB>line`. Relative paths start at the workspace. Reads up to {READ_LINES} lines from offset (1 when null), and stops sooner at about 14 KB, saying where to continue. Read a file before you edit it, and read only the part you need of a long one. The line numbers are not part of the file."),
             json!({"path":text,"offset":count("The first line to read, from 1; null for the start."),"limit":count("How many lines to read; null for as many as fit.")}), read_file, false),
         tool("write_file", "Create a file, or replace one entirely, creating parent directories. To change part of an existing file use edit_file instead; read a file before replacing it.".into(),
@@ -228,23 +228,32 @@ struct Command {
     command: String,
     #[serde(default)]
     timeout: Option<u64>,
-    /// Read by the turn's completion check, not by the shell.
+    /// Read by the turn's completion check; a check's pipeline fails when any stage fails.
     #[serde(default)]
-    #[allow(dead_code)]
     verify: bool,
 }
 fn bash(input: &Value) -> Result<Planned, String> {
     let Command {
-        command, timeout, ..
+        command,
+        timeout,
+        verify,
     } = parse(input)?;
     let seconds = timeout.unwrap_or(DEFAULT_SECONDS);
     if !(1..=MOST_SECONDS).contains(&seconds) {
         return Err("timeout is 1 to 3600 seconds".into());
     }
     Ok(Planned {
-        job: shell(&format!("{KEEP_ENV}{}", argument(&command)?), &[]),
+        job: shell(
+            &format!("{KEEP_ENV}{}{}", pipefail(verify), argument(&command)?),
+            &[],
+        ),
         limit: Duration::from_secs(seconds),
     })
+}
+
+/// So `cargo test 2>&1 | tail` cannot pass as a check while the tests fail.
+fn pipefail(verify: bool) -> &'static str {
+    if verify { "set -o pipefail; " } else { "" }
 }
 
 #[derive(Deserialize)]
@@ -555,6 +564,15 @@ mod tests {
             next.starts_with(&format!("x-cubebot-call: {second}\n")),
             "{next}"
         );
+        std::fs::remove_dir_all(&sandbox.workspace).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_piped_check_fails_when_an_earlier_stage_fails() {
+        let sandbox = super::super::tests::sandbox();
+        let piped = |verify| json!({"command":"false | tail -n 1","timeout":null,"verify":verify});
+        assert_eq!(run(&sandbox, "bash", piped(true)).await.0, Some(1));
+        assert_eq!(run(&sandbox, "bash", piped(false)).await.0, Some(0));
         std::fs::remove_dir_all(&sandbox.workspace).unwrap();
     }
 

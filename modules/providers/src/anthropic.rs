@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use std::collections::VecDeque;
 
 const VERSION: &str = "2026-10-21";
+const THINKING_BINDING: &str = "thinking-binding-controls-2026-08-01";
 
 const PRICES: crate::prices::Columns = crate::prices::Columns {
     input: &["Base input tokens"],
@@ -147,11 +148,11 @@ impl Provider for Anthropic {
                 .join("messages")
                 .map_err(|error| Error::Configuration(Some(error.into())))?;
             let body = body(request, self.dialect.native)?;
-            crate::send(
-                self.authorized(self.http.post(url), request.key)
-                    .json(&body),
-            )
-            .await
+            let mut post = self.authorized(self.http.post(url), request.key);
+            if body.get("thinking").is_some() {
+                post = post.header("anthropic-beta", THINKING_BINDING);
+            }
+            crate::send(post.json(&body)).await
         })
     }
 }
@@ -191,6 +192,11 @@ fn body(request: &Request, native: bool) -> Result<Value, Error> {
     if let Some(effort) = request.effort.filter(|_| native) {
         body["output_config"] = json!({"effort":effort});
     }
+    if native && binds_thinking(request.model) {
+        // Masking and compaction rewrite history before replayed thinking; the API drops those blocks instead of a 400.
+        body["thinking"] =
+            json!({"type":"adaptive","block_binding":{"prefix_mismatch_behavior":"drop_block"}});
+    }
     if !request.tools.is_empty() {
         body["tools"] = if native {
             native_tools(request.tools)
@@ -205,6 +211,22 @@ fn body(request: &Request, native: bool) -> Result<Value, Error> {
         };
     }
     Ok(body)
+}
+
+/// Models that bind thinking blocks to the history before them; each already thinks adaptively by default.
+/// shortcut: a named list, add each new model that binds its thinking blocks.
+fn binds_thinking(model: &str) -> bool {
+    [
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
+        "claude-fable-5-1",
+        "claude-fable-5-2",
+        "claude-mythos-5-1",
+        "claude-mythos-5-2",
+    ]
+    .iter()
+    .any(|binding| model.starts_with(binding))
 }
 
 fn messages(request: &Request, native: bool) -> Vec<Value> {
@@ -598,6 +620,39 @@ mod tests {
             .as_array()
             .unwrap()
             .clone()
+    }
+
+    #[test]
+    fn rewritten_history_drops_bound_thinking_instead_of_failing() {
+        let request = |model| Request {
+            model,
+            key: "",
+            system: "",
+            messages: &[],
+            tools: &[],
+            tools_disabled: false,
+            effort: None,
+            max_output_tokens: Some(1),
+            anchor: None,
+        };
+        assert_eq!(
+            body(&request("claude-opus-5-5"), true).unwrap()["thinking"],
+            json!({"type":"adaptive","block_binding":{"prefix_mismatch_behavior":"drop_block"}})
+        );
+        // Older models would start thinking or refuse adaptive; other endpoints do not know the field.
+        for (model, native) in [
+            ("claude-opus-4-8", true),
+            ("claude-haiku-4-5", true),
+            ("claude-sonnet-5-5", false),
+        ] {
+            assert!(
+                body(&request(model), native)
+                    .unwrap()
+                    .get("thinking")
+                    .is_none(),
+                "{model}"
+            );
+        }
     }
 
     #[test]
