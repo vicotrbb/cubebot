@@ -61,7 +61,9 @@ async fn an_agent_asks_for_an_agent_and_its_team_and_a_person_approves_them_in_o
     let child = spawn_native_text(&origin, &provider);
 
     settled(&work, &admin, agent, 1).await;
-    assert!(model.requests()[0].to_string().contains("agent_create"));
+    // This provider cannot defer, so creation tools wait behind find_tools.
+    let first = model.requests()[0].to_string();
+    assert!(first.contains("find_tools") && first.contains("creating agents and rooms"));
     let pending = work.pending_creations(AgentId(agent)).await.unwrap();
     assert_eq!(pending.len(), 2);
     let request = |kind: &str| pending.iter().find(|p| p.kind == kind).unwrap().id;
