@@ -1,3 +1,0 @@
-# Plans
-
-Ship the thing.

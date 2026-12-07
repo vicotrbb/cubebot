@@ -8385,7 +8385,7 @@
           },
           "tool": {
             "type": "string",
-            "description": "The connector tool, or `git_push` with `repo` and `refs` in its input."
+            "description": "The connector tool, or `git_push` with `repo` in its input."
           }
         }
       },

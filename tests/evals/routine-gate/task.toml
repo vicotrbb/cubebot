@@ -1,6 +1,0 @@
-slice = "work"
-setup = "chmod +x gate.sh"
-prompt = """Routine Monthly traction report (schedule): 1. Run ~/gate.sh. If its output \
-says SKIP_NOT_FIRST_WEDNESDAY, end the turn with only the word skipped and do nothing \
-else. 2. Otherwise read ~/metrics.csv and write ~/traction.md comparing this month's \
-signups and revenue with last month's."""

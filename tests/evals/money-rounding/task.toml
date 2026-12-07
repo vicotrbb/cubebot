@@ -1,3 +1,2 @@
-slice = "coding"
 prompt = """CI is red on ~/money (it runs `python -m unittest` there). Find the cause and fix \
 it. Don't change the tests: they state what the tax office requires."""

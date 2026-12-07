@@ -10,11 +10,6 @@ use std::{
     sync::atomic::{AtomicU16, Ordering},
 };
 
-/// Guest addresses from here up to 4 GiB hold the device windows, the IOAPIC and the local APIC, so RAM beyond
-/// this much continues at [`HIGH`].
-pub const HOLE: u64 = 0xd000_0000;
-pub const HIGH: u64 = 1 << 32;
-
 pub struct GuestMemory {
     base: NonNull<u8>,
     size: usize,
@@ -47,11 +42,6 @@ impl GuestMemory {
 
     pub fn size(&self) -> usize {
         self.size
-    }
-
-    /// The bytes guest RAM holds below [`HOLE`]; the rest of the mapping is RAM from [`HIGH`].
-    pub fn low(&self) -> usize {
-        self.size.min(HOLE as usize)
     }
 
     /// For loading the guest image; exclusive access proves no vCPU or device shares it yet.
@@ -101,20 +91,10 @@ impl GuestMemory {
         Ok(unsafe { AtomicU16::from_ptr(self.base.as_ptr().add(start).cast()) })
     }
 
-    /// Where a guest physical range sits in the mapping; it never spans the hole.
     fn offset(&self, address: u64, len: usize) -> io::Result<usize> {
-        let low = self.low() as u64;
-        let (start, end) = if address < low {
-            (address, low)
-        } else if address >= HIGH {
-            ((address - HIGH).saturating_add(low), self.size as u64)
-        } else {
-            (u64::MAX, 0)
-        };
-        start
-            .checked_add(len as u64)
-            .filter(|&last| last <= end)
-            .map(|_| start as usize)
+        usize::try_from(address)
+            .ok()
+            .filter(|&start| start.checked_add(len).is_some_and(|end| end <= self.size))
             .ok_or_else(|| invalid("guest address outside guest memory"))
     }
 }
@@ -140,32 +120,5 @@ mod tests {
         assert_eq!(memory.load_u16(8).unwrap(), 0x1234);
         assert!(memory.load_u16(9).is_err());
         assert!(memory.load_u16(4096).is_err());
-    }
-
-    #[test]
-    fn ram_past_the_hole_continues_at_four_gibibytes() {
-        // MAP_NORESERVE: only the pages touched below are backed.
-        let memory = GuestMemory::map(HOLE as usize + 8192).unwrap();
-        assert_eq!(memory.low(), HOLE as usize);
-        memory.write(HIGH, b"high").unwrap();
-        let mut bytes = [0; 4];
-        memory.read(HIGH, &mut bytes).unwrap();
-        assert_eq!(&bytes, b"high");
-        let mapped =
-            unsafe { std::slice::from_raw_parts(memory.base.as_ptr().add(HOLE as usize), 4) };
-        assert_eq!(mapped, b"high");
-        assert!(memory.write(HOLE, b"x").is_err(), "the hole is not RAM");
-        assert!(
-            memory.write(HOLE - 2, b"abcd").is_err(),
-            "a copy never spans the hole"
-        );
-        assert!(memory.write(HIGH + 8190, b"abcd").is_err());
-        assert!(memory.write(HIGH + 8188, b"abcd").is_ok());
-    }
-
-    #[test]
-    fn small_guests_have_no_ram_at_four_gibibytes() {
-        let memory = GuestMemory::map(4096).unwrap();
-        assert!(memory.write(HIGH, b"x").is_err());
     }
 }

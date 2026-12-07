@@ -183,7 +183,7 @@ async fn a_send_runs_once_and_only_after_a_person_approves_that_exact_call() {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "requires isolated PostgreSQL; run just integration"]
-async fn a_push_names_its_bash_call_and_the_same_push_goes_ahead_once_approved() {
+async fn a_push_names_its_bash_call_and_pushes_to_that_repo_go_ahead_once_approved() {
     let f = fixture().await;
     let (_, work, admin, agent) = native_chat_setup(&f, "Push the fix").await;
     let turn = sqlx::query_scalar!(
@@ -220,14 +220,12 @@ async fn a_push_names_its_bash_call_and_the_same_push_goes_ahead_once_approved()
         epoch: 0,
         version: 0,
     };
-    let refs =
-        json!({"repo": "acme/api", "refs": [{"ref": "refs/heads/fix", "old": "0", "new": "a"}]});
     let push = |call: Uuid| ActionAsk {
         turn: None,
         call,
         connection,
         tool: "git_push".into(),
-        input: refs.clone(),
+        input: json!({"repo": "acme/api"}),
     };
     assert!(
         work.action_gate(&actor, &push(Uuid::new_v4()))
@@ -254,23 +252,37 @@ async fn a_push_names_its_bash_call_and_the_same_push_goes_ahead_once_approved()
         .unwrap();
     let message = woke(&f.pool, agent).await;
     assert!(
-        message
-            .contains("approved pushing refs/heads/fix to acme/api. Run the same git push again"),
+        message.contains("approved pushing to acme/api. Run git push again"),
         "{message}"
     );
     assert!(
         work.run_approved(&actor, request).await.unwrap().is_err(),
         "a push runs by pushing again, not through run_approved"
     );
-    let retry = Uuid::new_v4();
+    for retry in [Uuid::new_v4(), Uuid::new_v4()] {
+        assert_eq!(
+            work.action_gate(&actor, &push(retry)).await.unwrap(),
+            Ok(ActionGate::Approved),
+            "every push to that repo goes ahead while the approval lasts"
+        );
+    }
+    let second = Uuid::new_v4();
+    sqlx::query!(
+        "INSERT INTO turn_events (turn_id, sequence, payload) VALUES ($1, 2, $2)",
+        turn,
+        json!({"kind": "tool_call", "id": second, "name": "bash", "input": {"command": "git push web"}}),
+    )
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let other = ActionAsk {
+        input: json!({"repo": "acme/web"}),
+        ..push(second)
+    };
     assert_eq!(
-        work.action_gate(&actor, &push(retry)).await.unwrap(),
-        Ok(ActionGate::Approved)
-    );
-    assert_eq!(
-        work.action_gate(&actor, &push(bash)).await.unwrap(),
+        work.action_gate(&actor, &other).await.unwrap(),
         Ok(ActionGate::Asked),
-        "the approval was used up; the original call stays asked"
+        "another repository asks again"
     );
     f.task.abort();
 }

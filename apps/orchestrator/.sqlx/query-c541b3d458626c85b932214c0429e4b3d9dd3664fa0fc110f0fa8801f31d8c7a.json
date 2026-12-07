@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO turn_events (turn_id, sequence, payload) VALUES ($1, 2, $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c541b3d458626c85b932214c0429e4b3d9dd3664fa0fc110f0fa8801f31d8c7a"
+}

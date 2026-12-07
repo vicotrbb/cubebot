@@ -40,7 +40,7 @@ pub struct Progress {
 pub struct ActionRequest {
     /// The connection's slug.
     pub connection: String,
-    /// The connector tool, or `git_push` with `repo` and `refs` in its input.
+    /// The connector tool, or `git_push` with `repo` in its input.
     pub tool: String,
     /// The agent's arguments: untrusted text to show, never markup.
     #[schema(value_type = Object)]

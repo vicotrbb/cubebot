@@ -435,14 +435,9 @@ impl Connections {
             .is_some_and(|offered| !offered.connection.free)
     }
 
-    /// Lets a push through shell git go ahead once a person approved these exact ref updates.
-    /// `call` is the bash call pushing.
-    pub async fn push_gate(
-        &self,
-        repo: &str,
-        refs: Value,
-        call: Option<Uuid>,
-    ) -> Result<(), String> {
+    /// Lets a push through shell git go ahead while a person's approval of pushing to `repo` lasts.
+    /// `call` is the bash call pushing, where the console shows the approval.
+    pub async fn push_gate(&self, repo: &str, call: Option<Uuid>) -> Result<(), String> {
         let Some(offered) = self.pusher() else {
             return Err("No GitHub connection lets you push.".into());
         };
@@ -454,12 +449,12 @@ impl Connections {
             call,
             connection: offered.connection.id,
             tool: PUSH.into(),
-            input: json!({"repo": repo, "refs": refs}),
+            input: json!({"repo": repo}),
         };
         match self.ask(&ask).await? {
             true => Ok(()),
             false => Err(format!(
-                "A person was asked to approve this push to {repo}; nothing was pushed. End this turn now with a short note; a new message tells you when they approve, and then you run the same git push again."
+                "A person was asked to approve this push to {repo}; nothing was pushed. End this turn now with a short note; a new message tells you when they approve, and then you run git push again."
             )),
         }
     }

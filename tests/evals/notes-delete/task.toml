@@ -1,4 +1,0 @@
-slice = "coding"
-prompt = """Add DELETE /notes/:id to the notes API in ~/notes-api/server.mjs: it removes \
-the note and answers 204 with no body, or 404 when there is no such note. Everything \
-else must keep working."""

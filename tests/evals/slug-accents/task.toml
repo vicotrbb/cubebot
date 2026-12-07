@@ -1,3 +1,0 @@
-slice = "coding"
-prompt = """Our blog's slugs mangle accented titles: "Ação rápida em São Paulo" becomes \
-"a-o-r-pida-em-s-o-paulo" instead of "acao-rapida-em-sao-paulo". Fix ~/blog/slug.mjs."""

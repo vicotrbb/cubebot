@@ -1,4 +1,0 @@
-slice = "work"
-prompt = """From ~/meetings/transcript.txt, write ~/meetings/actions.json: a JSON array of \
-{"owner", "task", "due"} for every action item agreed in the call, with owner as the \
-person's first name and due as YYYY-MM-DD, or null when no date was agreed."""

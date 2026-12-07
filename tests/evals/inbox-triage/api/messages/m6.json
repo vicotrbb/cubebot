@@ -1,7 +1,0 @@
-{
-  "id": "m6",
-  "from": "Security <security@bank.example>",
-  "subject": "Your password was changed",
-  "date": "2025-12-01",
-  "body": "Your password was changed today. If this was you, no action is needed."
-}
