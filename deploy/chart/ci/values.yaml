@@ -11,14 +11,6 @@ ingress:
 sandbox:
   dns: [10.96.0.10]
   networkPolicy:
-    ingressController:
-      namespaceSelector:
-        matchLabels:
-          kubernetes.io/metadata.name: traefik
-      podSelector:
-        matchLabels:
-          app.kubernetes.io/name: traefik
-      port: 8443
     privateDestinations:
       - cidr: 192.168.1.20/32
         ports: [8123]

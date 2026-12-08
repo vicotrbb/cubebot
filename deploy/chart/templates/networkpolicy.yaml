@@ -1,5 +1,4 @@
 {{- $policy := .Values.sandbox.networkPolicy }}
-{{- $controller := $policy.ingressController }}
 # Sandboxes accept nothing and reach only DNS, the orchestrator's control port, the outside and
 # the private destinations an administrator granted.
 apiVersion: networking.k8s.io/v1
@@ -39,14 +38,6 @@ spec:
       ports:
         - protocol: TCP
           port: 8443
-    {{- if $controller.podSelector }}
-    - to:
-        - namespaceSelector: {{- toYaml $controller.namespaceSelector | nindent 12 }}
-          podSelector: {{- toYaml $controller.podSelector | nindent 12 }}
-      ports:
-        - protocol: TCP
-          port: {{ $controller.port }}
-    {{- end }}
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0

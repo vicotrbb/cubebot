@@ -80,7 +80,7 @@ The orchestrator and the web console meet the `restricted` Pod Security profile:
 
 ### Upgrading from 0.1.15
 
-The chart no longer takes `controlOrigin` or `controlCA`; drop them from your values. After the upgrade, every running agent drains and restarts once onto the control port, keeping its workspace; until all have, keep `sandbox.networkPolicy.ingressController` so agents started before still reach the orchestrator through the ingress, then remove it. The orchestrator, the web console and PostgreSQL each restart once.
+The chart no longer takes `controlOrigin` or `controlCA`; drop them from your values. Upgrade to a 0.7 chart first and let every running agent drain and restart once onto the control port, keeping its workspace: later charts no longer let agents started before reach the orchestrator through the ingress, and `sandbox.networkPolicy.ingressController` is gone. The orchestrator, the web console and PostgreSQL each restart once.
 
 ### Operations
 
