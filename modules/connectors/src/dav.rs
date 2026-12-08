@@ -551,8 +551,8 @@ async fn listed(cx: &Context, input: Value, kind: &Kind) -> Result<Value, Error>
         .map(|(url, entry)| {
             json!({
                 "href": url.as_str(),
-                "name": entry.text("displayname").map(clip),
-                "color": entry.text("calendar-color").map(clip),
+                "name": entry.text("displayname").map(|text| crate::clip(text, LONGEST, "")),
+                "color": entry.text("calendar-color").map(|text| crate::clip(text, LONGEST, "")),
             })
         })
         .collect();
@@ -832,10 +832,6 @@ fn etag(response: &Response) -> Option<&str> {
     response.headers().get(header::ETAG)?.to_str().ok()
 }
 
-fn clip(text: &str) -> String {
-    text.chars().take(LONGEST).collect()
-}
-
 pub(crate) fn escape_xml(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -888,7 +884,7 @@ fn unescape(value: &str) -> String {
             None => (),
         }
     }
-    clip(&text)
+    crate::clip(&text, LONGEST, "")
 }
 
 /// The top-level content lines of each VEVENT of an iCalendar text, leaving out nested
@@ -918,11 +914,11 @@ pub(crate) fn vevents(ics: &str) -> Vec<Vec<Line>> {
 /// The descriptive fields of an event; [`crate::recurrence`] adds its times.
 pub(crate) fn field(event: &mut Value, line: &Line) {
     let (key, value) = match line.name.as_str() {
-        "UID" => ("uid", json!(clip(&line.value))),
+        "UID" => ("uid", json!(crate::clip(&line.value, LONGEST, ""))),
         "SUMMARY" => ("summary", json!(unescape(&line.value))),
         "LOCATION" => ("location", json!(unescape(&line.value))),
         "DESCRIPTION" => ("description", json!(unescape(&line.value))),
-        "RRULE" => ("repeats", json!(clip(&line.value))),
+        "RRULE" => ("repeats", json!(crate::clip(&line.value, LONGEST, ""))),
         _ => return,
     };
     event[key] = value;

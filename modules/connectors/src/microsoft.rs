@@ -3,7 +3,7 @@
 //! code, so no secret or redirect address is needed.
 use crate::{
     Account, Answer, Auth, Category, Connector, Context, Credential, Error, Event, EventSpec,
-    Field, FieldKind, Level, Manifest, OAuth2, Poll, Product, Risk, Scope, Step, ToolSpec,
+    Field, FieldKind, Level, Manifest, OAuth2, Poll, Product, Risk, Scope, Step, ToolSpec, encode,
 };
 use base64::Engine;
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, TimeZone};
@@ -542,18 +542,6 @@ async fn todo(cx: &Context, tool: &str, input: Value) -> Result<Value, Error> {
     }
 }
 
-/// Percent-encodes everything outside `keep` and the unreserved characters.
-fn encode(text: &str, keep: &[u8]) -> String {
-    text.bytes()
-        .map(
-            |b| match b.is_ascii_alphanumeric() || b"-_.~".contains(&b) || keep.contains(&b) {
-                true => char::from(b).to_string(),
-                false => format!("%{b:02X}"),
-            },
-        )
-        .collect()
-}
-
 /// A path segment, such as a message id.
 fn part(text: &str) -> String {
     encode(text, b"")
@@ -570,12 +558,6 @@ fn query(pairs: &[(&str, &str)]) -> String {
 
 fn limit(limit: Option<u8>, default: u8) -> String {
     limit.unwrap_or(default).clamp(1, 100).to_string()
-}
-
-fn bounded(text: &str) -> (String, bool) {
-    let mut chars = text.chars();
-    let kept: String = chars.by_ref().take(LONGEST_TEXT).collect();
-    (kept, chars.next().is_some())
 }
 
 fn list(answer: &Value, compact: fn(&Value) -> Value) -> Vec<Value> {
@@ -659,15 +641,15 @@ async fn mail_read(cx: &Context, input: Value) -> Result<Value, Error> {
         let found = cx.json(cx.get(&url)?).await?;
         attachments = found["value"].clone();
     }
-    let (body, truncated) = bounded(message["body"]["content"].as_str().unwrap_or_default());
+    let body = message["body"]["content"].as_str().unwrap_or_default();
     Ok(json!({
         "subject": message["subject"],
         "from": message["from"]["emailAddress"],
         "to": addresses(&message["toRecipients"]),
         "cc": addresses(&message["ccRecipients"]),
         "received": message["receivedDateTime"],
-        "body": body,
-        "truncated": truncated,
+        "body": crate::clip(body, LONGEST_TEXT, ""),
+        "truncated": body.chars().nth(LONGEST_TEXT).is_some(),
         "attachments": attachments,
         "link": message["webLink"],
     }))
@@ -1157,8 +1139,10 @@ async fn files_read(cx: &Context, input: Value) -> Result<Value, Error> {
     });
     match std::str::from_utf8(&bytes) {
         Ok(text) if texty => {
-            let (text, truncated) = bounded(text);
-            Ok(json!({"name": name, "text": text, "truncated": truncated}))
+            let truncated = text.chars().nth(LONGEST_TEXT).is_some();
+            Ok(
+                json!({"name": name, "text": crate::clip(text, LONGEST_TEXT, ""), "truncated": truncated}),
+            )
         }
         _ => Ok(crate::file(name, kind, &bytes)),
     }

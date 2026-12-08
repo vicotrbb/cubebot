@@ -310,7 +310,11 @@ async fn read(cx: &Context, input: Value) -> Result<Value, Error> {
     let found = &data["issue"];
     let mut shown = summary(found);
     shown["created"] = found["createdAt"].clone();
-    shown["description"] = json!(cut(found["description"].as_str().unwrap_or_default(), TEXT));
+    shown["description"] = json!(crate::clip(
+        found["description"].as_str().unwrap_or_default(),
+        TEXT,
+        "…"
+    ));
     shown["comments"] = found["comments"]["nodes"]
         .as_array()
         .into_iter()
@@ -319,18 +323,11 @@ async fn read(cx: &Context, input: Value) -> Result<Value, Error> {
             json!({
                 "author": comment["user"]["name"],
                 "created": comment["createdAt"],
-                "body": cut(comment["body"].as_str().unwrap_or_default(), COMMENT),
+                "body": crate::clip(comment["body"].as_str().unwrap_or_default(), COMMENT, "…"),
             })
         })
         .collect();
     Ok(shown)
-}
-
-fn cut(text: &str, longest: usize) -> String {
-    match text.char_indices().nth(longest) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text.to_owned(),
-    }
 }
 
 async fn create(cx: &Context, input: Value) -> Result<Value, Error> {
@@ -501,7 +498,11 @@ fn summary_of(issue: &Value, comment: Option<&Value>) -> Value {
     let mut data =
         json!({"issue": issue["identifier"], "title": issue["title"], "url": issue["url"]});
     if let Some(comment) = comment {
-        data["comment"] = json!(cut(comment["body"].as_str().unwrap_or_default(), COMMENT));
+        data["comment"] = json!(crate::clip(
+            comment["body"].as_str().unwrap_or_default(),
+            COMMENT,
+            "…"
+        ));
         data["comment_url"] = comment["url"].clone();
     }
     data

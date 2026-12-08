@@ -1,5 +1,5 @@
 //! Gmail (https://developers.google.com/gmail/api/reference/rest).
-use super::{BASE64URL, LONGEST_TEXT, at, clip, decode};
+use super::{BASE64URL, LONGEST_TEXT, at, decode};
 use crate::{Context, Error, Event};
 use base64::Engine;
 use futures_util::future::try_join_all;
@@ -162,7 +162,7 @@ fn message(message: &Value) -> Result<Value, Error> {
         "subject": header(payload, "Subject"),
         "date": header(payload, "Date"),
         "labels": message["labelIds"],
-        "text": clip(&text, LONGEST_TEXT),
+        "text": crate::clip(&text, LONGEST_TEXT, "…"),
         "attachments": parts.files,
     }))
 }
@@ -383,7 +383,7 @@ fn received(message: Value) -> Event {
     Event {
         kind: "mail.received",
         id: message["id"].as_str().unwrap_or_default().to_owned(),
-        summary: clip(&format!("{from}: {subject}"), 200),
+        summary: crate::clip(&format!("{from}: {subject}"), 200, "…"),
         data: message,
     }
 }

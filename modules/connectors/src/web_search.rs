@@ -161,7 +161,7 @@ async fn search(cx: &Context, input: Value) -> Result<Value, Error> {
             json!({
                 "title": result["title"],
                 "url": result["url"],
-                "snippet": crate::github::clip(text, LONGEST_SNIPPET),
+                "snippet": crate::clip(text, LONGEST_SNIPPET, crate::CUT),
             })
         })
         .collect();

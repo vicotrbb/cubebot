@@ -265,7 +265,7 @@ async fn read_card(cx: &Context, input: Value) -> Result<Value, Error> {
         .json(request(cx, Method::GET, &path)?.query(&query))
         .await?;
     let mut shown = card(&found);
-    shown["description"] = json!(clip(text(&found["desc"])));
+    shown["description"] = json!(crate::clip(text(&found["desc"]), LONGEST, crate::CUT));
     shown["archived"] = found["closed"].clone();
     shown["board"] = found["idBoard"].clone();
     shown["list"] = found["idList"].clone();
@@ -333,13 +333,6 @@ fn text(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
 }
 
-fn clip(text: &str) -> String {
-    match text.char_indices().nth(LONGEST) {
-        Some((end, _)) => format!("{}\n…[cut short]", &text[..end]),
-        None => text.into(),
-    }
-}
-
 fn each(list: &Value, shown: impl Fn(&Value) -> Value) -> Vec<Value> {
     list.as_array().into_iter().flatten().map(shown).collect()
 }
@@ -364,7 +357,7 @@ fn comment(action: &Value) -> Value {
     json!({
         "author": action["memberCreator"]["username"],
         "date": action["date"],
-        "text": clip(text(&action["data"]["text"])),
+        "text": crate::clip(text(&action["data"]["text"]), LONGEST, crate::CUT),
     })
 }
 

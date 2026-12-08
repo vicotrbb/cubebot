@@ -5,7 +5,7 @@
 //! https://docs.discord.com/developers/quick-start/getting-started.
 use crate::{
     Account, Answer, Auth, Category, Connector, Context, Error, Event, EventSpec, Field, FieldKind,
-    Level, Manifest, Poll, Risk, Step, ToolSpec,
+    Level, Manifest, Poll, Risk, Step, ToolSpec, encode,
 };
 use reqwest::{Method, RequestBuilder, header::AUTHORIZATION};
 use serde::Deserialize;
@@ -318,22 +318,10 @@ async fn react(cx: &Context, input: Value) -> Result<Value, Error> {
     }
     let path = format!(
         "/channels/{channel}/messages/{message}/reactions/{}/@me",
-        encoded(emoji)
+        encode(emoji, b"")
     );
     cx.json(api(cx, Method::PUT, &path)?).await?;
     Ok(json!({"reacted": true}))
-}
-
-/// Percent-encodes everything but unreserved characters, as Discord wants emoji in paths.
-fn encoded(text: &str) -> String {
-    text.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                char::from(b).to_string()
-            }
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
 }
 
 /// The newer of two snowflakes, which order as numbers.
@@ -596,7 +584,7 @@ mod tests {
         assert_eq!(reacted, json!({"reacted": true}));
         fixture.finish().await;
         assert_eq!(
-            encoded("party:41771983429993937"),
+            encode("party:41771983429993937", b""),
             "party%3A41771983429993937"
         );
     }

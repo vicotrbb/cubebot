@@ -314,7 +314,7 @@ async fn download(cx: &Context, input: Value) -> Result<Value, Error> {
     let name = wanted.rsplit('/').next().unwrap_or("file");
     match String::from_utf8(bytes) {
         Ok(text) if !text.contains('\0') => {
-            Ok(json!({"path": wanted, "text": clip(&text, LONGEST)}))
+            Ok(json!({"path": wanted, "text": crate::clip(&text, LONGEST, crate::CUT)}))
         }
         Ok(text) => Ok(crate::file(name, None, text.as_bytes())),
         Err(binary) => Ok(crate::file(name, None, binary.as_bytes())),
@@ -373,13 +373,6 @@ fn entry(metadata: &Value) -> Value {
         "size": metadata["size"],
         "modified": metadata["server_modified"],
     })
-}
-
-fn clip(text: &str, longest: usize) -> String {
-    match text.char_indices().nth(longest) {
-        Some((end, _)) => format!("{}\n…[cut short]", &text[..end]),
-        None => text.into(),
-    }
 }
 
 #[cfg(test)]

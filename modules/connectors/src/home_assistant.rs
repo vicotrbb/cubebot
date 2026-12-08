@@ -183,10 +183,7 @@ impl Connector for HomeAssistant {
 
 /// A request to `/api/<path>` on the configured server, with the token.
 fn api(cx: &Context, method: Method, path: &str) -> Result<RequestBuilder, Error> {
-    let server = cx
-        .setting("url")
-        .ok_or_else(|| Error::Invalid("the connection has no server address".into()))?;
-    let url = format!("{}/api/{path}", server.trim_end_matches('/'));
+    let url = format!("{}/api/{path}", cx.server()?);
     Ok(cx.request(method, &url)?.bearer_auth(cx.token()?))
 }
 

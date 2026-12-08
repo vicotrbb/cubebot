@@ -1,6 +1,6 @@
 //! Google Sheets (https://developers.google.com/sheets/api/reference/rest) and Google Docs
 //! (https://developers.google.com/docs/api/reference/rest).
-use super::{LONGEST_TEXT, at, clip, id};
+use super::{LONGEST_TEXT, at, id};
 use crate::{Context, Error};
 use reqwest::Method;
 use serde::Deserialize;
@@ -106,7 +106,7 @@ async fn docs_read(cx: &Context, input: Value) -> Result<Value, Error> {
     Ok(json!({
         "id": found["documentId"],
         "title": found["title"],
-        "text": clip(&text, LONGEST_TEXT),
+        "text": crate::clip(&text, LONGEST_TEXT, "…"),
     }))
 }
 

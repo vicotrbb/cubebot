@@ -213,7 +213,7 @@ fn item(node: Node) -> Value {
     let link = link(node);
     let date = first(node, &["pubDate", "published", "updated", "date"]).map(text_of);
     let summary = first(node, &["description", "summary", "encoded", "content"]).map(text_of);
-    let summary: Option<String> = summary.map(|text| clip(&text, SUMMARY));
+    let summary: Option<String> = summary.map(|text| crate::clip(&text, SUMMARY, "…"));
     // The id keeps items apart across polls; a feed without guids falls back to the link or title.
     let id = first(node, &["guid", "id"])
         .map(text_of)
@@ -221,13 +221,6 @@ fn item(node: Node) -> Value {
         .or_else(|| link.clone())
         .unwrap_or_else(|| format!("{title:?}{date:?}"));
     json!({"id": id, "title": title, "link": link, "date": date, "summary": summary})
-}
-
-fn clip(text: &str, longest: usize) -> String {
-    match text.char_indices().nth(longest) {
-        Some((at, _)) => format!("{}…", &text[..at]),
-        None => text.to_owned(),
-    }
 }
 
 /// Readable text from an HTML fragment: tags dropped, block ends as line breaks, script and style
@@ -428,7 +421,7 @@ fn published(feed: &str, item: &Value) -> Event {
     Event {
         kind: "item.published",
         id: item["id"].as_str().unwrap_or_default().to_owned(),
-        summary: clip(&format!("{feed}: {title}"), 200),
+        summary: crate::clip(&format!("{feed}: {title}"), 200, "…"),
         data: json!({"feed": feed, "item": item}),
     }
 }

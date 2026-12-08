@@ -160,10 +160,7 @@ fn api(
     path: &str,
     token: Option<&str>,
 ) -> Result<RequestBuilder, Error> {
-    let server = cx
-        .setting("url")
-        .ok_or_else(|| Error::Invalid("the connection has no server address".into()))?;
-    let request = cx.request(method, &format!("{}/{path}", server.trim_end_matches('/')))?;
+    let request = cx.request(method, &format!("{}/{path}", cx.server()?))?;
     Ok(match token {
         Some(key) => request.header("x-gotify-key", cx.secret(key)?),
         None => request,

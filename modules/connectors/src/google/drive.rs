@@ -1,5 +1,5 @@
 //! Google Drive (https://developers.google.com/drive/api/reference/rest/v3).
-use super::{LONGEST_TEXT, at, clip, id};
+use super::{LONGEST_TEXT, at, id};
 use crate::{Context, Error};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -99,7 +99,7 @@ async fn read(cx: &Context, input: Value) -> Result<Value, Error> {
     let kind = sent.as_deref().unwrap_or(kind);
     match String::from_utf8(bytes) {
         Ok(text) if textual(kind) => {
-            Ok(json!({"name": name, "type": kind, "text": clip(&text, LONGEST_TEXT)}))
+            Ok(json!({"name": name, "type": kind, "text": crate::clip(&text, LONGEST_TEXT, "…")}))
         }
         Ok(text) => Ok(crate::file(name, Some(kind), text.as_bytes())),
         Err(binary) => Ok(crate::file(name, Some(kind), binary.as_bytes())),

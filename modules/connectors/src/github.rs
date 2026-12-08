@@ -620,13 +620,6 @@ fn limit(limit: Option<u8>, default: u8) -> String {
     limit.unwrap_or(default).clamp(1, 100).to_string()
 }
 
-pub(crate) fn clip(text: &str, longest: usize) -> String {
-    match text.char_indices().nth(longest) {
-        Some((end, _)) => format!("{}\n…[cut short]", &text[..end]),
-        None => text.into(),
-    }
-}
-
 pub(crate) fn names(list: &Value, key: &str) -> Vec<Value> {
     let list = list.as_array().map(Vec::as_slice).unwrap_or_default();
     list.iter().map(|item| item[key].clone()).collect()
@@ -728,12 +721,16 @@ async fn get_issue(cx: &Context, input: Value) -> Result<Value, Error> {
             json!({
                 "author": comment["user"]["login"],
                 "created_at": comment["created_at"],
-                "body": clip(comment["body"].as_str().unwrap_or_default(), 4000),
+                "body": crate::clip(comment["body"].as_str().unwrap_or_default(), 4000, crate::CUT),
             })
         })
         .collect();
     let mut shown = issue(&found);
-    shown["body"] = json!(clip(found["body"].as_str().unwrap_or_default(), LONGEST));
+    shown["body"] = json!(crate::clip(
+        found["body"].as_str().unwrap_or_default(),
+        LONGEST,
+        crate::CUT
+    ));
     shown["recent_comments"] = json!(recent);
     Ok(shown)
 }
@@ -806,7 +803,7 @@ pub(crate) fn contents(found: &Value) -> Result<Value, Error> {
         .map_err(|_| Error::Unavailable("the server sent content that is not base64".into()))?;
     Ok(match String::from_utf8(bytes) {
         Ok(text) => {
-            json!({"path": found["path"], "sha": found["sha"], "text": clip(&text, LONGEST)})
+            json!({"path": found["path"], "sha": found["sha"], "text": crate::clip(&text, LONGEST, crate::CUT)})
         }
         Err(binary) => crate::file(
             found["name"].as_str().unwrap_or("file"),
@@ -830,7 +827,7 @@ async fn diff(cx: &Context, input: Value) -> Result<Value, Error> {
     let path = format!("/repos/{}/pulls/{}", repo(&numbered.repo)?, numbered.number);
     let accept = "application/vnd.github.diff";
     let (body, _) = cx.bytes(request(cx, Method::GET, &path, accept)?).await?;
-    Ok(json!({"diff": clip(&String::from_utf8_lossy(&body), LONGEST)}))
+    Ok(json!({"diff": crate::clip(&String::from_utf8_lossy(&body), LONGEST, crate::CUT)}))
 }
 
 async fn create_issue(cx: &Context, input: Value) -> Result<Value, Error> {

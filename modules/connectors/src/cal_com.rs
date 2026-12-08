@@ -269,7 +269,7 @@ async fn read(cx: &Context, input: Value) -> Result<Value, Error> {
     let detailed = |item: &Value| {
         let mut shown = booking(item);
         let description = item["description"].as_str().unwrap_or_default();
-        shown["description"] = json!(clip(description));
+        shown["description"] = json!(crate::clip(description, LONGEST, "…"));
         shown["answers"] = item["bookingFieldsResponses"].clone();
         shown
     };
@@ -311,13 +311,6 @@ fn booking(item: &Value) -> Value {
         "attendees": people(&item["attendees"]),
         "hosts": people(&item["hosts"]),
     })
-}
-
-fn clip(text: &str) -> String {
-    match text.char_indices().nth(LONGEST) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text.into(),
-    }
 }
 
 /// The most recently changed bookings, compared with the `uid@status` pairs already seen: a uid

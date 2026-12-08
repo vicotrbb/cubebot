@@ -153,13 +153,6 @@ fn list(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
-fn clip(text: &Value, longest: usize) -> Value {
-    match text.as_str() {
-        Some(text) => json!(text.chars().take(longest).collect::<String>()),
-        None => Value::Null,
-    }
-}
-
 /// Readwise v2 pages by number: the next one, when `next` says there is one.
 fn paged(query: &mut Query, limit: Option<u8>, page: Option<u32>) -> u32 {
     let page = page.unwrap_or(1).max(1);
@@ -207,7 +200,8 @@ async fn highlights(cx: &Context, input: Value) -> Result<Value, Error> {
             let tags: Vec<&Value> = list(&highlight["tags"]).map(|tag| &tag["name"]).collect();
             json!({
                 "id": highlight["id"], "book": highlight["book_id"],
-                "text": clip(&highlight["text"], HIGHLIGHT), "note": clip(&highlight["note"], HIGHLIGHT),
+                "text": highlight["text"].as_str().map(|text| crate::clip(text, HIGHLIGHT, "")),
+                "note": highlight["note"].as_str().map(|note| crate::clip(note, HIGHLIGHT, "")),
                 "highlighted_at": highlight["highlighted_at"], "url": highlight["url"], "tags": tags,
             })
         })
@@ -235,7 +229,8 @@ fn summary(document: &Value) -> Value {
         "id": document["id"], "title": document["title"], "author": document["author"],
         "category": document["category"], "location": document["location"],
         "url": document["url"], "source_url": document["source_url"],
-        "summary": clip(&document["summary"], HIGHLIGHT), "word_count": document["word_count"],
+        "summary": document["summary"].as_str().map(|text| crate::clip(text, HIGHLIGHT, "")),
+        "word_count": document["word_count"],
         "reading_progress": document["reading_progress"], "saved_at": document["saved_at"],
         "published_date": document["published_date"],
     })

@@ -225,10 +225,7 @@ async fn data(
 }
 
 fn api(cx: &Context, method: Method, path: &str) -> Result<RequestBuilder, Error> {
-    let server = cx
-        .setting("url")
-        .ok_or_else(|| Error::Invalid("the connection has no server address".into()))?;
-    let url = format!("{}/api2/json{path}", server.trim_end_matches('/'));
+    let url = format!("{}/api2/json{path}", cx.server()?);
     let token = format!("PVEAPIToken={}={}", cx.secret("token_id")?, cx.token()?);
     Ok(cx.request(method, &url)?.header("authorization", token))
 }

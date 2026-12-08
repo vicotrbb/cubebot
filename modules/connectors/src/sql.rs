@@ -639,16 +639,9 @@ where
             |(_, decode)| decode(row, index),
         );
     match typed.or_else(|| fallback(row, index)) {
-        Some(Value::String(text)) => Value::String(clip(text)),
+        Some(Value::String(text)) => Value::String(crate::clip(&text, LONGEST_CELL, "…")),
         Some(value) => value,
         None => json!(format!("({name}: cast it to text to read it)")),
-    }
-}
-
-fn clip(text: String) -> String {
-    match text.char_indices().nth(LONGEST_CELL) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text,
     }
 }
 

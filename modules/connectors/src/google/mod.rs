@@ -450,14 +450,6 @@ fn id(text: &str) -> &str {
         .trim()
 }
 
-/// At most `most` characters, marked when cut.
-fn clip(text: &str, most: usize) -> String {
-    match text.char_indices().nth(most) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text.to_owned(),
-    }
-}
-
 fn decode(data: &str) -> Result<Vec<u8>, Error> {
     BASE64URL
         .decode(data.trim())

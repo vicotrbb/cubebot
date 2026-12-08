@@ -373,7 +373,7 @@ async fn latest(cx: &Context, org: &str, id: &str) -> Result<Vec<Value>, Error> 
                     json!({
                         "from": message["source"],
                         "at": message["created_at"],
-                        "text": cut(message["message"].as_str().unwrap_or_default(), MESSAGE),
+                        "text": crate::clip(message["message"].as_str().unwrap_or_default(), MESSAGE, "…"),
                     })
                 }),
         );
@@ -408,13 +408,6 @@ async fn terminate(cx: &Context, input: Value) -> Result<Value, Error> {
     let url = format!("{API}/organizations/{org}/sessions/{id}");
     let session = cx.json(with(cx, reqwest::Method::DELETE, &url)?).await?;
     Ok(summary(&session))
-}
-
-fn cut(text: &str, longest: usize) -> String {
-    match text.char_indices().nth(longest) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text.to_owned(),
-    }
 }
 
 /// What a session is doing, in one word an agent can act on.

@@ -381,7 +381,7 @@ async fn read_issue(cx: &Context, input: Value) -> Result<Value, Error> {
     let mut shown = summary(&site(cx)?, &issue);
     shown["reporter"] = fields["reporter"]["displayName"].clone();
     shown["created"] = fields["created"].clone();
-    shown["description"] = json!(cut(&text(&fields["description"]), TEXT));
+    shown["description"] = json!(crate::clip(&text(&fields["description"]), TEXT, "…"));
     let comments = fields["comment"]["comments"].as_array().map(Vec::as_slice);
     let comments = comments.unwrap_or_default();
     shown["comments"] = comments[comments.len().saturating_sub(COMMENTS)..]
@@ -390,7 +390,7 @@ async fn read_issue(cx: &Context, input: Value) -> Result<Value, Error> {
             json!({
                 "author": comment["author"]["displayName"],
                 "created": comment["created"],
-                "text": cut(&text(&comment["body"]), COMMENT),
+                "text": crate::clip(&text(&comment["body"]), COMMENT, "…"),
             })
         })
         .collect();
@@ -514,7 +514,7 @@ async fn search_pages(cx: &Context, input: Value) -> Result<Value, Error> {
                 "type": result["content"]["type"],
                 "title": plain(result["title"].as_str().unwrap_or_default()),
                 "space": result["resultGlobalContainer"]["title"],
-                "excerpt": cut(&plain(result["excerpt"].as_str().unwrap_or_default()), 300),
+                "excerpt": crate::clip(&plain(result["excerpt"].as_str().unwrap_or_default()), 300, "…"),
                 "modified": result["lastModified"],
                 "url": format!("{site}/wiki{}", result["url"].as_str().unwrap_or_default()),
             })
@@ -559,7 +559,7 @@ async fn read_page(cx: &Context, input: Value) -> Result<Value, Error> {
         "version": page["version"]["number"],
         "updated": page["version"]["createdAt"],
         "url": format!("{}/wiki{}", site(cx)?, page["_links"]["webui"].as_str().unwrap_or_default()),
-        "text": cut(&text(&body), TEXT),
+        "text": crate::clip(&text(&body), TEXT, "…"),
     }))
 }
 
@@ -639,13 +639,6 @@ fn write(node: &Value, out: &mut String) {
                 out.push('\n');
             }
         }
-    }
-}
-
-fn cut(text: &str, longest: usize) -> String {
-    match text.char_indices().nth(longest) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text.to_owned(),
     }
 }
 

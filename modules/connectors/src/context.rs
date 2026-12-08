@@ -224,6 +224,12 @@ impl Context {
             .filter(|value| !value.trim().is_empty())
     }
 
+    pub(crate) fn server(&self) -> Result<&str, Error> {
+        self.setting("url")
+            .map(|url| url.trim_end_matches('/'))
+            .ok_or_else(|| Error::Invalid("the connection has no server address".into()))
+    }
+
     pub fn credential(&self) -> &Credential {
         &self.credential
     }
