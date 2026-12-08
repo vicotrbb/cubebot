@@ -46,24 +46,13 @@ async fn status(State(sso): State<SingleSignOn>) -> impl IntoResponse {
     ([("cache-control", "no-store")], Json(Status { enabled }))
 }
 
-async fn administrator(
-    sso: &SingleSignOn,
-    headers: &HeaderMap,
-) -> Result<uuid::Uuid, IdentityError> {
-    let actor = super::identity::actor(&sso.identity(), headers).await?;
-    if !actor.administrator {
-        return Err(IdentityError::Forbidden);
-    }
-    Ok(actor.id)
-}
-
 /// Administrators only.
 #[utoipa::path(get, path = "/api/identity/oidc/settings", operation_id = "single_sign_on_settings", responses((status = 200, body = SingleSignOnSettings)))]
 async fn settings(
     State(sso): State<SingleSignOn>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, IdentityError> {
-    administrator(&sso, &headers).await?;
+    super::identity::administrator(&sso.identity(), &headers).await?;
     Ok(([("cache-control", "no-store")], Json(sso.settings().await?)))
 }
 
@@ -76,7 +65,7 @@ async fn save(
     headers: HeaderMap,
     Json(input): Json<SaveSingleSignOn>,
 ) -> Result<impl IntoResponse, IdentityError> {
-    let actor = administrator(&sso, &headers).await?;
+    let actor = super::identity::administrator(&sso.identity(), &headers).await?;
     let secret_changed = input.client_secret.is_some();
     let saved = sso.save(input).await?;
     let detail = serde_json::json!({
@@ -96,7 +85,7 @@ async fn disable(
     State(sso): State<SingleSignOn>,
     headers: HeaderMap,
 ) -> Result<StatusCode, IdentityError> {
-    let actor = administrator(&sso, &headers).await?;
+    let actor = super::identity::administrator(&sso.identity(), &headers).await?;
     sso.disable().await?;
     sso.identity().audit(Event::by(actor, "oidc.disable")).await;
     Ok(StatusCode::NO_CONTENT)

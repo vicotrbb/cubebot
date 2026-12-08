@@ -8,7 +8,7 @@ use cubebot_orchestrator::{
     agents::{
         AgentId,
         kubernetes::Error,
-        sandbox::{Desktop, ExecChannel, Runtime, Sandbox, Status},
+        sandbox::{Desktop, ExecChannel, Runtime, Sandbox},
     },
     connections::Credentials,
     identity::Identity,
@@ -60,12 +60,6 @@ impl Sandbox for Recording {
             stdout: Box::new(input),
             _session: Box::new(()),
         })
-    }
-    async fn workspace(&self, _: AgentId) -> Result<Option<String>, Error> {
-        Ok(None)
-    }
-    async fn status(&self, _: AgentId) -> Result<Status, Error> {
-        Ok(Status::Running)
     }
 }
 

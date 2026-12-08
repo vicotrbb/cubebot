@@ -1,11 +1,9 @@
 use crate::control::MemoryClient;
 use cubebot_protocol::runtime::{
-    Dream, DreamEnd, DreamOutcome, MemoryChange, Outreach, ProviderKind, REPORT_BYTES, SkillChange,
-    TokenUsage,
+    Dream, DreamEnd, DreamOutcome, MemoryChange, Outreach, REPORT_BYTES, SkillChange, TokenUsage,
 };
 use cubebot_providers::{
-    Anthropic, Compatible, Error, Event, Gemini, Grok, Limits, Message, OpenAi, OpenRouter,
-    Provider, Request, Usage,
+    Dispatch, Error, Event, Limits, Message, Provider, Request, Usage, dispatch,
 };
 use futures_util::StreamExt;
 use serde::Deserialize;
@@ -121,54 +119,7 @@ async fn plan(dream: &Dream) -> (Result<Plan, String>, Option<TokenUsage>) {
         max_output_tokens: None,
         anchor: None,
     };
-    let reply = match dream.provider {
-        ProviderKind::Openai => {
-            let provider = super::turn::configured(OpenAi::new, OpenAi::for_loopback_tests);
-            reply(provider, &request).await
-        }
-        ProviderKind::Anthropic => {
-            let provider = super::turn::configured(Anthropic::new, Anthropic::for_loopback_tests);
-            reply(provider, &request).await
-        }
-        ProviderKind::Openrouter => {
-            let provider = super::turn::configured(OpenRouter::new, OpenRouter::for_loopback_tests);
-            reply(provider, &request).await
-        }
-        ProviderKind::Gemini => {
-            let provider = super::turn::configured(Gemini::new, Gemini::for_loopback_tests);
-            reply(provider, &request).await
-        }
-        ProviderKind::Grok => {
-            let provider = super::turn::configured(Grok::new, Grok::for_loopback_tests);
-            reply(provider, &request).await
-        }
-        ProviderKind::OpenaiCompatible => {
-            let provider = super::turn::configured(Compatible::new, Compatible::for_loopback_tests);
-            reply(provider, &request).await
-        }
-        ProviderKind::Chatgpt => {
-            let provider =
-                super::turn::configured(OpenAi::chatgpt, OpenAi::chatgpt_for_loopback_tests);
-            reply(provider, &request).await
-        }
-        ProviderKind::Supergrok => {
-            let provider =
-                super::turn::configured(OpenAi::supergrok, OpenAi::supergrok_for_loopback_tests);
-            reply(provider, &request).await
-        }
-        ProviderKind::Minimax | ProviderKind::MinimaxPlan => {
-            let provider =
-                super::turn::configured(Anthropic::minimax, Anthropic::minimax_for_loopback_tests);
-            reply(provider, &request).await
-        }
-        ProviderKind::MinimaxCn | ProviderKind::MinimaxPlanCn => {
-            let provider = super::turn::configured(
-                Anthropic::minimax_cn,
-                Anthropic::minimax_for_loopback_tests,
-            );
-            reply(provider, &request).await
-        }
-    };
+    let reply = dispatch(dream.provider, None, Planned(&request)).await;
     let (reply, usage) = match reply {
         Ok(answered) => answered,
         Err(error) => return (Err(format!("The model call failed: {error:?}.")), None),
@@ -187,6 +138,15 @@ async fn plan(dream: &Dream) -> (Result<Plan, String>, Option<TokenUsage>) {
             false => Ok(plan),
         });
     (plan, usage)
+}
+
+struct Planned<'a>(&'a Request<'a>);
+
+impl Dispatch for Planned<'_> {
+    type Output = Result<(String, Option<Usage>), Error>;
+    async fn with<P: Provider>(self, provider: Result<P, Error>) -> Self::Output {
+        reply(provider, self.0).await
+    }
 }
 
 async fn reply<P: Provider>(
@@ -316,6 +276,8 @@ fn parse(reply: &str) -> Option<Plan> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cubebot_protocol::runtime::ProviderKind;
+    use cubebot_providers::Anthropic;
 
     #[tokio::test]
     async fn an_anthropic_dream_asks_for_the_model_output_limit() {

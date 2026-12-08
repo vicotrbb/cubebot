@@ -1,3 +1,4 @@
+use cubebot_protocol::runtime::ProviderKind;
 use futures_util::Stream;
 use reqwest::{Client, RequestBuilder, Response, Url};
 use serde_json::Value;
@@ -238,6 +239,95 @@ pub trait Provider: Sync {
         &'a self,
         request: &'a Request<'a>,
     ) -> impl Stream<Item = Result<Event, Error>> + Send + 'a;
+}
+
+pub trait Dispatch {
+    type Output;
+    fn with<P: Provider>(self, provider: Result<P, Error>) -> impl Future<Output = Self::Output>;
+}
+
+pub async fn dispatch<D: Dispatch>(kind: ProviderKind, vendor: Option<&str>, call: D) -> D::Output {
+    match kind {
+        ProviderKind::Openai => {
+            call.with(made(vendor, OpenAi::new, OpenAi::for_loopback_tests))
+                .await
+        }
+        ProviderKind::Anthropic => {
+            call.with(made(vendor, Anthropic::new, Anthropic::for_loopback_tests))
+                .await
+        }
+        ProviderKind::Openrouter => {
+            call.with(made(
+                vendor,
+                OpenRouter::new,
+                OpenRouter::for_loopback_tests,
+            ))
+            .await
+        }
+        ProviderKind::Gemini => {
+            call.with(made(vendor, Gemini::new, Gemini::for_loopback_tests))
+                .await
+        }
+        ProviderKind::Grok => {
+            call.with(made(vendor, Grok::new, Grok::for_loopback_tests))
+                .await
+        }
+        ProviderKind::OpenaiCompatible => {
+            call.with(made(
+                vendor,
+                Compatible::new,
+                Compatible::for_loopback_tests,
+            ))
+            .await
+        }
+        ProviderKind::Chatgpt => {
+            call.with(made(
+                vendor,
+                OpenAi::chatgpt,
+                OpenAi::chatgpt_for_loopback_tests,
+            ))
+            .await
+        }
+        ProviderKind::Supergrok => {
+            call.with(made(
+                vendor,
+                OpenAi::supergrok,
+                OpenAi::supergrok_for_loopback_tests,
+            ))
+            .await
+        }
+        ProviderKind::Minimax | ProviderKind::MinimaxPlan => {
+            call.with(made(
+                vendor,
+                Anthropic::minimax,
+                Anthropic::minimax_for_loopback_tests,
+            ))
+            .await
+        }
+        ProviderKind::MinimaxCn | ProviderKind::MinimaxPlanCn => {
+            call.with(made(
+                vendor,
+                Anthropic::minimax_cn,
+                Anthropic::minimax_for_loopback_tests,
+            ))
+            .await
+        }
+    }
+}
+
+fn made<P>(
+    vendor: Option<&str>,
+    new: fn() -> Result<P, Error>,
+    loopback: fn(&str) -> Result<P, Error>,
+) -> Result<P, Error> {
+    if let Some(origin) = vendor {
+        return loopback(origin);
+    }
+    match std::env::var("CUBEBOT_TEST_PROVIDER_ORIGIN") {
+        Ok(origin) => loopback(&origin),
+        Err(std::env::VarError::NotPresent) => new(),
+        Err(error) => Err(Error::Configuration(Some(error.into()))),
+    }
 }
 
 /// Controlled-provider qualification accepts literal loopback only, never an arbitrary host.

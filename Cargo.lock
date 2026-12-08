@@ -920,6 +920,7 @@ name = "cubebot-providers"
 version = "0.7.3"
 dependencies = [
  "axum",
+ "cubebot-protocol",
  "futures-util",
  "reqwest",
  "serde_json",

@@ -8,12 +8,12 @@ use crate::{
     skills::Skills, tools::Registry,
 };
 use cubebot_protocol::{
-    runtime::{EVENT_BYTES, ModelStage, ProviderKind, ReviewOutcome, Turn, TurnEvent},
+    runtime::{EVENT_BYTES, ModelStage, ReviewOutcome, Turn, TurnEvent},
     terminal::Outcome,
 };
 use cubebot_providers::{
-    Anthropic, Compatible, Error, Event as ProviderEvent, FunctionCall, Gemini, Grok, Limits,
-    Message, OpenAi, OpenRouter, Provider, Reply, Request, Tool, Usage,
+    Dispatch, Error, Event as ProviderEvent, FunctionCall, Limits, Message, Provider, Reply,
+    Request, Tool, Usage, dispatch,
 };
 use futures_util::{StreamExt, stream::FuturesUnordered};
 use std::{
@@ -118,7 +118,6 @@ pub(super) async fn run(
     run.emit(end, None);
 }
 
-/// The turn on its provider: one arm per kind, each with its own concrete type.
 async fn provider_turn(
     turn: &Turn,
     run: &mut Run,
@@ -126,47 +125,36 @@ async fn provider_turn(
     (tools, knowledge): (Option<&Registry>, Knowledge<'_>),
     cancel: watch::Receiver<bool>,
 ) -> TurnEvent {
-    match turn.provider {
-        ProviderKind::Openai => {
-            let provider = configured(OpenAi::new, OpenAi::for_loopback_tests);
-            start(provider, turn, run, store, (tools, knowledge), cancel).await
-        }
-        ProviderKind::Anthropic => {
-            let provider = configured(Anthropic::new, Anthropic::for_loopback_tests);
-            start(provider, turn, run, store, (tools, knowledge), cancel).await
-        }
-        ProviderKind::Openrouter => {
-            let provider = configured(OpenRouter::new, OpenRouter::for_loopback_tests);
-            start(provider, turn, run, store, (tools, knowledge), cancel).await
-        }
-        ProviderKind::Gemini => {
-            let provider = configured(Gemini::new, Gemini::for_loopback_tests);
-            start(provider, turn, run, store, (tools, knowledge), cancel).await
-        }
-        ProviderKind::OpenaiCompatible => {
-            let provider = configured(Compatible::new, Compatible::for_loopback_tests);
-            start(provider, turn, run, store, (tools, knowledge), cancel).await
-        }
-        ProviderKind::Grok => {
-            let provider = configured(Grok::new, Grok::for_loopback_tests);
-            start(provider, turn, run, store, (tools, knowledge), cancel).await
-        }
-        ProviderKind::Chatgpt => {
-            let provider = configured(OpenAi::chatgpt, OpenAi::chatgpt_for_loopback_tests);
-            start(provider, turn, run, store, (tools, knowledge), cancel).await
-        }
-        ProviderKind::Supergrok => {
-            let provider = configured(OpenAi::supergrok, OpenAi::supergrok_for_loopback_tests);
-            start(provider, turn, run, store, (tools, knowledge), cancel).await
-        }
-        ProviderKind::Minimax | ProviderKind::MinimaxPlan => {
-            let provider = configured(Anthropic::minimax, Anthropic::minimax_for_loopback_tests);
-            start(provider, turn, run, store, (tools, knowledge), cancel).await
-        }
-        ProviderKind::MinimaxCn | ProviderKind::MinimaxPlanCn => {
-            let provider = configured(Anthropic::minimax_cn, Anthropic::minimax_for_loopback_tests);
-            start(provider, turn, run, store, (tools, knowledge), cancel).await
-        }
+    let started = Started {
+        turn,
+        run,
+        store,
+        held: (tools, knowledge),
+        cancel,
+    };
+    dispatch(turn.provider, None, started).await
+}
+
+struct Started<'a, 'k> {
+    turn: &'a Turn,
+    run: &'a mut Run,
+    store: &'a Mutex<Store>,
+    held: (Option<&'a Registry>, Knowledge<'k>),
+    cancel: watch::Receiver<bool>,
+}
+
+impl Dispatch for Started<'_, '_> {
+    type Output = TurnEvent;
+    async fn with<P: Provider>(self, provider: Result<P, Error>) -> TurnEvent {
+        start(
+            provider,
+            self.turn,
+            self.run,
+            self.store,
+            self.held,
+            self.cancel,
+        )
+        .await
     }
 }
 
@@ -241,17 +229,6 @@ async fn shell(
         return Err("cancelled");
     }
     Ok(result)
-}
-
-pub(super) fn configured<P>(
-    new: fn() -> Result<P, Error>,
-    loopback: fn(&str) -> Result<P, Error>,
-) -> Result<P, Error> {
-    match std::env::var("CUBEBOT_TEST_PROVIDER_ORIGIN") {
-        Ok(origin) => loopback(&origin),
-        Err(std::env::VarError::NotPresent) => new(),
-        Err(error) => Err(Error::Configuration(Some(error.into()))),
-    }
 }
 
 async fn start<P: Provider>(

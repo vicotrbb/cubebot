@@ -68,15 +68,6 @@ pub(crate) fn subdomain(name: &str) -> bool {
         })
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Status {
-    Absent,
-    Starting,
-    Running,
-    Stopping,
-    Stopped,
-}
-
 pub struct ExecChannel {
     pub stdin: Box<dyn AsyncWrite + Send + Unpin>,
     pub stdout: Box<dyn AsyncRead + Send + Unpin>,
@@ -92,11 +83,6 @@ pub trait Sandbox {
         agent: AgentId,
         command: &[&str],
     ) -> impl Future<Output = Result<ExecChannel, Error>> + Send;
-    fn workspace(
-        &self,
-        agent: AgentId,
-    ) -> impl Future<Output = Result<Option<String>, Error>> + Send;
-    fn status(&self, agent: AgentId) -> impl Future<Output = Result<Status, Error>> + Send;
 }
 
 type Opening = Pin<Box<dyn Future<Output = Result<ExecChannel, Error>> + Send>>;

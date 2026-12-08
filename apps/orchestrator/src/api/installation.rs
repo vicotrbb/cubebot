@@ -163,19 +163,11 @@ async fn about(
     State(api): State<Api>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, IdentityError> {
-    administrator(&api, &headers).await?;
+    super::identity::administrator(&api.identity, &headers).await?;
     Ok((
         [("cache-control", "no-store")],
         Json(crate::operations::about::about(&api.pool).await?),
     ))
-}
-
-async fn administrator(api: &Api, headers: &HeaderMap) -> Result<Uuid, IdentityError> {
-    let actor = super::identity::actor(&api.identity, headers).await?;
-    if !actor.administrator {
-        return Err(IdentityError::Forbidden);
-    }
-    Ok(actor.id)
 }
 
 /// Administrators only.
@@ -185,7 +177,7 @@ async fn settings(
     headers: HeaderMap,
     storage: Option<Extension<Storage>>,
 ) -> Result<impl IntoResponse, IdentityError> {
-    administrator(&api, &headers).await?;
+    super::identity::administrator(&api.identity, &headers).await?;
     let settings = Settings::load(&api.pool).await?;
     let storage = storage.map(|Extension(storage)| storage);
     Ok((
@@ -202,7 +194,7 @@ async fn save_settings(
     storage: Option<Extension<Storage>>,
     Json(input): Json<Settings>,
 ) -> Result<impl IntoResponse, IdentityError> {
-    let actor = administrator(&api, &headers).await?;
+    let actor = super::identity::administrator(&api.identity, &headers).await?;
     let saved = Settings::save(&api.pool, &input).await?;
     let storage = storage.map(|Extension(storage)| storage);
     if let Some(storage) = &storage {

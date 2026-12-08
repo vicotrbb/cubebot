@@ -1,15 +1,9 @@
 //! The model call happens outside any transaction; the message stays `routing` until a valid
 //! result commits.
 use super::rooms;
-use crate::{
-    agents::kubernetes::Error,
-    connections::{Connections, configured},
-};
-use cubebot_protocol::runtime::{ProviderKind, TokenUsage};
-use cubebot_providers::{
-    Anthropic, Compatible, Event, Gemini, Grok, Message, OpenAi, OpenRouter, Provider, Request,
-    Usage,
-};
+use crate::{agents::kubernetes::Error, connections::Connections};
+use cubebot_protocol::runtime::TokenUsage;
+use cubebot_providers::{Dispatch, Event, Message, Provider, Request, Usage};
 use futures_util::StreamExt;
 use reqwest::Url;
 use serde::Deserialize;
@@ -199,9 +193,13 @@ pub(super) async fn ask(
         max_output_tokens: Some(max_output_tokens),
         anchor: None,
     };
-    let (text, usage) = through(inference.provider, vendor, &request)
-        .await
-        .map_err(|error| error.code())?;
+    let (text, usage) = cubebot_providers::dispatch(
+        inference.provider,
+        vendor.map(Url::as_str),
+        Completed(&request),
+    )
+    .await
+    .map_err(|error| error.code())?;
     if let Some(usage) = usage {
         let usage = TokenUsage {
             input_tokens: usage.input_tokens,
@@ -218,101 +216,15 @@ pub(super) async fn ask(
     Ok(text)
 }
 
-fn made<P>(
-    vendor: Option<&Url>,
-    new: fn() -> Result<P, cubebot_providers::Error>,
-    loopback: fn(&str) -> Result<P, cubebot_providers::Error>,
-) -> Result<P, cubebot_providers::Error> {
-    match vendor {
-        Some(origin) => loopback(origin.as_str()),
-        None => configured(new, loopback),
-    }
-}
+struct Completed<'a>(&'a Request<'a>);
 
-async fn through(
-    provider: ProviderKind,
-    vendor: Option<&Url>,
-    request: &Request<'_>,
-) -> Result<(String, Option<Usage>), cubebot_providers::Error> {
-    match provider {
-        ProviderKind::Openai => {
-            complete(
-                made(vendor, OpenAi::new, OpenAi::for_loopback_tests),
-                request,
-            )
-            .await
-        }
-        ProviderKind::Anthropic => {
-            complete(
-                made(vendor, Anthropic::new, Anthropic::for_loopback_tests),
-                request,
-            )
-            .await
-        }
-        ProviderKind::Openrouter => {
-            complete(
-                made(vendor, OpenRouter::new, OpenRouter::for_loopback_tests),
-                request,
-            )
-            .await
-        }
-        ProviderKind::Gemini => {
-            complete(
-                made(vendor, Gemini::new, Gemini::for_loopback_tests),
-                request,
-            )
-            .await
-        }
-        ProviderKind::Grok => {
-            complete(made(vendor, Grok::new, Grok::for_loopback_tests), request).await
-        }
-        ProviderKind::OpenaiCompatible => {
-            complete(
-                made(vendor, Compatible::new, Compatible::for_loopback_tests),
-                request,
-            )
-            .await
-        }
-        ProviderKind::Chatgpt => {
-            complete(
-                made(vendor, OpenAi::chatgpt, OpenAi::chatgpt_for_loopback_tests),
-                request,
-            )
-            .await
-        }
-        ProviderKind::Supergrok => {
-            complete(
-                made(
-                    vendor,
-                    OpenAi::supergrok,
-                    OpenAi::supergrok_for_loopback_tests,
-                ),
-                request,
-            )
-            .await
-        }
-        ProviderKind::Minimax | ProviderKind::MinimaxPlan => {
-            complete(
-                made(
-                    vendor,
-                    Anthropic::minimax,
-                    Anthropic::minimax_for_loopback_tests,
-                ),
-                request,
-            )
-            .await
-        }
-        ProviderKind::MinimaxCn | ProviderKind::MinimaxPlanCn => {
-            complete(
-                made(
-                    vendor,
-                    Anthropic::minimax_cn,
-                    Anthropic::minimax_for_loopback_tests,
-                ),
-                request,
-            )
-            .await
-        }
+impl Dispatch for Completed<'_> {
+    type Output = Result<(String, Option<Usage>), cubebot_providers::Error>;
+    async fn with<P: Provider>(
+        self,
+        provider: Result<P, cubebot_providers::Error>,
+    ) -> Self::Output {
+        complete(provider, self.0).await
     }
 }
 

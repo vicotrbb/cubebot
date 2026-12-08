@@ -14,8 +14,8 @@ use axum::{
     response::IntoResponse,
     routing::{get, post},
 };
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
-use uuid::Uuid;
 
 #[derive(Clone)]
 struct Api {
@@ -75,14 +75,6 @@ struct BackupView {
     key: KeyView,
 }
 
-async fn administrator(api: &Api, headers: &HeaderMap) -> Result<Uuid, IdentityError> {
-    let actor = super::identity::actor(&api.identity, headers).await?;
-    if !actor.administrator {
-        return Err(IdentityError::Forbidden);
-    }
-    Ok(actor.id)
-}
-
 fn configured(backups: Option<Extension<Backups>>) -> Result<Backups, IdentityError> {
     backups
         .map(|Extension(backups)| backups)
@@ -134,7 +126,7 @@ async fn backup(
     headers: HeaderMap,
     backups: Option<Extension<Backups>>,
 ) -> Result<impl IntoResponse, IdentityError> {
-    administrator(&api, &headers).await?;
+    super::identity::administrator(&api.identity, &headers).await?;
     let backups = configured(backups)?;
     let saved = Saved::load(&api.pool).await?;
     Ok((
@@ -152,7 +144,7 @@ async fn save_backup(
     backups: Option<Extension<Backups>>,
     Json(input): Json<SaveBackup>,
 ) -> Result<impl IntoResponse, IdentityError> {
-    let actor = administrator(&api, &headers).await?;
+    let actor = super::identity::administrator(&api.identity, &headers).await?;
     let backups = configured(backups)?;
     let saved = settings::save(&api.pool, backups.credentials(), &input).await?;
     let detail = serde_json::json!({
@@ -177,7 +169,7 @@ async fn back_up_now(
     headers: HeaderMap,
     backups: Option<Extension<Backups>>,
 ) -> Result<impl IntoResponse, IdentityError> {
-    let actor = administrator(&api, &headers).await?;
+    let actor = super::identity::administrator(&api.identity, &headers).await?;
     let backups = configured(backups)?;
     let config = Saved::load(&api.pool).await?.config(backups.credentials());
     if config.target.is_none() {
@@ -196,7 +188,7 @@ async fn download_key(
     headers: HeaderMap,
     backups: Option<Extension<Backups>>,
 ) -> Result<impl IntoResponse, IdentityError> {
-    let actor = administrator(&api, &headers).await?;
+    let actor = super::identity::administrator(&api.identity, &headers).await?;
     let key = configured(backups)?
         .credential_key()
         .ok_or(IdentityError::NotFound)?;
@@ -224,29 +216,8 @@ async fn download_key(
                 "attachment; filename=\"cubebot-credential-key.txt\"",
             ),
         ],
-        format!("{}\n", base64(&key)),
+        format!("{}\n", STANDARD.encode(key)),
     ))
-}
-
-/// Standard base64 with padding, as `base64 -d` reads it.
-fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut text = String::new();
-    for group in bytes.chunks(3) {
-        let joined = group
-            .iter()
-            .fold(0u32, |joined, byte| joined << 8 | u32::from(*byte))
-            << (8 * (3 - group.len()));
-        for index in 0..4 {
-            let sextet = (joined >> (18 - 6 * index)) & 63;
-            text.push(if index <= group.len() {
-                char::from(ALPHABET[sextet as usize])
-            } else {
-                '='
-            });
-        }
-    }
-    text
 }
 
 /// Whether a restore is running. The console asks before anything else; while a restore runs
@@ -260,16 +231,4 @@ async fn restore_progress() -> impl IntoResponse {
             ..RestoreProgress::default()
         }),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn base64_matches_the_standard_alphabet_and_padding() {
-        assert_eq!(super::base64(b""), "");
-        assert_eq!(super::base64(b"f"), "Zg==");
-        assert_eq!(super::base64(b"fo"), "Zm8=");
-        assert_eq!(super::base64(b"foobar"), "Zm9vYmFy");
-        assert_eq!(super::base64(&[255; 32]).len(), 44);
-    }
 }

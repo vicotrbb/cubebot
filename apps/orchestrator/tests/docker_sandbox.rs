@@ -3,7 +3,7 @@ use cubebot_orchestrator::agents::{
     AgentId,
     kubernetes::Error,
     runtime::{self, RuntimeAccess, RuntimeIdentity},
-    sandbox::{Docker, DockerConfig, Sandbox, Status, drive},
+    sandbox::{Docker, DockerConfig, drive},
 };
 use std::{os::unix::fs::PermissionsExt, path::PathBuf};
 use uuid::Uuid;
@@ -71,6 +71,10 @@ impl Fixture {
     fn set(&self, epoch: i64, status: &str) {
         std::fs::write(self.root.join("state").join(self.container(epoch)), status).unwrap();
     }
+    fn running(&self, epoch: i64) -> bool {
+        std::fs::read_to_string(self.root.join("state").join(self.container(epoch)))
+            .is_ok_and(|status| status.trim() == "running")
+    }
     async fn phases(&self) -> Vec<(i64, String)> {
         sqlx::query!(
             "
@@ -130,11 +134,15 @@ async fn a_crash_loop_waits_longer_between_epochs_until_a_person_restarts_it() {
 async fn container_token_authenticates_only_its_own_running_epoch() {
     let f = fixture().await;
     drive(&f.docker, &f.pool, f.agent).await.unwrap();
-    assert_eq!(f.docker.status(f.agent).await.unwrap(), Status::Running);
-    assert_eq!(
-        f.docker.workspace(f.agent).await.unwrap().unwrap(),
-        format!("cubebot-workspace-{}", f.agent.0)
-    );
+    assert!(f.running(1));
+    let args = f
+        .root
+        .join("state")
+        .join(format!("{}.args", f.container(1)));
+    assert!(std::fs::read_to_string(args).unwrap().contains(&format!(
+        "type=volume,source=cubebot-workspace-{},target=/var/lib/cubebot",
+        f.agent.0
+    )));
     let identity = RuntimeIdentity::docker(f.pool.clone());
     let first = f.token(1);
     let session = identity.bootstrap(&first, Uuid::new_v4()).await.unwrap();
@@ -230,7 +238,7 @@ async fn a_sandbox_on_an_older_image_is_drained_and_replaced() {
         f.phases().await,
         vec![(1, "stopped".into()), (2, "bound".into())]
     );
-    assert_eq!(f.docker.status(f.agent).await.unwrap(), Status::Running);
+    assert!(f.running(2));
     std::fs::remove_dir_all(&f.root).unwrap();
 }
 
@@ -257,7 +265,7 @@ async fn sleep_and_restart_wait_for_drain_before_stopping_a_running_agent() {
     .unwrap();
     drive(&f.docker, &f.pool, f.agent).await.unwrap();
     assert_eq!(f.phases().await, vec![(1, "bound".into())]);
-    assert_eq!(f.docker.status(f.agent).await.unwrap(), Status::Running);
+    assert!(f.running(1));
     sqlx::query!(
         "
         UPDATE agent_runtime_drains
@@ -291,7 +299,7 @@ async fn sleep_and_restart_wait_for_drain_before_stopping_a_running_agent() {
     .await
     .unwrap();
     drive(&f.docker, &f.pool, f.agent).await.unwrap();
-    assert_eq!(f.docker.status(f.agent).await.unwrap(), Status::Running);
+    assert!(f.running(2));
     sqlx::query!(
         "
         UPDATE agent_runtime_drains
@@ -304,8 +312,11 @@ async fn sleep_and_restart_wait_for_drain_before_stopping_a_running_agent() {
     .await
     .unwrap();
     drive(&f.docker, &f.pool, f.agent).await.unwrap();
-    assert_eq!(f.docker.status(f.agent).await.unwrap(), Status::Absent);
-    assert!(f.docker.workspace(f.agent).await.unwrap().is_some());
+    assert_eq!(
+        f.phases().await,
+        vec![(1, "stopped".into()), (2, "stopped".into())]
+    );
+    assert!(!f.running(2));
     std::fs::remove_dir_all(&f.root).unwrap();
 }
 

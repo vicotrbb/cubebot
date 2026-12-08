@@ -165,6 +165,17 @@ pub(super) async fn actor(
         .await
 }
 
+pub(super) async fn administrator(
+    identity: &Identity,
+    headers: &HeaderMap,
+) -> Result<Uuid, IdentityError> {
+    let actor = actor(identity, headers).await?;
+    if !actor.administrator {
+        return Err(IdentityError::Forbidden);
+    }
+    Ok(actor.id)
+}
+
 #[derive(Serialize, utoipa::ToSchema)]
 struct Account {
     id: Uuid,
