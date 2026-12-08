@@ -394,9 +394,7 @@ impl Connections {
         let personal = crate::identity::administrator(&self.pool, actor)
             .await
             .is_err();
-        let account = self
-            .check(connector, &config, credential, personal)
-            .await?;
+        let account = self.check(connector, &config, credential, personal).await?;
         let draft = Draft {
             connector,
             slug: input.slug,

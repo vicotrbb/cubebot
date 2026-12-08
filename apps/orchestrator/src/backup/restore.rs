@@ -602,7 +602,10 @@ mod tests {
         std::fs::create_dir_all(&files).unwrap();
         assert_eq!(unfinished(&files).unwrap(), None);
         std::fs::write(files.join(MARKER), r#"{"backup":"20261107T030000Z"}"#).unwrap();
-        assert_eq!(unfinished(&files).unwrap().as_deref(), Some("20261107T030000Z"));
+        assert_eq!(
+            unfinished(&files).unwrap().as_deref(),
+            Some("20261107T030000Z")
+        );
         std::fs::write(files.join(MARKER), "not json").unwrap();
         assert!(unfinished(&files).is_err());
         std::fs::remove_dir_all(&files).unwrap();

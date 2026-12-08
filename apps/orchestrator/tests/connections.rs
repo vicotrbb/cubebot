@@ -522,7 +522,10 @@ async fn an_oauth_sign_in_lands_on_a_pasted_loopback_address_and_renews_before_e
     );
     assert_eq!(credential(&runtime, &issued.token, &id).await.0, 409);
     let presented = vendor.seen("/oauth2.googleapis.com/token").pop().unwrap();
-    assert!(presented.contains("refresh_token=1%2F%2Frefresh-r"), "{presented}");
+    assert!(
+        presented.contains("refresh_token=1%2F%2Frefresh-r"),
+        "{presented}"
+    );
     let status: String = sqlx::query_scalar!("SELECT status FROM connections")
         .fetch_one(&f.pool)
         .await

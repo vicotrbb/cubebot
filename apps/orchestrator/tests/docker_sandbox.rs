@@ -194,7 +194,10 @@ async fn a_sandbox_on_an_older_image_is_drained_and_replaced() {
     let f = fixture().await;
     drive(&f.docker, &f.pool, f.agent).await.unwrap();
     let identity = RuntimeIdentity::docker(f.pool.clone());
-    identity.bootstrap(&f.token(1), Uuid::new_v4()).await.unwrap();
+    identity
+        .bootstrap(&f.token(1), Uuid::new_v4())
+        .await
+        .unwrap();
     let state = f.root.join("state");
     let name = std::fs::read_dir(&state)
         .unwrap()
@@ -237,7 +240,10 @@ async fn sleep_and_restart_wait_for_drain_before_stopping_a_running_agent() {
     let f = fixture().await;
     drive(&f.docker, &f.pool, f.agent).await.unwrap();
     let identity = RuntimeIdentity::docker(f.pool.clone());
-    identity.bootstrap(&f.token(1), Uuid::new_v4()).await.unwrap();
+    identity
+        .bootstrap(&f.token(1), Uuid::new_v4())
+        .await
+        .unwrap();
     sqlx::query!(
         "
         UPDATE agents
@@ -269,7 +275,10 @@ async fn sleep_and_restart_wait_for_drain_before_stopping_a_running_agent() {
         f.phases().await,
         vec![(1, "stopped".into()), (2, "bound".into())]
     );
-    identity.bootstrap(&f.token(2), Uuid::new_v4()).await.unwrap();
+    identity
+        .bootstrap(&f.token(2), Uuid::new_v4())
+        .await
+        .unwrap();
     sqlx::query!(
         "
         UPDATE agents

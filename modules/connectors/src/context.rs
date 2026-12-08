@@ -521,7 +521,10 @@ mod tests {
             Err(Error::Invalid(PRIVATE.into()))
         );
         let localhost = cx.get("http://localhost:9/").unwrap();
-        assert!(matches!(cx.json(localhost).await, Err(Error::Unavailable(_))));
+        assert!(matches!(
+            cx.json(localhost).await,
+            Err(Error::Unavailable(_))
+        ));
         let open = Context::new(json!({}), token());
         assert!(open.addresses("localhost", 80).await.is_ok());
     }

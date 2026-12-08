@@ -480,7 +480,12 @@ impl Connections {
             token: grant.tokens.access_token.clone(),
         };
         let account = self
-            .check(sign_in.draft.connector, &sign_in.draft.config, credential, false)
+            .check(
+                sign_in.draft.connector,
+                &sign_in.draft.config,
+                credential,
+                false,
+            )
             .await?;
         Ok(Signed {
             account: Some(account),
