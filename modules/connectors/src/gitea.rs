@@ -5,7 +5,7 @@
 use crate::{
     Account, Answer, Auth, Category, Connector, Context, Error, Event, EventSpec, Field, FieldKind,
     Level, Manifest, PRIVATE_ADDRESS, Poll, Risk, Step, ToolSpec,
-    github::{LONGEST, clip, contents, names, repo},
+    github::{LONGEST, contents, names, repo},
 };
 use reqwest::{Method, RequestBuilder, Url};
 use serde::{Deserialize, Serialize};
@@ -259,10 +259,7 @@ fn api(cx: &Context, method: Method, path: &str) -> Result<RequestBuilder, Error
 }
 
 fn base(cx: &Context) -> Result<String, Error> {
-    let server = cx
-        .setting("url")
-        .ok_or_else(|| Error::Invalid("the connection has no server address".into()))?;
-    Ok(format!("{}/api/v1", server.trim_end_matches('/')))
+    Ok(format!("{}/api/v1", cx.server()?))
 }
 
 fn limit(limit: Option<u8>, default: u8) -> String {
@@ -346,7 +343,6 @@ async fn newest_notification(cx: &Context) -> Result<String, Error> {
 
 /// Notifications updated since the cursor, and the newest time among them.
 async fn notifications(cx: &Context, since: &str) -> Result<(String, Vec<Event>), Error> {
-    // shortcut: one page of 50 per poll; more in one interval are skipped, page if that bites.
     let request = api(cx, Method::GET, "/notifications")?.query(&[
         ("since", since),
         ("all", "true"),
@@ -365,7 +361,6 @@ async fn notifications(cx: &Context, since: &str) -> Result<(String, Vec<Event>)
 
 /// Open issues assigned to the account, or open pull requests awaiting its review.
 async fn open_items(cx: &Context, kind: &str, filter: &str) -> Result<Vec<Value>, Error> {
-    // shortcut: the 50 most recently updated; a longer backlog only misses older ones.
     let query = [
         ("type", kind),
         (filter, "true"),
@@ -491,12 +486,16 @@ async fn get_issue(cx: &Context, input: Value) -> Result<Value, Error> {
             json!({
                 "author": comment["user"]["login"],
                 "created_at": comment["created_at"],
-                "body": clip(comment["body"].as_str().unwrap_or_default(), 4000),
+                "body": crate::clip(comment["body"].as_str().unwrap_or_default(), 4000, crate::CUT),
             })
         })
         .collect();
     let mut shown = issue(&found);
-    shown["body"] = json!(clip(found["body"].as_str().unwrap_or_default(), LONGEST));
+    shown["body"] = json!(crate::clip(
+        found["body"].as_str().unwrap_or_default(),
+        LONGEST,
+        crate::CUT
+    ));
     shown["recent_comments"] = json!(recent);
     Ok(shown)
 }
@@ -539,7 +538,7 @@ async fn diff(cx: &Context, input: Value) -> Result<Value, Error> {
         numbered.number
     );
     let (body, _) = cx.bytes(api(cx, Method::GET, &path)?).await?;
-    Ok(json!({"diff": clip(&String::from_utf8_lossy(&body), LONGEST)}))
+    Ok(json!({"diff": crate::clip(&String::from_utf8_lossy(&body), LONGEST, crate::CUT)}))
 }
 
 async fn list_notifications(cx: &Context, input: Value) -> Result<Value, Error> {

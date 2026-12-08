@@ -223,7 +223,6 @@ impl Storage {
         directory: PathBuf,
         defaults: Limits,
     ) -> Result<Self, StorageError> {
-        // shortcut: holds every blob id in memory once; scan in pages past millions of files.
         let blobs = sqlx::query!(
             "
             SELECT id, size
@@ -404,7 +403,6 @@ impl Storage {
         who: Principal,
         parent: Option<Uuid>,
     ) -> Result<Vec<FileEntry>, StorageError> {
-        // shortcut: no paging; add a cursor once folders hold thousands of entries.
         let (access, ids) = match parent {
             Some(parent) => {
                 let access = self.require(parent, who, FileAccess::Read).await?;
@@ -459,7 +457,6 @@ impl Storage {
         .fetch_all(&self.0.pool)
         .await?;
         let mut entries = Vec::new();
-        // shortcut: one access query per shared item; fold it into the listing if lists grow.
         for row in self.rows(&ids).await? {
             let access = self.access(row.id, who).await?;
             entries.push(row.entry(access));

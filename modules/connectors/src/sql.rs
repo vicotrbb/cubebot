@@ -264,6 +264,9 @@ enum Link {
 impl Link {
     /// A connection inside a transaction: read-only, or committed by [`Link::commit`].
     async fn open(cx: &Context, read_only: bool) -> Result<Self, Error> {
+        if let Some(host) = cx.setting("host") {
+            cx.reachable(host.trim()).await?;
+        }
         let connecting = async {
             let mut link = connect(cx).await?;
             link.begin(read_only).await?;
@@ -636,16 +639,9 @@ where
             |(_, decode)| decode(row, index),
         );
     match typed.or_else(|| fallback(row, index)) {
-        Some(Value::String(text)) => Value::String(clip(text)),
+        Some(Value::String(text)) => Value::String(crate::clip(&text, LONGEST_CELL, "…")),
         Some(value) => value,
         None => json!(format!("({name}: cast it to text to read it)")),
-    }
-}
-
-fn clip(text: String) -> String {
-    match text.char_indices().nth(LONGEST_CELL) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text,
     }
 }
 

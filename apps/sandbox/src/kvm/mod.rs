@@ -30,9 +30,8 @@ use std::{
 };
 use virtio::{Mmio, Slot, block::Block, net::Net, vsock::Vsock};
 
-// shortcut: fixed workspace size, make it configurable when an agent needs more.
 const WORKSPACE_SIZE: u64 = 8 << 30;
-/// 32 is the guest kernel's NR_CPUS; shortcut: a 64-vCPU guest hung in reboot on a 16-core host, find why before raising it.
+/// 32 is the guest kernel's NR_CPUS.
 const VCPUS: (u32, std::ops::RangeInclusive<u32>) = (2, 1..=32);
 const MEMORY_MIB: (u32, std::ops::RangeInclusive<u32>) = (2048, 256..=3072);
 const CMDLINE: &str = "console=ttyS0 earlyprintk=serial reboot=t panic=-1 \

@@ -12,10 +12,7 @@ const AGENT_SAYS: Record<AgentState, string> = {
   speaking: 'Speaking',
 }
 
-export function agentMood(
-  state: AgentState | undefined,
-  sharing: boolean,
-): Mood {
+function agentMood(state: AgentState | undefined, sharing: boolean): Mood {
   if (sharing) return 'desktop'
   return state === 'thinking' ? 'working' : 'idle'
 }

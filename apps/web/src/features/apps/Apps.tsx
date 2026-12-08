@@ -11,7 +11,7 @@ import { useApps, type App, type AppState } from './api'
 import { NewApp } from './NewApp'
 import './apps.css'
 
-export const STATE: Record<AppState, { label: string; dot: string }> = {
+const STATE: Record<AppState, { label: string; dot: string }> = {
   running: { label: 'Running', dot: 'dot--idle' },
   starting: { label: 'Starting', dot: 'dot--working' },
   updating: { label: 'Updating', dot: 'dot--working' },
@@ -84,7 +84,7 @@ function Marks({ app }: { app: App }) {
   )
 }
 
-export function AppCard({
+function AppCard({
   app,
   agent,
 }: {

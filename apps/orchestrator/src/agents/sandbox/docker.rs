@@ -1,6 +1,6 @@
 //! The attempt is recorded before the container is created; the epoch in its name makes creation
 //! idempotent, so a lost reply is recovered by lookup, never by a second run.
-use super::{ExecChannel, Runtime, Sandbox, Status};
+use super::{ExecChannel, Runtime, Sandbox};
 use crate::agents::{
     AgentId,
     kubernetes::{AttemptId, Error},
@@ -298,6 +298,8 @@ impl Docker {
             "ALL",
             "--security-opt",
             "no-new-privileges",
+            "--cpus",
+            "2",
             "--log-driver",
             "json-file",
             "--log-opt",
@@ -348,8 +350,6 @@ impl Docker {
         args.extend(memory.iter().map(String::as_str));
         args.push(self.config.image.as_str());
         args.extend(command(&self.config.runtime));
-        // shortcut: Docker still keeps the token in the container's config under its data root
-        // until the container is removed; deliver it over stdin if that root is not trusted.
         self.docker_with(&args, &[("CUBEBOT_BOOTSTRAP_TOKEN", token)])
             .await
             .map(drop)
@@ -385,9 +385,12 @@ impl Docker {
             .await?;
             let acknowledged = sqlx::query_scalar!(
                 r#"
-                SELECT acknowledged_at IS NOT NULL AS "acknowledged!"
-                FROM agent_runtime_drains
-                WHERE attempt_id = $1
+                SELECT EXISTS (
+                    SELECT 1 FROM agent_runtime_drains
+                    WHERE attempt_id = $1 AND acknowledged_at IS NOT NULL
+                ) OR NOT EXISTS (
+                    SELECT 1 FROM agent_runtime_sessions WHERE attempt_id = $1
+                ) AS "acknowledged!"
                 "#,
                 attempt.id.0,
             )
@@ -606,28 +609,6 @@ impl Sandbox for Docker {
             stdin: Box::new(stdin),
             stdout: Box::new(stdout),
             _session: Box::new(session),
-        })
-    }
-    #[tracing::instrument(skip_all, fields(agent = %agent.0))]
-    async fn workspace(&self, agent: AgentId) -> Result<Option<String>, Error> {
-        let filter = format!("name=^{}$", volume(agent));
-        let found = self
-            .docker(&["volume", "ls", "--filter", &filter, "--format", "{{.Name}}"])
-            .await?;
-        Ok((!found.is_empty()).then_some(found))
-    }
-    #[tracing::instrument(skip_all, fields(agent = %agent.0))]
-    async fn status(&self, agent: AgentId) -> Result<Status, Error> {
-        let Some(attempt) = self.current(agent).await? else {
-            return Ok(Status::Absent);
-        };
-        let state = self.inspect(&attempt.name).await?;
-        Ok(match status(state.as_ref()) {
-            "running" | "paused" => Status::Running,
-            "created" | "restarting" => Status::Starting,
-            "removing" => Status::Stopping,
-            _ if attempt.phase == "creating" => Status::Starting,
-            _ => Status::Stopped,
         })
     }
 }

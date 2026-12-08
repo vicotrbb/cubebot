@@ -240,8 +240,6 @@ async fn upload_blobs(
         .filter(|blob| present.get(&blob_key(blob.id)) != Some(&blob.bytes))
         .collect();
     let storage = storage.cloned();
-    // shortcut: one waiting task per blob the bucket lacks; send in batches if an installation's
-    // first backup ever faces millions of files.
     let mut sending = tokio::task::JoinSet::new();
     for blob in wanted.into_iter().cloned() {
         let (run, storage) = (run.clone(), storage.clone());

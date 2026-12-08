@@ -292,7 +292,7 @@ async fn meeting(cx: &Context, input: Value) -> Result<Value, Error> {
         "id": found["id"],
         "uuid": found["uuid"],
         "topic": found["topic"],
-        "agenda": clip(agenda),
+        "agenda": crate::clip(agenda, LONGEST, crate::CUT),
         "status": found["status"],
         "start": found["start_time"],
         "minutes": found["duration"],
@@ -377,7 +377,7 @@ async fn download(cx: &Context, input: Value) -> Result<Value, Error> {
     let name = format!("{recording}.{extension}");
     match (extension.as_str(), String::from_utf8(bytes)) {
         ("vtt" | "txt" | "json" | "csv", Ok(text)) => {
-            Ok(json!({"name": name, "text": clip(&text)}))
+            Ok(json!({"name": name, "text": crate::clip(&text, LONGEST, crate::CUT)}))
         }
         (_, Ok(text)) => Ok(crate::file(&name, kind.as_deref(), text.as_bytes())),
         (_, Err(binary)) => Ok(crate::file(&name, kind.as_deref(), binary.as_bytes())),
@@ -516,13 +516,6 @@ fn date(days: u64) -> String {
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
     format!("{year:04}-{month:02}-{day:02}")
-}
-
-fn clip(text: &str) -> String {
-    match text.char_indices().nth(LONGEST) {
-        Some((end, _)) => format!("{}\n…[cut short]", &text[..end]),
-        None => text.into(),
-    }
 }
 
 #[cfg(test)]

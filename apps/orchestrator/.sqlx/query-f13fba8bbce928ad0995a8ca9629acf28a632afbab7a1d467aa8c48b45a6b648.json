@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT EXISTS (\n                    SELECT 1 FROM agent_runtime_drains\n                    WHERE attempt_id = $1 AND acknowledged_at IS NOT NULL\n                ) OR NOT EXISTS (\n                    SELECT 1 FROM agent_runtime_sessions WHERE attempt_id = $1\n                ) AS \"acknowledged!\"\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "acknowledged!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f13fba8bbce928ad0995a8ca9629acf28a632afbab7a1d467aa8c48b45a6b648"
+}

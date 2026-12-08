@@ -80,8 +80,6 @@ export function speakers(context: AudioContext) {
   }
 }
 
-export type Speakers = ReturnType<typeof speakers>
-
 function tap(context: AudioContext, stream: MediaStream) {
   try {
     return { context, source: context.createMediaStreamSource(stream) }

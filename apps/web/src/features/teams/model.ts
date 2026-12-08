@@ -3,15 +3,10 @@ import type { components } from '../../api/schema'
 export type Team = components['schemas']['Team']
 export type TeamMember = components['schemas']['TeamMember']
 export type SaveTeam = components['schemas']['SaveTeam']
-export type SaveMember = components['schemas']['SaveMember']
+type SaveMember = components['schemas']['SaveMember']
 
 export function managerOf(team: { members: SaveMember[] }) {
   return team.members.find((member) => member.reports_to == null)
-}
-
-/** The members who report to `agent` in this team. */
-export function reportsOf<T extends SaveMember>(members: T[], agent: string) {
-  return members.filter((member) => member.reports_to === agent)
 }
 
 export function toSave(team: Team): SaveTeam {

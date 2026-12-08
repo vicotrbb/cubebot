@@ -21,7 +21,7 @@ const audioWith = (device?: string) => ({
 const videoWith = (device?: string) =>
   device ? { ...PICTURE, deviceId: { exact: device } } : PICTURE
 
-export function mediaProblem(error: unknown, what: string) {
+function mediaProblem(error: unknown, what: string) {
   if (!globalThis.isSecureContext)
     return `Meetings need the ${what}, which browsers only allow over HTTPS or on localhost.`
   if (error instanceof DOMException && error.name === 'NotAllowedError')

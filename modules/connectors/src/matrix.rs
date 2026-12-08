@@ -224,7 +224,7 @@ fn message(event: &Value) -> Value {
         "id": event["event_id"],
         "sender": event["sender"],
         "sent_at_ms": event["origin_server_ts"],
-        "text": crate::github::clip(body, LONGEST_MESSAGE),
+        "text": crate::clip(body, LONGEST_MESSAGE, crate::CUT),
     })
 }
 

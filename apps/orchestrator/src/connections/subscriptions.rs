@@ -115,7 +115,6 @@ pub struct SubscriptionSummary {
 }
 
 /// Sign-ins started but not finished, held in the single active orchestrator.
-/// shortcut: an orchestrator restart forgets them and the person starts again; persist them if restarts mid-sign-in matter.
 #[derive(Clone, Default)]
 pub(super) struct Pending(Arc<Mutex<HashMap<Uuid, SignIn>>>);
 

@@ -184,21 +184,11 @@ impl Connector for Paperless {
 
 /// A request to `/api/<path>` on the configured server, with the token.
 fn api(cx: &Context, method: Method, path: &str) -> Result<RequestBuilder, Error> {
-    let server = cx
-        .setting("url")
-        .ok_or_else(|| Error::Invalid("the connection has no server address".into()))?;
-    let url = format!("{}/api/{path}", server.trim_end_matches('/'));
+    let url = format!("{}/api/{path}", cx.server()?);
     Ok(cx
         .request(method, &url)?
         .header("authorization", format!("Token {}", cx.token()?))
         .header("accept", "application/json"))
-}
-
-fn clip(text: &str, most: usize) -> (String, bool) {
-    match text.char_indices().nth(most) {
-        Some((end, _)) => (format!("{}…", &text[..end]), true),
-        None => (text.to_owned(), false),
-    }
 }
 
 fn joined(ids: &[u64]) -> String {
@@ -220,7 +210,7 @@ fn listed(document: &Value) -> Value {
         .as_str()
         .filter(|hit| !hit.is_empty())
     {
-        shown["match"] = json!(clip(hit, LONGEST_HIT).0);
+        shown["match"] = json!(crate::clip(hit, LONGEST_HIT, "…"));
     }
     shown
 }
@@ -259,15 +249,12 @@ async fn read(cx: &Context, input: Value) -> Result<Value, Error> {
     let document = cx
         .json(api(cx, Method::GET, &format!("documents/{id}/"))?)
         .await?;
-    let (content, truncated) = clip(
-        document["content"].as_str().unwrap_or_default(),
-        LONGEST_CONTENT,
-    );
+    let content = document["content"].as_str().unwrap_or_default();
     let mut shown = listed(&document);
     shown["archive_serial_number"] = document["archive_serial_number"].clone();
     shown["page_count"] = document["page_count"].clone();
-    shown["content"] = json!(content);
-    shown["truncated"] = json!(truncated);
+    shown["content"] = json!(crate::clip(content, LONGEST_CONTENT, "…"));
+    shown["truncated"] = json!(content.chars().nth(LONGEST_CONTENT).is_some());
     Ok(shown)
 }
 

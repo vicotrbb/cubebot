@@ -2,6 +2,7 @@ import {
   ChevronRight,
   CircleCheck,
   CircleX,
+  CreditCard,
   GitBranch,
   Loader,
   Plug,
@@ -10,22 +11,44 @@ import { useState } from 'react'
 import { api, ApiError, type Turn } from '../../api/client'
 import type { AgentSummary } from '../../api/types'
 import { Alert } from '../../components/primitives'
+import { DeclineForm } from '../agent/CreationRequests'
 
 type Tool = Turn['terminal'][number]
 type Action = NonNullable<Tool['action']>
+type Card = NonNullable<Tool['card']>
 type State = 'pending' | 'settling' | 'approved' | 'declined' | 'used'
+type Path = { params: { path: { id: string; request: string } } }
 
 const PUSH = 'git_push'
 
-/** A send, delete or push that waits for a person, shown on the call that asked. */
-export const isActionAsk = (tool: Tool) => !!tool.request && !!tool.action
+const cardOf = (tool: Tool) =>
+  tool.name === 'vault_fill' ? tool.card : undefined
 
-function refusal(status: number) {
+/** A send, delete, push or card payment that waits for a person, shown on the call that asked. */
+export const isActionAsk = (tool: Tool) =>
+  !!tool.request && (!!cardOf(tool) || !!tool.action)
+
+function refusal(card: boolean, status: number) {
   if (status === 403)
-    return 'Only someone who may message this agent can settle this.'
+    return card
+      ? "Only someone who may control this agent's desktop can settle this; an installation card needs an administrator."
+      : 'Only someone who may message this agent can settle this.'
   if (status === 404)
-    return 'Someone already settled this. Reload to see the outcome.'
+    return card
+      ? 'Someone already settled this payment. Reload to see the outcome.'
+      : 'Someone already settled this. Reload to see the outcome.'
   return new ApiError(status).message
+}
+
+function post(card: boolean, decline: boolean, path: Path, reason: string) {
+  const body = { ...path, body: { reason } }
+  if (card)
+    return decline
+      ? api.POST('/api/agents/{id}/card-fills/{request}/decline', body)
+      : api.POST('/api/agents/{id}/card-fills/{request}/approve', path)
+  return decline
+    ? api.POST('/api/agents/{id}/actions/{request}/decline', body)
+    : api.POST('/api/agents/{id}/actions/{request}/approve', path)
 }
 
 /** The agent's arguments, untrusted: shown as text, never markup. */
@@ -33,17 +56,11 @@ function shown(value: unknown) {
   return typeof value === 'string' ? value : JSON.stringify(value, null, 2)
 }
 
-function Args({ input }: { input: Action['input'] }) {
-  return (
-    <ul className="action-ask__args">
-      {Object.entries(input).map(([key, value]) => (
-        <li key={key}>
-          <span className="action-ask__key">{key}</span>
-          <pre>{shown(value)}</pre>
-        </li>
-      ))}
-    </ul>
-  )
+function until(approved: string | null | undefined) {
+  if (!approved) return ''
+  return new Date(approved).toLocaleTimeString(undefined, {
+    timeStyle: 'short',
+  })
 }
 
 export function ActionApproval({
@@ -62,71 +79,54 @@ export function ActionApproval({
   const [declining, setDeclining] = useState(false)
   const [reason, setReason] = useState(tool.approval_note ?? '')
   const [error, setError] = useState('')
+  const card = cardOf(tool)
   const action = tool.action
-  if (!action || !tool.request) return null
+  if (!tool.request || !isActionAsk(tool)) return null
   const request = tool.request
-  const push = action.tool === PUSH
   async function settle(decline: boolean) {
     setState('settling')
     setError('')
     const path = { params: { path: { id: agent.id, request } } }
-    const { response } = decline
-      ? await api.POST('/api/agents/{id}/actions/{request}/decline', {
-          ...path,
-          body: { reason: reason.trim() },
-        })
-      : await api.POST('/api/agents/{id}/actions/{request}/approve', path)
+    const { response } = await post(!!card, decline, path, reason.trim())
     if (response.ok) return setState(decline ? 'declined' : 'approved')
     setState('pending')
-    setError(refusal(response.status))
+    setError(refusal(!!card, response.status))
   }
-  const pending = state === 'pending'
+  const asking = state === 'pending' && canSettle
   const panel = `action-${tool.id}`
   return (
-    <div className="ask card-ask action-ask" data-state={state}>
+    <div
+      className={card ? 'ask card-ask' : 'ask card-ask action-ask'}
+      data-state={state}
+    >
       <div className="ask__row">
-        <span className="work__icon">{push ? <GitBranch /> : <Plug />}</span>
-        <button
-          type="button"
-          className="ask__toggle"
-          aria-expanded={open}
-          aria-controls={panel}
-          onClick={() => setOpen(!open)}
-        >
-          <What action={action} />
-          <ChevronRight className="ask__chevron" aria-hidden="true" />
-        </button>
-        {pending && canSettle ? (
-          <span className="ask__actions">
-            <button
-              type="button"
-              className="btn btn--ghost btn--sm"
-              onClick={() => {
-                setOpen(true)
-                setDeclining(true)
-              }}
-            >
-              Decline
-            </button>
-            <button
-              type="button"
-              className="btn btn--primary btn--sm"
-              onClick={() => void settle(false)}
-            >
-              Approve
-            </button>
-          </span>
+        <Head
+          card={card}
+          action={action}
+          open={open}
+          panel={panel}
+          onToggle={() => setOpen(!open)}
+        />
+        {asking ? (
+          <Decide
+            payment={!!card}
+            onDecline={() => {
+              setOpen(true)
+              setDeclining(true)
+            }}
+            onApprove={() => void settle(false)}
+          />
         ) : (
-          <StateMark state={state} />
+          <StateMark state={state} card={card} />
         )}
       </div>
-      <p className="card-ask__card">{explained(agent.name, push)}</p>
+      <Explained name={agent.name} card={card} action={action} />
       {error && (
         <div className="ask__body">
           <Alert>{error}</Alert>
         </div>
       )}
-      {open && (
+      {!card && open && (
         <div className="action-ask__body" id={panel}>
           <Arguments action={action} />
         </div>
@@ -134,48 +134,140 @@ export function ActionApproval({
       {state === 'declined' && reason && (
         <p className="ask__note">Reason: {reason}</p>
       )}
-      {pending && declining && canSettle && (
-        <form
+      {asking && declining && (
+        <DeclineForm
+          name={agent.name}
+          reason={reason}
           className="creation-request__decline card-ask__decline"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void settle(true)
-          }}
-        >
-          <input
-            className="input"
-            aria-label="Reason for declining, sent to the agent"
-            value={reason}
-            maxLength={2048}
-            autoFocus
-            placeholder={`Tell ${agent.name} why (optional)`}
-            onChange={(event) => setReason(event.target.value)}
-          />
-          <button type="submit" className="btn btn--sm btn--danger">
-            Decline
-          </button>
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm"
-            onClick={() => setDeclining(false)}
-          >
-            Cancel
-          </button>
-        </form>
+          onReason={setReason}
+          onDecline={() => void settle(true)}
+          onCancel={() => setDeclining(false)}
+        />
       )}
     </div>
   )
 }
 
-function explained(name: string, push: boolean) {
-  return push
-    ? `${name} asks to push to this repository. Approving lets its pushes there go through for the next 15 minutes.`
-    : `${name} asks to make this call. Approving lets it run exactly these arguments once in the next 15 minutes.`
+function Decide({
+  payment,
+  onDecline,
+  onApprove,
+}: {
+  payment: boolean
+  onDecline: () => void
+  onApprove: () => void
+}) {
+  return (
+    <span className="ask__actions">
+      <button
+        type="button"
+        className="btn btn--ghost btn--sm"
+        onClick={onDecline}
+      >
+        Decline
+      </button>
+      <button
+        type="button"
+        className="btn btn--primary btn--sm"
+        onClick={onApprove}
+      >
+        {payment ? 'Approve payment' : 'Approve'}
+      </button>
+    </span>
+  )
 }
 
-function Arguments({ action }: { action: Action }) {
-  if (action.tool === PUSH) return null
-  return <Args input={action.input} />
+function Head({
+  card,
+  action,
+  open,
+  panel,
+  onToggle,
+}: {
+  card: Card | null | undefined
+  action: Action | null | undefined
+  open: boolean
+  panel: string
+  onToggle: () => void
+}) {
+  if (card)
+    return (
+      <>
+        <span className="work__icon">
+          <CreditCard />
+        </span>
+        <p className="card-ask__what">
+          <span className="work__verb">Pay</span>{' '}
+          <strong className="tabular">{card.amount}</strong>{' '}
+          <span className="work__verb">on</span> <strong>{card.domain}</strong>
+        </p>
+      </>
+    )
+  if (!action) return null
+  return (
+    <>
+      <span className="work__icon">
+        {action.tool === PUSH ? <GitBranch /> : <Plug />}
+      </span>
+      <button
+        type="button"
+        className="ask__toggle"
+        aria-expanded={open}
+        aria-controls={panel}
+        onClick={onToggle}
+      >
+        <What action={action} />
+        <ChevronRight className="ask__chevron" aria-hidden="true" />
+      </button>
+    </>
+  )
+}
+
+function Explained({
+  name,
+  card,
+  action,
+}: {
+  name: string
+  card: Card | null | undefined
+  action: Action | null | undefined
+}) {
+  if (!card)
+    return (
+      <p className="card-ask__card">
+        {action?.tool === PUSH
+          ? `${name} asks to push to this repository. Approving lets its pushes there go through for the next 15 minutes.`
+          : `${name} asks to make this call. Approving lets it run exactly these arguments once in the next 15 minutes.`}
+      </p>
+    )
+  return (
+    <p className="card-ask__card">
+      {name} asks to type the card <strong>{card.name}</strong>
+      {card.last4 && (
+        <span className="tabular">
+          {' '}
+          ({card.brand} ending {card.last4})
+        </span>
+      )}
+      . Approving lets it fill this card on {card.domain} for the next 15
+      minutes. The amount is what {name} read on the page; check it there before
+      you approve.
+    </p>
+  )
+}
+
+function Arguments({ action }: { action: Action | null | undefined }) {
+  if (!action || action.tool === PUSH) return null
+  return (
+    <ul className="action-ask__args">
+      {Object.entries(action.input).map(([key, value]) => (
+        <li key={key}>
+          <span className="action-ask__key">{key}</span>
+          <pre>{shown(value)}</pre>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 function What({ action }: { action: Action }) {
@@ -195,7 +287,13 @@ function What({ action }: { action: Action }) {
   )
 }
 
-function StateMark({ state }: { state: State }) {
+function StateMark({
+  state,
+  card,
+}: {
+  state: State
+  card: Card | null | undefined
+}) {
   if (state === 'settling')
     return (
       <span className="ask__state" data-state="approving">
@@ -206,6 +304,7 @@ function StateMark({ state }: { state: State }) {
     return (
       <span className="ask__state" data-state="approved">
         <CircleCheck aria-hidden="true" /> Approved
+        {card?.approved_until && ` until ${until(card.approved_until)}`}
       </span>
     )
   if (state === 'declined')

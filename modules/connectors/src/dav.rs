@@ -330,8 +330,7 @@ fn trusted(base: &Url, url: &Url) -> bool {
 }
 
 /// The registrable part of a host name, approximated as its last two labels, or three under a
-/// country's second level such as `co.uk`. shortcut: no public-suffix list, so a shared hosting
-/// domain counts as one site; use one if such servers need cross-host redirects.
+/// country's second level such as `co.uk`.
 fn site(url: &Url) -> Option<String> {
     let labels: Vec<&str> = url.domain()?.trim_end_matches('.').rsplit('.').collect();
     let country = labels.first().is_some_and(|tld| tld.len() == 2);
@@ -552,8 +551,8 @@ async fn listed(cx: &Context, input: Value, kind: &Kind) -> Result<Value, Error>
         .map(|(url, entry)| {
             json!({
                 "href": url.as_str(),
-                "name": entry.text("displayname").map(clip),
-                "color": entry.text("calendar-color").map(clip),
+                "name": entry.text("displayname").map(|text| crate::clip(text, LONGEST, "")),
+                "color": entry.text("calendar-color").map(|text| crate::clip(text, LONGEST, "")),
             })
         })
         .collect();
@@ -833,10 +832,6 @@ fn etag(response: &Response) -> Option<&str> {
     response.headers().get(header::ETAG)?.to_str().ok()
 }
 
-fn clip(text: &str) -> String {
-    text.chars().take(LONGEST).collect()
-}
-
 pub(crate) fn escape_xml(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -889,7 +884,7 @@ fn unescape(value: &str) -> String {
             None => (),
         }
     }
-    clip(&text)
+    crate::clip(&text, LONGEST, "")
 }
 
 /// The top-level content lines of each VEVENT of an iCalendar text, leaving out nested
@@ -919,11 +914,11 @@ pub(crate) fn vevents(ics: &str) -> Vec<Vec<Line>> {
 /// The descriptive fields of an event; [`crate::recurrence`] adds its times.
 pub(crate) fn field(event: &mut Value, line: &Line) {
     let (key, value) = match line.name.as_str() {
-        "UID" => ("uid", json!(clip(&line.value))),
+        "UID" => ("uid", json!(crate::clip(&line.value, LONGEST, ""))),
         "SUMMARY" => ("summary", json!(unescape(&line.value))),
         "LOCATION" => ("location", json!(unescape(&line.value))),
         "DESCRIPTION" => ("description", json!(unescape(&line.value))),
-        "RRULE" => ("repeats", json!(clip(&line.value))),
+        "RRULE" => ("repeats", json!(crate::clip(&line.value, LONGEST, ""))),
         _ => return,
     };
     event[key] = value;

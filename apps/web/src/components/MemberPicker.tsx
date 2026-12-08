@@ -13,7 +13,7 @@ import { matching, memberKey, type MemberOption } from './members'
 import { PersonAvatar } from './PersonAvatar'
 import './member-picker.css'
 
-export function MemberAvatar({ member }: { member: MemberOption }) {
+function MemberAvatar({ member }: { member: MemberOption }) {
   if (member.kind === 'agent')
     return (
       <Cube
@@ -31,7 +31,7 @@ export function MemberAvatar({ member }: { member: MemberOption }) {
   )
 }
 
-export function MemberRow({
+function MemberRow({
   member,
   detail,
   onRemove,

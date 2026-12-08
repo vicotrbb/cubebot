@@ -5,7 +5,7 @@ export const HEIGHT = 800
 const SAMPLES = 20
 
 export type Mode = 'agent' | 'watch' | 'human'
-export type Action = { action: string } & Record<string, unknown>
+type Action = { action: string } & Record<string, unknown>
 type Frame = {
   mode: Mode
   tiles?: { x: number; y: number; png: string }[]
@@ -205,7 +205,6 @@ function useCapture(
     }
     const move = (event: PointerEvent) => {
       if (press) {
-        // shortcut: a drag is sent whole on release, so the guest shows no motion until then; stream press, move and release if people need live drag feedback.
         if (press.path.length < 100) press.path.push(at(event))
         return
       }

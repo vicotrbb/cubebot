@@ -214,7 +214,6 @@ fn body(request: &Request, native: bool) -> Result<Value, Error> {
 }
 
 /// Models that bind thinking blocks to the history before them; each already thinks adaptively by default.
-/// shortcut: a named list, add each new model that binds its thinking blocks.
 fn binds_thinking(model: &str) -> bool {
     [
         "claude-opus-5-5",
@@ -483,7 +482,6 @@ impl Messages {
                 .filter_map(|field| usage[*field].as_u64())
                 .sum::<u64>();
             self.input_tokens = Some(input + cached);
-            // shortcut: cache writes are priced as ordinary input, slightly under their rate.
             self.cached_input_tokens = usage["cache_read_input_tokens"].as_u64().unwrap_or(0);
             self.cache_write_tokens = usage["cache_creation_input_tokens"].as_u64().unwrap_or(0);
         }

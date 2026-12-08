@@ -675,8 +675,6 @@ async fn fail(
     turn: Uuid,
     code: &str,
 ) -> Result<(), Error> {
-    // shortcut: a child's provider outage fails it rather than waiting; give children a provider
-    // wait if parents re-delegate needlessly.
     let failed = sqlx::query!(
         "
         UPDATE chat_turns
@@ -818,8 +816,6 @@ async fn history(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     actor: &RuntimeActor,
 ) -> Result<(Option<String>, Vec<Exchange>), Error> {
-    // shortcut: scans the conversation's summary events per claim; index payload kinds if
-    // long conversations make claims slow.
     let summary = sqlx::query!(
         r#"
         SELECT e.payload->>'text' AS "text!", t.sequence

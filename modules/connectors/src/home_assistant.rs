@@ -183,10 +183,7 @@ impl Connector for HomeAssistant {
 
 /// A request to `/api/<path>` on the configured server, with the token.
 fn api(cx: &Context, method: Method, path: &str) -> Result<RequestBuilder, Error> {
-    let server = cx
-        .setting("url")
-        .ok_or_else(|| Error::Invalid("the connection has no server address".into()))?;
-    let url = format!("{}/api/{path}", server.trim_end_matches('/'));
+    let url = format!("{}/api/{path}", cx.server()?);
     Ok(cx.request(method, &url)?.bearer_auth(cx.token()?))
 }
 
@@ -349,8 +346,7 @@ async fn history(cx: &Context, input: Value) -> Result<Value, Error> {
 }
 
 /// Each watched entity's current state against the one remembered. The cursor maps entity ids to
-/// their last `last_changed`, so a change is reported once. shortcut: several changes between
-/// two polls show as the latest one; read the history endpoint instead if that bites.
+/// their last `last_changed`, so a change is reported once.
 async fn poll(cx: &Context, cursor: Option<&str>) -> Result<Poll, Error> {
     let seen: Map<String, Value> = cursor
         .and_then(|cursor| serde_json::from_str(cursor).ok())

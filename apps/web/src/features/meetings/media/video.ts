@@ -1,13 +1,13 @@
 import { videoFrame, type Stream } from './wire'
 
-export type Shape = {
+type Shape = {
   width: number
   height: number
   fps: number
   bitrate: number
 }
 
-export const SHAPES: Record<Stream, Shape> = {
+const SHAPES: Record<Stream, Shape> = {
   camera: { width: 640, height: 360, fps: 24, bitrate: 500_000 },
   screen: { width: 1920, height: 1080, fps: 8, bitrate: 1_500_000 },
 }
@@ -16,18 +16,14 @@ const CODECS = ['vp8', 'avc1.42E01F', 'vp09.00.10.08']
 const KEY_EVERY = 4000
 const CONGESTED = 1_000_000
 
-export type Announce = (
-  codec: string | null,
-  width: number,
-  height: number,
-) => void
+type Announce = (codec: string | null, width: number, height: number) => void
 
 export const videoSupported = () =>
   typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined'
 
 const even = (value: number) => Math.max(2, Math.floor(value / 2) * 2)
 
-export function fitted(width: number, height: number, shape: Shape) {
+function fitted(width: number, height: number, shape: Shape) {
   const scale = Math.min(1, shape.width / width, shape.height / height)
   return { width: even(width * scale), height: even(height * scale) }
 }
@@ -265,5 +261,3 @@ export function pictures(
     },
   }
 }
-
-export type Pictures = ReturnType<typeof pictures>

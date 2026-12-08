@@ -9,6 +9,7 @@ const globals = globalThis as never as Record<string, unknown>
 let listeners: Listener[] = []
 let observers: (() => void)[] = []
 let dark = false
+let activated = true
 const root = { dataset: {} as Record<string, string> }
 
 function fakeWindow() {
@@ -23,6 +24,17 @@ beforeEach(() => {
   listeners = []
   observers = []
   dark = false
+  activated = true
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      userActivation: {
+        get isActive() {
+          return activated
+        },
+      },
+    },
+  })
   root.dataset = {}
   globals.window = {
     addEventListener: (_: string, listener: Listener) =>
@@ -88,6 +100,22 @@ describe('bridge', () => {
     await settle()
     expect(asked).toEqual(['Plan my week'])
     expect(frame.sent).toEqual([{ type: 'cubebot:asked', id: 7, ok: true }])
+  })
+
+  test('an ask without a click or key press is refused', async () => {
+    const { frame, asked } = mount()
+    activated = false
+    deliver(frame.window, { type: 'cubebot:ask', id: 8, text: 'Loop' })
+    await settle()
+    expect(asked).toEqual([])
+    expect(frame.sent).toEqual([
+      {
+        type: 'cubebot:asked',
+        id: 8,
+        ok: false,
+        error: 'Send a message only after a click or key press',
+      },
+    ])
   })
 
   test('a page load restarts the ask ids', async () => {

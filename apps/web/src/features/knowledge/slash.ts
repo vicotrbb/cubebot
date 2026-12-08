@@ -155,7 +155,7 @@ export function blocks(actions: BlockActions): Block[] {
   ]
 }
 
-export function matching(all: Block[], query: string) {
+function matching(all: Block[], query: string) {
   const needle = query.toLowerCase()
   return all.filter((block) =>
     `${block.name} ${block.words}`.toLowerCase().includes(needle),

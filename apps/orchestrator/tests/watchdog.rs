@@ -132,6 +132,16 @@ impl Fixture {
     }
 }
 
+async fn settled_sweep(pool: &sqlx::PgPool, reach: &Reach) {
+    for aged in [
+        "UPDATE turn_events SET created_at = created_at - interval '11 seconds'",
+        "UPDATE audit_log SET at = at - interval '11 seconds'",
+    ] {
+        sqlx::query(aged).execute(pool).await.unwrap();
+    }
+    sweep(pool, reach).await.unwrap();
+}
+
 fn bash(command: &str) -> Value {
     json!({"kind": "tool_call", "id": Uuid::new_v4(), "name": "bash", "input": {"command": command}})
 }
@@ -153,7 +163,7 @@ async fn the_watchdog_flags_what_agents_do_and_tells_administrators_only() {
             bash(&format!("{SHELL} # again")),
         ])
         .await;
-    sweep(&f.pool, &Reach::default()).await.unwrap();
+    settled_sweep(&f.pool, &Reach::default()).await;
     assert_eq!(
         f.rules().await,
         [
@@ -194,7 +204,7 @@ async fn the_watchdog_flags_what_agents_do_and_tells_administrators_only() {
     .execute(&f.pool)
     .await
     .unwrap();
-    sweep(&f.pool, &Reach::default()).await.unwrap();
+    settled_sweep(&f.pool, &Reach::default()).await;
     let rules = f.rules().await;
     assert_eq!(
         rules[2],
@@ -261,7 +271,7 @@ async fn a_dismissed_and_muted_rule_stays_quiet_until_unmuted() {
     let f = fixture().await;
     let watchdog = Watchdog::new(f.pool.clone());
     f.turn(&[bash(SHELL)]).await;
-    sweep(&f.pool, &Reach::default()).await.unwrap();
+    settled_sweep(&f.pool, &Reach::default()).await;
     let finding = watchdog
         .overview(&f.admin, &Installation::default())
         .await
@@ -286,7 +296,7 @@ async fn a_dismissed_and_muted_rule_stays_quiet_until_unmuted() {
     ));
 
     f.turn(&[bash(SHELL)]).await;
-    sweep(&f.pool, &Reach::default()).await.unwrap();
+    settled_sweep(&f.pool, &Reach::default()).await;
     let overview = watchdog
         .overview(&f.admin, &Installation::default())
         .await
@@ -302,7 +312,7 @@ async fn a_dismissed_and_muted_rule_stays_quiet_until_unmuted() {
 
     watchdog.unmute(&f.admin, mute.id).await.unwrap();
     f.turn(&[bash(SHELL)]).await;
-    sweep(&f.pool, &Reach::default()).await.unwrap();
+    settled_sweep(&f.pool, &Reach::default()).await;
     assert_eq!(f.rules().await, [("reverse_shell".to_owned(), 1)]);
     assert_eq!(
         f.audited("watchdog").await,
@@ -340,7 +350,7 @@ async fn a_turn_repeating_one_call_twenty_times_pauses_unless_the_rule_is_muted(
         turn
     };
     let caught = running(&looping[..19]).await;
-    sweep(&f.pool, &Reach::default()).await.unwrap();
+    settled_sweep(&f.pool, &Reach::default()).await;
     assert_eq!(
         status(caught).await.unwrap().status,
         "running",
@@ -352,7 +362,7 @@ async fn a_turn_repeating_one_call_twenty_times_pauses_unless_the_rule_is_muted(
         .await
         .unwrap();
     let looped = running(&looping).await;
-    sweep(&f.pool, &Reach::default()).await.unwrap();
+    settled_sweep(&f.pool, &Reach::default()).await;
     let paused = status(looped).await.unwrap();
     assert_eq!(
         (paused.status.as_str(), paused.error.as_deref()),
@@ -372,7 +382,7 @@ async fn a_turn_repeating_one_call_twenty_times_pauses_unless_the_rule_is_muted(
     .await
     .unwrap();
     let muted = running(&looping).await;
-    sweep(&f.pool, &Reach::default()).await.unwrap();
+    settled_sweep(&f.pool, &Reach::default()).await;
     assert_eq!(
         status(muted).await.unwrap().status,
         "running",
@@ -502,7 +512,7 @@ async fn traffic_pods_and_platform_changes_open_findings() {
         traffic: Some(probe),
         pods: Some(pods),
     };
-    sweep(&f.pool, &reach).await.unwrap();
+    settled_sweep(&f.pool, &reach).await;
     let seen = findings(&f.pool, &f.admin).await;
     let rule = |name: &str| seen.iter().find(|(rule, ..)| rule == name).cloned();
     let upload = rule("large_upload").expect("large upload");

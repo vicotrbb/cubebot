@@ -17,7 +17,7 @@ export type Devices = {
   camera?: string | undefined
 }
 
-export type Setup = {
+type Setup = {
   url: string
   name?: string | undefined
   rejoin?: string | undefined

@@ -21,7 +21,7 @@ async fn login_budget_survives_reconnect_and_resets_after_its_window() {
         identity
             .login("limited-admin", "long administrator password")
             .await,
-        Err(IdentityError::Unauthorized)
+        Err(IdentityError::Busy)
     ));
     let identity = Identity::new(
         sqlx::PgPool::connect_with(pool.connect_options().as_ref().clone())
@@ -32,7 +32,7 @@ async fn login_budget_survives_reconnect_and_resets_after_its_window() {
         identity
             .login("limited-admin", "long administrator password")
             .await,
-        Err(IdentityError::Unauthorized)
+        Err(IdentityError::Busy)
     ));
     sqlx::query!(
         "
@@ -143,12 +143,12 @@ async fn invitation_replay_cannot_bypass_the_account_password_budget() {
         identity
             .accept_invitation(&token, "long original password", request)
             .await,
-        Err(IdentityError::Unauthorized)
+        Err(IdentityError::Busy)
     ));
     assert!(matches!(
         identity
             .login("proof-member", "long original password")
             .await,
-        Err(IdentityError::Unauthorized)
+        Err(IdentityError::Busy)
     ));
 }

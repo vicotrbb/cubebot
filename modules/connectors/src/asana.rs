@@ -336,23 +336,20 @@ async fn read(cx: &Context, input: Value) -> Result<Value, Error> {
             json!({
                 "author": story["created_by"]["name"],
                 "created": story["created_at"],
-                "text": cut(story["text"].as_str().unwrap_or_default(), COMMENT),
+                "text": crate::clip(story["text"].as_str().unwrap_or_default(), COMMENT, "…"),
             })
         })
         .collect();
     let task = &found["data"];
     let mut shown = shown(task);
     shown["created"] = task["created_at"].clone();
-    shown["notes"] = json!(cut(task["notes"].as_str().unwrap_or_default(), TEXT));
+    shown["notes"] = json!(crate::clip(
+        task["notes"].as_str().unwrap_or_default(),
+        TEXT,
+        "…"
+    ));
     shown["comments"] = json!(comments[comments.len().saturating_sub(COMMENTS)..]);
     Ok(shown)
-}
-
-fn cut(text: &str, longest: usize) -> String {
-    match text.char_indices().nth(longest) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text.to_owned(),
-    }
 }
 
 /// An assignee as Asana takes it: `me`, an email address or a user id; `none` for nobody.
@@ -444,7 +441,6 @@ async fn poll(cx: &Context, cursor: Option<&str>) -> Result<Poll, Error> {
         .and_then(|cursor| serde_json::from_str(cursor).ok())
         .unwrap_or_default();
     let workspace = workspace(cx).await?;
-    // shortcut: the first page of 100 open tasks; a task further down that was never seen reads as new, page if that bites.
     let query = [
         ("assignee", "me"),
         ("workspace", workspace.as_str()),

@@ -515,7 +515,6 @@ impl Connector for Github {
             let Some(since) = cursor else {
                 return baseline(cx).await;
             };
-            // shortcut: one page of 50 per poll; more in one interval are skipped, page if that bites.
             let request = api(cx, Method::GET, "/notifications")?
                 .query(&[("since", since), ("per_page", "50")]);
             let found = match cx.json(request).await {
@@ -621,13 +620,6 @@ fn limit(limit: Option<u8>, default: u8) -> String {
     limit.unwrap_or(default).clamp(1, 100).to_string()
 }
 
-pub(crate) fn clip(text: &str, longest: usize) -> String {
-    match text.char_indices().nth(longest) {
-        Some((end, _)) => format!("{}\n…[cut short]", &text[..end]),
-        None => text.into(),
-    }
-}
-
 pub(crate) fn names(list: &Value, key: &str) -> Vec<Value> {
     let list = list.as_array().map(Vec::as_slice).unwrap_or_default();
     list.iter().map(|item| item[key].clone()).collect()
@@ -720,7 +712,6 @@ async fn get_issue(cx: &Context, input: Value) -> Result<Value, Error> {
         numbered.number
     );
     let found = cx.json(api(cx, Method::GET, &path)?).await?;
-    // shortcut: the last 20 of the first 100 comments; page to the end if long threads matter.
     let request = api(cx, Method::GET, &format!("{path}/comments"))?.query(&[("per_page", "100")]);
     let comments = cx.json(request).await?;
     let comments = comments.as_array().map(Vec::as_slice).unwrap_or_default();
@@ -730,12 +721,16 @@ async fn get_issue(cx: &Context, input: Value) -> Result<Value, Error> {
             json!({
                 "author": comment["user"]["login"],
                 "created_at": comment["created_at"],
-                "body": clip(comment["body"].as_str().unwrap_or_default(), 4000),
+                "body": crate::clip(comment["body"].as_str().unwrap_or_default(), 4000, crate::CUT),
             })
         })
         .collect();
     let mut shown = issue(&found);
-    shown["body"] = json!(clip(found["body"].as_str().unwrap_or_default(), LONGEST));
+    shown["body"] = json!(crate::clip(
+        found["body"].as_str().unwrap_or_default(),
+        LONGEST,
+        crate::CUT
+    ));
     shown["recent_comments"] = json!(recent);
     Ok(shown)
 }
@@ -793,7 +788,6 @@ pub(crate) fn contents(found: &Value) -> Result<Value, Error> {
         let entry = |entry: &Value| json!({"name": entry["name"], "type": entry["type"], "path": entry["path"], "size": entry["size"]});
         return Ok(json!({"directory": entries.iter().map(entry).collect::<Vec<_>>()}));
     }
-    // shortcut: GitHub inlines files up to 1 MB; fetch the raw media type if larger ones matter.
     if found["encoding"] != "base64" {
         return Err(Error::Rejected(
             "the file is over 1 MB or is not a regular file".into(),
@@ -809,7 +803,7 @@ pub(crate) fn contents(found: &Value) -> Result<Value, Error> {
         .map_err(|_| Error::Unavailable("the server sent content that is not base64".into()))?;
     Ok(match String::from_utf8(bytes) {
         Ok(text) => {
-            json!({"path": found["path"], "sha": found["sha"], "text": clip(&text, LONGEST)})
+            json!({"path": found["path"], "sha": found["sha"], "text": crate::clip(&text, LONGEST, crate::CUT)})
         }
         Err(binary) => crate::file(
             found["name"].as_str().unwrap_or("file"),
@@ -833,7 +827,7 @@ async fn diff(cx: &Context, input: Value) -> Result<Value, Error> {
     let path = format!("/repos/{}/pulls/{}", repo(&numbered.repo)?, numbered.number);
     let accept = "application/vnd.github.diff";
     let (body, _) = cx.bytes(request(cx, Method::GET, &path, accept)?).await?;
-    Ok(json!({"diff": clip(&String::from_utf8_lossy(&body), LONGEST)}))
+    Ok(json!({"diff": crate::clip(&String::from_utf8_lossy(&body), LONGEST, crate::CUT)}))
 }
 
 async fn create_issue(cx: &Context, input: Value) -> Result<Value, Error> {

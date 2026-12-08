@@ -4,7 +4,7 @@
 //! and sent through the shared HTTP client, so the AWS SDK is not needed.
 use crate::{
     Account, Answer, Attachment, Auth, Category, Choice, Connector, Context, Error, Field,
-    FieldKind, Level, Manifest, PRIVATE_ADDRESS, Risk, Step, ToolSpec,
+    FieldKind, Level, Manifest, PRIVATE_ADDRESS, Risk, Step, ToolSpec, encode,
 };
 use hmac::{Hmac, Mac};
 use reqwest::{Method, RequestBuilder, Url};
@@ -355,24 +355,11 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// RFC 3986 percent-encoding of all but unreserved characters, keeping `/` in a path.
-fn encode(text: &str, path: bool) -> String {
-    text.bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                char::from(byte).to_string()
-            }
-            b'/' if path => "/".into(),
-            _ => format!("%{byte:02X}"),
-        })
-        .collect()
-}
-
 /// The sorted, encoded query string the signature and the URL share.
 fn query(pairs: &[(&str, String)]) -> String {
     let mut encoded: Vec<String> = pairs
         .iter()
-        .map(|(name, value)| format!("{}={}", encode(name, false), encode(value, false)))
+        .map(|(name, value)| format!("{}={}", encode(name, b""), encode(value, b"")))
         .collect();
     encoded.sort();
     encoded.join("&")
@@ -493,7 +480,7 @@ impl Signer<'_> {
         let (endpoint, path_style) = endpoint(self.endpoint, self.addressing, region)?;
         let host = endpoint.host_str().unwrap_or_default();
         let port = endpoint.port().map(|port| format!(":{port}"));
-        let key = encode(key, true);
+        let key = encode(key, b"/");
         let (host, path) = match (bucket, path_style) {
             (None, _) => (host.to_owned(), "/".to_owned()),
             (Some(bucket), true) if key.is_empty() => (host.to_owned(), format!("/{bucket}")),
@@ -783,7 +770,7 @@ async fn copy(cx: &Context, input: Value) -> Result<Value, Error> {
     };
     let source_key = checked_key(&copy.source_key)?;
     let mut request = Request::new(Method::PUT, Some(bucket), key);
-    let source = format!("/{source_bucket}/{}", encode(source_key, true));
+    let source = format!("/{source_bucket}/{}", encode(source_key, b"/"));
     request.headers.push(("x-amz-copy-source", source));
     let (body, _) = cx.bytes(signed(cx, request)?).await.map_err(tidy)?;
     let document = xml(&body)?;
@@ -852,7 +839,7 @@ mod tests {
         );
         let put_hash = "44ce7dd67c959e0d3524ffac1771dfbba87d2b6b4b4e99e42034a8b803f8b072";
         assert_eq!(hex(&Sha256::digest(b"Welcome to Amazon S3.")), put_hash);
-        let path = format!("/{}", encode("test$file.text", true));
+        let path = format!("/{}", encode("test$file.text", b"/"));
         let put = Canonical {
             method: "PUT",
             path: &path,
@@ -914,8 +901,8 @@ mod tests {
 
     #[test]
     fn keys_and_buckets_that_would_reach_elsewhere_are_refused() {
-        assert_eq!(encode("a b/ü+%.txt", true), "a%20b/%C3%BC%2B%25.txt");
-        assert_eq!(encode("a/b", false), "a%2Fb");
+        assert_eq!(encode("a b/ü+%.txt", b"/"), "a%20b/%C3%BC%2B%25.txt");
+        assert_eq!(encode("a/b", b""), "a%2Fb");
         assert!(checked_key("reports/../secrets").is_err());
         assert!(checked_key("./a").is_err());
         assert!(checked_key("").is_err());

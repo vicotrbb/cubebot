@@ -474,7 +474,6 @@ impl Connections {
     }
 
     /// The GitHub connection shell git pushes through.
-    // shortcut: the first GitHub connection serves all of github.com; pick by owner when one agent needs several.
     fn pusher(&self) -> Option<&Offered> {
         self.offered.iter().find(|offered| {
             offered.connection.connector == "github"

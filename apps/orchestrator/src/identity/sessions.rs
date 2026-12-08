@@ -179,7 +179,7 @@ impl Identity {
         )
         .fetch_optional(&self.pool)
         .await?;
-        reserved.ok_or(IdentityError::Unauthorized)?;
+        reserved.ok_or(IdentityError::Busy)?;
         Ok(())
     }
 }

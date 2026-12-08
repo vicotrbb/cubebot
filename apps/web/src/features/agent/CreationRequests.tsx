@@ -160,38 +160,14 @@ export function Request({
         <Details kind={kind} input={input} />
       </div>
       {declining ? (
-        <form
-          className="creation-request__decline"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void decline()
-          }}
-        >
-          <input
-            className="input"
-            aria-label="Reason for declining, sent to the agent"
-            value={reason}
-            maxLength={2048}
-            // Focus follows the person's own click on Decline.
-            autoFocus
-            placeholder={`Tell ${agent.name} why (optional)`}
-            onChange={(event) => setReason(event.target.value)}
-          />
-          <button
-            type="submit"
-            className="btn btn--sm btn--danger"
-            disabled={busy}
-          >
-            {busy ? 'Declining…' : 'Decline'}
-          </button>
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm"
-            onClick={() => setDeclining(false)}
-          >
-            Cancel
-          </button>
-        </form>
+        <DeclineForm
+          name={agent.name}
+          reason={reason}
+          busy={busy}
+          onReason={setReason}
+          onDecline={() => void decline()}
+          onCancel={() => setDeclining(false)}
+        />
       ) : (
         <div className="creation-request__actions">
           <button
@@ -222,6 +198,55 @@ export function Request({
         </div>
       )}
     </article>
+  )
+}
+
+export function DeclineForm({
+  name,
+  reason,
+  busy = false,
+  className = 'creation-request__decline',
+  onReason,
+  onDecline,
+  onCancel,
+}: {
+  name: string
+  reason: string
+  busy?: boolean
+  className?: string
+  onReason: (reason: string) => void
+  onDecline: () => void
+  onCancel: () => void
+}) {
+  return (
+    <form
+      className={className}
+      onSubmit={(event) => {
+        event.preventDefault()
+        onDecline()
+      }}
+    >
+      <input
+        className="input"
+        aria-label="Reason for declining, sent to the agent"
+        value={reason}
+        maxLength={2048}
+        // Focus follows the person's own click on Decline.
+        autoFocus
+        placeholder={`Tell ${name} why (optional)`}
+        onChange={(event) => onReason(event.target.value)}
+      />
+      <button type="submit" className="btn btn--sm btn--danger" disabled={busy}>
+        {busy ? 'Declining…' : 'Decline'}
+      </button>
+      <button
+        type="button"
+        className="btn btn--ghost btn--sm"
+        onClick={onCancel}
+      >
+        Cancel
+      </button>
+    </form>
   )
 }
 

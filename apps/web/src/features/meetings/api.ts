@@ -6,10 +6,9 @@ import { CALENDAR_KEY } from '../calendar/api'
 
 export type Meeting = Schemas['Meeting']
 export type MeetingSummary = Schemas['MeetingSummary']
-export type EmailConnection = Schemas['EmailConnection']
-export type Invite = Schemas['MeetingInvite']
+type EmailConnection = Schemas['EmailConnection']
 
-export const meetingKey = (id: string) => [...keys.meetings, id]
+const meetingKey = (id: string) => [...keys.meetings, id]
 const SETTINGS_KEY = ['meeting-settings']
 
 export function useMeetings() {

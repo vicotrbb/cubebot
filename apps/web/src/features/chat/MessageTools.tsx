@@ -16,7 +16,7 @@ export type Part = 'message' | 'response'
 const INTERACTIVE =
   'a, button, input, textarea, select, summary, label, pre, iframe, video, audio, img, [role="button"]'
 
-export async function copyRich(markdown: string) {
+async function copyRich(markdown: string) {
   const html = marked.parse(markdown, { async: false, gfm: true })
   if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
     try {

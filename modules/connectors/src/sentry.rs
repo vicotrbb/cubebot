@@ -201,7 +201,6 @@ async fn poll(cx: &Context, cursor: Option<&str>) -> Result<Poll, Error> {
     // An unreadable cursor starts over quietly rather than reporting everything as new.
     let seen: Option<Seen> = cursor.and_then(|cursor| serde_json::from_str(cursor).ok());
     let newest = unresolved(cx, "new").await?;
-    // shortcut: the 50 issues seen most recently; one that regresses below them waits its turn.
     let recent = unresolved(cx, "date").await?;
     let first_seen = |issue: &Value| issue["firstSeen"].as_str().unwrap_or_default().to_owned();
     let flag = |issue: &Value| {

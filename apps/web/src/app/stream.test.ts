@@ -1,6 +1,6 @@
 // @ts-expect-error bun provides this at test time
 import { afterEach, describe, expect, test } from 'bun:test'
-import { followWhileVisible } from './stream'
+import { followHistory, followWhileVisible } from './stream'
 
 const CLOSED = 2
 
@@ -10,6 +10,7 @@ class FakeSource {
   readyState = 0
   closed = false
   listeners: (() => void)[] = []
+  onopen?: () => void
   constructor(public url: string) {
     FakeSource.made.push(this)
   }
@@ -117,6 +118,40 @@ describe('followWhileVisible', () => {
       '/x?after=0',
       '/x?after=7',
     ])
+    stop()
+  })
+})
+
+describe('followHistory', () => {
+  test('a new source resumes after the history a finished load held', async () => {
+    const { fire } = page()
+    const known = { current: [] as { sequence: number }[] }
+    const asked: number[] = []
+    const stop = followHistory({
+      url: (after) => `/x?after=${after}`,
+      page: async (after) => {
+        asked.push(after)
+        return after === 0 ? [{ sequence: 1 }, { sequence: 2 }] : []
+      },
+      known,
+      changing: () => false,
+      listen: () => {},
+      onLoaded: (items) => {
+        known.current = items
+      },
+      onError: () => {},
+    })
+    FakeSource.made[0]?.onopen?.()
+    await new Promise((resolve) => real.setTimeout(resolve, 0))
+    FakeSource.made[0]?.fail(CLOSED)
+    fire()
+    FakeSource.made[1]?.onopen?.()
+    await new Promise((resolve) => real.setTimeout(resolve, 0))
+    expect(FakeSource.made.map((source) => source.url)).toEqual([
+      '/x?after=0',
+      '/x?after=2',
+    ])
+    expect(asked).toEqual([0, 2])
     stop()
   })
 })

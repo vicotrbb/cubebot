@@ -155,3 +155,23 @@ impl std::fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+pub(crate) const CUT: &str = "\n…[cut short]";
+
+pub(crate) fn clip(text: &str, longest: usize, mark: &str) -> String {
+    match text.char_indices().nth(longest) {
+        Some((end, _)) => format!("{}{mark}", &text[..end]),
+        None => text.to_owned(),
+    }
+}
+
+pub(crate) fn encode(text: &str, keep: &[u8]) -> String {
+    text.bytes()
+        .map(
+            |b| match b.is_ascii_alphanumeric() || b"-_.~".contains(&b) || keep.contains(&b) {
+                true => char::from(b).to_string(),
+                false => format!("%{b:02X}"),
+            },
+        )
+        .collect()
+}

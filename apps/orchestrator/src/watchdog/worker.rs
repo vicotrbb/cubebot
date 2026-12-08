@@ -152,8 +152,6 @@ pub async fn sweep(pool: &PgPool, reach: &Reach) -> Result<(), sqlx::Error> {
 }
 
 /// What the event rules remember between calls. It starts empty with the process.
-// shortcut: send history lives in memory, so after a restart the first burst is judged against
-// none; persist the buckets if restarts turn out to cause false alarms.
 #[derive(Default)]
 struct Memory {
     /// Per agent, sends per ten-minute window.
@@ -292,9 +290,11 @@ async fn pause(pool: &PgPool, call: &Call) -> Result<(), sqlx::Error> {
 
 /// Tool calls after `after`, the position to resume from, and whether more are waiting.
 async fn ledger(pool: &PgPool, after: i64) -> Result<(Vec<Call>, i64, bool), sqlx::Error> {
-    let head = sqlx::query_scalar!(r#"SELECT COALESCE(max(id), 0) AS "head!" FROM turn_events"#)
-        .fetch_one(pool)
-        .await?;
+    let head = sqlx::query_scalar!(
+        r#"SELECT COALESCE(max(id), 0) AS "head!" FROM turn_events WHERE created_at < clock_timestamp() - interval '10 seconds'"#
+    )
+    .fetch_one(pool)
+    .await?;
     let rows = sqlx::query!(
         r#"
         SELECT e.id, e.turn_id, e.sequence, t.conversation_id AS agent, e.payload,
@@ -369,9 +369,11 @@ async fn injected(pool: &PgPool, call: &Call, tool: &str) -> Result<Option<Hit>,
 /// Sensitive changes people made since `after`; returns the position to resume from.
 async fn changes(pool: &PgPool, after: i64) -> Result<i64, sqlx::Error> {
     let head =
-        sqlx::query_scalar!(r#"SELECT COALESCE(max(sequence), 0) AS "head!" FROM audit_log"#)
-            .fetch_one(pool)
-            .await?;
+        sqlx::query_scalar!(
+            r#"SELECT COALESCE(max(sequence), 0) AS "head!" FROM audit_log WHERE at < clock_timestamp() - interval '10 seconds'"#
+        )
+        .fetch_one(pool)
+        .await?;
     let rows = sqlx::query!(
         r#"
         SELECT l.kind, l.detail, h.login AS "login?"

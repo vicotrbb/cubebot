@@ -34,6 +34,7 @@ pub struct Context {
     anchor: usize,
     /// The tokens the provider last reported and this context's estimate at that point.
     measured: Option<(u64, u64)>,
+    failed_at: Option<u64>,
 }
 
 impl Context {
@@ -75,6 +76,7 @@ impl Context {
             window,
             anchor,
             measured: None,
+            failed_at: None,
         }
     }
 
@@ -101,7 +103,15 @@ impl Context {
     }
 
     pub fn full(&self) -> bool {
-        self.projected() * 10 >= self.window * 8
+        let projected = self.projected();
+        projected * 10 >= self.window * 8
+            && self
+                .failed_at
+                .is_none_or(|size| projected >= size + self.window / 10)
+    }
+
+    pub fn compaction_failed(&mut self) {
+        self.failed_at = Some(self.projected());
     }
 
     /// The size of the next call: the provider's last count plus the estimated growth since,
@@ -202,6 +212,7 @@ impl Context {
         self.messages.extend(recent);
         self.anchor = 1;
         self.measured = None;
+        self.failed_at = None;
     }
 }
 
@@ -449,6 +460,19 @@ mod tests {
             "a result appended after the count tips it to 80%"
         );
         assert_eq!(text(context.summarizing().last().unwrap()), SUMMARIZE);
+    }
+
+    #[test]
+    fn a_failed_summary_waits_for_a_tenth_of_the_window_more_before_another() {
+        let mut context = Context::assemble(&turn(None), Vec::new(), 1000, Vec::new());
+        context.messages.push(Message::User("x".repeat(2400)));
+        assert!(context.full());
+        context.compaction_failed();
+        assert!(!context.full());
+        context.messages.push(Message::User("x".repeat(150)));
+        assert!(!context.full());
+        context.messages.push(Message::User("x".repeat(300)));
+        assert!(context.full());
     }
 
     #[test]

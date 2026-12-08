@@ -27,7 +27,6 @@ use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 pub const AGENT_RESULTS: i64 = 10;
-/// shortcut: the console sees the 200 most relevant or recent memories; page once agents hold more.
 const CONSOLE_RESULTS: i64 = 200;
 
 #[derive(Clone)]
@@ -229,8 +228,6 @@ fn parts(change: &MemoryChange) -> (Option<Uuid>, Option<i64>, Option<&str>) {
     }
 }
 
-/// shortcut: exact text only; paraphrases pass, and the scan is unindexed per agent. Compare
-/// normalized or embedded text once duplicates or slow commits show up.
 async fn unwanted(
     tx: &mut Transaction<'_, Postgres>,
     agent: AgentId,

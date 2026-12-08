@@ -1,7 +1,7 @@
-use super::{Error, Phase, ReconcileResult, Reconciler, ResourceKind, observation::Observation};
+use super::{Error, Phase, ReconcileResult, Reconciler, ResourceKind};
 use crate::agents::{
     AgentId,
-    sandbox::{ExecChannel, Sandbox, Status},
+    sandbox::{ExecChannel, Sandbox},
 };
 
 impl Sandbox for Reconciler {
@@ -29,26 +29,6 @@ impl Sandbox for Reconciler {
             .await?
             .ok_or(Error::Conflict)?;
         self.api.exec(&name, command).await
-    }
-    #[tracing::instrument(skip_all, fields(agent = %agent.0))]
-    async fn workspace(&self, agent: AgentId) -> Result<Option<String>, Error> {
-        self.current_name(agent, ResourceKind::Workspace).await
-    }
-    #[tracing::instrument(skip_all, fields(agent = %agent.0))]
-    async fn status(&self, agent: AgentId) -> Result<Status, Error> {
-        let Some(attempt) = self.registry.current(agent, ResourceKind::Pod).await? else {
-            return Ok(Status::Absent);
-        };
-        let Some(observed) = self.api.fetch_candidate(&attempt.object).await? else {
-            return Ok(Status::Absent);
-        };
-        let observed = Observation::of(&observed);
-        Ok(match observed {
-            Observation { deleting: true, .. } => Status::Stopping,
-            Observation { recovery: true, .. } => Status::Stopped,
-            Observation { ready: true, .. } => Status::Running,
-            _ => Status::Starting,
-        })
     }
 }
 

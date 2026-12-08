@@ -267,7 +267,7 @@ const TODO_LABELS: Record<Todo['status'], string> = {
   completed: 'Done',
 }
 
-export function PlanView({ todos }: { todos: Todo[] }) {
+function PlanView({ todos }: { todos: Todo[] }) {
   if (todos.length === 0) return <p className="small faint">Plan cleared.</p>
   return (
     <ol className="plan" aria-label={`Plan, ${planSummary(todos)}`}>

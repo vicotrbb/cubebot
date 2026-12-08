@@ -9,7 +9,7 @@ export type DefinitionRevision = Schemas['DefinitionRevision']
 export type Role = Schemas['Role']
 export type Policy = Schemas['Policy']
 export type Owned = Schemas['Owned']
-export type GroupSource = Schemas['GroupSource']
+type GroupSource = Schemas['GroupSource']
 
 const id = () => crypto.randomUUID()
 

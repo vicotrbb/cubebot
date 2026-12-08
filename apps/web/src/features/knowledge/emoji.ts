@@ -1,4 +1,4 @@
-export type EmojiGroup = { id: string; label: string; emoji: string[] }
+type EmojiGroup = { id: string; label: string; emoji: string[] }
 
 const group = (id: string, label: string, entries: string) => ({
   id,

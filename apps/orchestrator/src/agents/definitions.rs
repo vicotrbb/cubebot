@@ -242,7 +242,6 @@ impl Agents {
 
     #[tracing::instrument(skip_all)]
     pub async fn visible(&self, actor: &Actor) -> Result<Vec<Agent>, IdentityError> {
-        // shortcut: one page of 1000; page by id if an installation grows past it.
         self.summaries(actor, None, None, 1000).await
     }
 

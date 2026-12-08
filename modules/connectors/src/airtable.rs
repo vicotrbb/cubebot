@@ -231,7 +231,6 @@ fn table(base: &str, table: &str) -> Result<String, Error> {
 
 async fn list_bases(cx: &Context, input: Value) -> Result<Value, Error> {
     crate::input::<NoInput>(input)?;
-    // shortcut: one page of up to 1000 bases; a granted base beyond it is shown without a name.
     let url = format!("{API}/meta/bases");
     let found = cx.json(request(cx, Method::GET, &url)?).await?;
     let seen = found["bases"]

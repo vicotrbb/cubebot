@@ -56,8 +56,6 @@ impl RuntimeIdentity {
             agent: Some(agent),
             ..Channel::default()
         };
-        // shortcut: each connection polls the ledger every second; use LISTEN/NOTIFY if
-        // measured delivery latency or database load requires it.
         let mut tick = tokio::time::interval(Duration::from_secs(1));
         let mut ping = tokio::time::interval(PING);
         let mut heard = Instant::now();

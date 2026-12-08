@@ -7,7 +7,7 @@ export type Auth = Schemas['Auth']
 export type Field = Schemas['Field']
 export type Level = Schemas['Level']
 export type Category = Schemas['Category']
-export type Tool = Schemas['ToolSpec']
+type Tool = Schemas['ToolSpec']
 
 export const CATEGORIES: Record<Category, string> = {
   mail_calendar: 'Mail and calendar',
@@ -54,7 +54,7 @@ export const AUTH_LABEL: Record<Auth['kind'], string> = {
   public: 'No sign-in',
 }
 
-export type Tone = 'none' | 'ok' | 'again' | 'error'
+type Tone = 'none' | 'ok' | 'again' | 'error'
 
 /** What a connector's card says about its accounts, worst news first. */
 export function standing(

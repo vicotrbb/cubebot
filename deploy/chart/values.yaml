@@ -110,12 +110,6 @@ sandbox:
   #   limits:
   #     memory: 6Gi
   networkPolicy:
-    # Upgrades from charts before 0.2.0 only: agents started then reach the orchestrator through
-    # the ingress controller until they are replaced. Remove once every agent has restarted.
-    ingressController:
-      namespaceSelector: {}
-      podSelector: {}
-      port: 443
     # Outside cluster DNS and the orchestrator, sandboxes reach everything but these. Add your
     # nodes' public addresses here when they have any (see deploy/README.md).
     blockedRanges:

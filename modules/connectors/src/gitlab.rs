@@ -3,8 +3,7 @@
 //! `acme/api`, which goes into URLs percent-encoded as GitLab asks.
 use crate::{
     Account, Answer, Auth, Category, Connector, Context, Error, Event, EventSpec, Field, FieldKind,
-    Level, Manifest, Poll, Risk, Step, ToolSpec,
-    github::{LONGEST, clip},
+    Level, Manifest, Poll, Risk, Step, ToolSpec, github::LONGEST,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use reqwest::{Method, RequestBuilder, Url};
@@ -458,15 +457,16 @@ async fn get_issue(cx: &Context, input: Value) -> Result<Value, Error> {
             json!({
                 "author": note["author"]["username"],
                 "created_at": note["created_at"],
-                "body": clip(note["body"].as_str().unwrap_or_default(), 4000),
+                "body": crate::clip(note["body"].as_str().unwrap_or_default(), 4000, crate::CUT),
             })
         })
         .collect();
     recent.reverse();
     let mut shown = brief(&found);
-    shown["description"] = json!(clip(
+    shown["description"] = json!(crate::clip(
         found["description"].as_str().unwrap_or_default(),
-        LONGEST
+        LONGEST,
+        crate::CUT
     ));
     shown["recent_comments"] = json!(recent);
     Ok(shown)
@@ -498,7 +498,7 @@ async fn diff(cx: &Context, input: Value) -> Result<Value, Error> {
             )
         })
         .collect();
-    Ok(json!({"diff": clip(&text, LONGEST)}))
+    Ok(json!({"diff": crate::clip(&text, LONGEST, crate::CUT)}))
 }
 
 async fn file(cx: &Context, input: Value) -> Result<Value, Error> {
@@ -525,7 +525,7 @@ async fn file(cx: &Context, input: Value) -> Result<Value, Error> {
         .map_err(|_| Error::Unavailable("GitLab sent content that is not base64".into()))?;
     Ok(match String::from_utf8(bytes) {
         Ok(text) => {
-            json!({"path": found["file_path"], "ref": found["ref"], "text": clip(&text, LONGEST)})
+            json!({"path": found["file_path"], "ref": found["ref"], "text": crate::clip(&text, LONGEST, crate::CUT)})
         }
         Err(binary) => crate::file(
             found["file_name"].as_str().unwrap_or("file"),
@@ -544,7 +544,6 @@ async fn failed_jobs(cx: &Context, input: Value) -> Result<Value, Error> {
         .json(api(cx, Method::GET, &segments)?.query(&[("scope[]", "failed")]))
         .await?;
     let mut shown = Vec::new();
-    // shortcut: the first five failed jobs; enough to see why, page if a matrix of failures matters.
     for job in jobs.as_array().into_iter().flatten().take(5) {
         let id = job["id"].as_u64().unwrap_or_default().to_string();
         let trace = api(cx, Method::GET, &["projects", path, "jobs", &id, "trace"])?;
@@ -639,7 +638,7 @@ fn event(todo: &Value) -> Event {
             "number": target["iid"],
             "title": target["title"],
             "author": todo["author"]["username"],
-            "body": clip(todo["body"].as_str().unwrap_or_default(), 2000),
+            "body": crate::clip(todo["body"].as_str().unwrap_or_default(), 2000, crate::CUT),
             "url": todo["target_url"],
         }),
     }

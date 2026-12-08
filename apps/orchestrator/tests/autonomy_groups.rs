@@ -283,13 +283,15 @@ async fn personal_connections_serve_only_their_owners_agents() {
     let his = AgentId(agents.create(&bob, &agent("His")).await.unwrap().id);
     const FEED: &str = r#"<?xml version="1.0"?><rss version="2.0"><channel><title>News</title><item><title>One</title><link>https://example.com/1</link><guid>1</guid></item></channel></rss>"#;
     let router = Router::new().route(
-        "/feed.xml",
+        "/feeds.example.com/feed.xml",
         axum::routing::get(|| async { ([("content-type", "application/rss+xml")], FEED) }),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let feed = format!("http://{}/feed.xml", listener.local_addr().unwrap());
+    let origin = format!("http://{}/", listener.local_addr().unwrap());
+    let feed = "https://feeds.example.com/feed.xml";
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    let connections = Connections::new(pool.clone(), Credentials::new([7; 32]));
+    let connections = Connections::new(pool.clone(), Credentials::new([7; 32]))
+        .with_vendor_for_loopback_tests(&origin);
     let rss = |slug: &str, access: serde_json::Value| {
         serde_json::from_value(json!({"connector": "rss", "slug": slug, "auth": "public",
             "config": {"feeds": [feed]}, "secrets": {}, "access": access}))
@@ -492,7 +494,7 @@ async fn connections_and_keys_stay_with_those_who_may_use_them() {
     let hers = AgentId(agents.create(&ada, &agent("Hers")).await.unwrap().id);
     let also = AgentId(agents.create(&ada, &agent("Also hers")).await.unwrap().id);
     let router = Router::new().route(
-        "/feed.xml",
+        "/feeds.example.com/feed.xml",
         axum::routing::get(|| async {
             (
                 [("content-type", "application/rss+xml")],
@@ -501,10 +503,12 @@ async fn connections_and_keys_stay_with_those_who_may_use_them() {
         }),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let feed = format!("http://{}/feed.xml", listener.local_addr().unwrap());
+    let origin = format!("http://{}/", listener.local_addr().unwrap());
+    let feed = "https://feeds.example.com/feed.xml";
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     let credentials = Credentials::new([7; 32]);
-    let connections = Connections::new(pool.clone(), credentials.clone());
+    let connections =
+        Connections::new(pool.clone(), credentials.clone()).with_vendor_for_loopback_tests(&origin);
     let rss = |slug: &str, access: serde_json::Value| {
         serde_json::from_value(json!({"connector": "rss", "slug": slug, "auth": "public",
             "config": {"feeds": [feed]}, "secrets": {}, "access": access}))

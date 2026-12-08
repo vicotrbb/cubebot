@@ -7,7 +7,7 @@ export type Effort = components['schemas']['Effort']
 
 const ALL: Effort[] = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
-export const EFFORTS: Record<Provider, Effort[]> = {
+const EFFORTS: Record<Provider, Effort[]> = {
   openai: ALL,
   chatgpt: ALL,
   openrouter: ALL,

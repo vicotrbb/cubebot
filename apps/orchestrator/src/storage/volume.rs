@@ -36,8 +36,6 @@ impl Volume {
         self.root.join("staging").join(id.to_string())
     }
 
-    // shortcut: one flat directory of blobs; fan out into prefix directories once a volume
-    // holds enough files for directory lookups to show in transfer latency.
     fn blob(&self, id: Uuid) -> PathBuf {
         self.root.join("blobs").join(id.to_string())
     }
@@ -157,8 +155,6 @@ const IDLE: std::time::Duration = std::time::Duration::from_secs(60);
 #[cfg(test)]
 const IDLE: std::time::Duration = std::time::Duration::from_millis(50);
 
-// shortcut: a refused upload is read out up to 64 MiB or 30 seconds; serve HTTP/2, whose
-// streams end without closing the connection, if larger uploads must still see their 507.
 const DRAIN: u64 = 64 * 1024 * 1024;
 
 /// Reads out the rest of a refused upload, since an HTTP/1 server that answers before the body

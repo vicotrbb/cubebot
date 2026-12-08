@@ -37,7 +37,7 @@ import { NoCalendars, Sources } from './Sources'
 import { TimeGrid } from './TimeGrid'
 import './calendar.css'
 
-export type Place = { view: View; date?: string | undefined }
+type Place = { view: View; date?: string | undefined }
 
 const VIEWS: [View, string, string][] = [
   ['day', 'Day', 'd'],

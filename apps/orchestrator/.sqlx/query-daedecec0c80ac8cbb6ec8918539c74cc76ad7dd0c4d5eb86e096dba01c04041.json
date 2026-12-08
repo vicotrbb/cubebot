@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.room_id, a.id, a.name FROM room_members m JOIN agents a ON a.id=m.agent_id\n        WHERE m.room_id=ANY($1) AND a.desired_state<>'retired' ORDER BY a.name, a.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "room_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "daedecec0c80ac8cbb6ec8918539c74cc76ad7dd0c4d5eb86e096dba01c04041"
+}

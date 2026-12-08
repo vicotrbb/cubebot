@@ -1,7 +1,7 @@
 use super::{Connections, For, administrator, provider_key_valid};
 use crate::identity::{Actor, IdentityError};
 use cubebot_protocol::runtime::ProviderKind;
-use cubebot_providers::{Anthropic, Compatible, Gemini, Grok, OpenAi, OpenRouter, Provider};
+use cubebot_providers::{Dispatch, Provider, dispatch};
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -44,86 +44,23 @@ impl From<IdentityError> for ModelsError {
     }
 }
 
-pub(crate) fn configured<P>(
-    new: fn() -> Result<P, cubebot_providers::Error>,
-    loopback: fn(&str) -> Result<P, cubebot_providers::Error>,
-) -> Result<P, cubebot_providers::Error> {
-    match std::env::var("CUBEBOT_TEST_PROVIDER_ORIGIN") {
-        Ok(origin) => loopback(&origin),
-        Err(std::env::VarError::NotPresent) => new(),
-        Err(error) => Err(cubebot_providers::Error::Configuration(Some(error.into()))),
-    }
-}
-
 pub(super) async fn listed(
     provider: ProviderKind,
     key: &str,
 ) -> Result<Vec<cubebot_providers::Model>, cubebot_providers::Error> {
-    match provider {
-        ProviderKind::Openai => {
-            list(configured(OpenAi::new, OpenAi::for_loopback_tests), key).await
-        }
-        ProviderKind::Anthropic => {
-            list(
-                configured(Anthropic::new, Anthropic::for_loopback_tests),
-                key,
-            )
-            .await
-        }
-        ProviderKind::Openrouter => {
-            list(
-                configured(OpenRouter::new, OpenRouter::for_loopback_tests),
-                key,
-            )
-            .await
-        }
-        ProviderKind::Gemini => {
-            list(configured(Gemini::new, Gemini::for_loopback_tests), key).await
-        }
-        ProviderKind::Grok => list(configured(Grok::new, Grok::for_loopback_tests), key).await,
-        ProviderKind::OpenaiCompatible => {
-            list(
-                configured(Compatible::new, Compatible::for_loopback_tests),
-                key,
-            )
-            .await
-        }
-        ProviderKind::Chatgpt => {
-            list(
-                configured(OpenAi::chatgpt, OpenAi::chatgpt_for_loopback_tests),
-                key,
-            )
-            .await
-        }
-        ProviderKind::Supergrok => {
-            list(
-                configured(OpenAi::supergrok, OpenAi::supergrok_for_loopback_tests),
-                key,
-            )
-            .await
-        }
-        ProviderKind::Minimax | ProviderKind::MinimaxPlan => {
-            list(
-                configured(Anthropic::minimax, Anthropic::minimax_for_loopback_tests),
-                key,
-            )
-            .await
-        }
-        ProviderKind::MinimaxCn | ProviderKind::MinimaxPlanCn => {
-            list(
-                configured(Anthropic::minimax_cn, Anthropic::minimax_for_loopback_tests),
-                key,
-            )
-            .await
-        }
-    }
+    dispatch(provider, None, Listed(key)).await
 }
 
-async fn list<P: Provider>(
-    provider: Result<P, cubebot_providers::Error>,
-    key: &str,
-) -> Result<Vec<cubebot_providers::Model>, cubebot_providers::Error> {
-    provider?.models(key).await
+struct Listed<'a>(&'a str);
+
+impl Dispatch for Listed<'_> {
+    type Output = Result<Vec<cubebot_providers::Model>, cubebot_providers::Error>;
+    async fn with<P: Provider>(
+        self,
+        provider: Result<P, cubebot_providers::Error>,
+    ) -> Self::Output {
+        provider?.models(self.0).await
+    }
 }
 
 impl Connections {

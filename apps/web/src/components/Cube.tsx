@@ -83,7 +83,7 @@ export function moodOf(agent: {
 }
 
 /** The paint classes and the custom color variable for a look; retired cubes are bare wood. */
-export function paintOf(
+function paintOf(
   look: Avatar,
   retired = false,
 ): { classes: string; style: Record<string, string> } {

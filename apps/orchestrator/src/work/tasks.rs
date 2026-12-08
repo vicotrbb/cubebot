@@ -346,12 +346,30 @@ async fn read(
     )
     .fetch_all(&mut **tx)
     .await?;
+    let room_ids: Vec<Uuid> = rows.iter().map(|row| row.room_id).collect();
+    let mut members = sqlx::query!(
+        "SELECT m.room_id, a.id, a.name FROM room_members m JOIN agents a ON a.id=m.agent_id
+        WHERE m.room_id=ANY($1) AND a.desired_state<>'retired' ORDER BY a.name, a.id",
+        &room_ids,
+    )
+    .fetch_all(&mut **tx)
+    .await?;
     let mut tasks = Vec::with_capacity(rows.len());
     for row in rows {
         let (mine, rest) = items.into_iter().partition(|item| item.task_id == row.id);
         items = rest;
+        let (agents, rest): (Vec<_>, _) = members
+            .into_iter()
+            .partition(|member| member.room_id == row.room_id);
+        members = rest;
         tasks.push(Task {
-            agents: rooms::members(tx, row.room_id).await?,
+            agents: agents
+                .into_iter()
+                .map(|member| rooms::Member {
+                    id: member.id,
+                    name: member.name,
+                })
+                .collect(),
             items: mine,
             id: row.id,
             room_id: row.room_id,

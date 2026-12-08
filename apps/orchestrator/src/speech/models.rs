@@ -139,7 +139,7 @@ impl Models {
         progress: &(dyn Fn(&'static str, u64, u64) + Sync),
     ) -> Result<(), SpeechError> {
         let url = format!("{}/{}", self.releases, asset.url);
-        let response = reqwest::get(url).await?;
+        let response = super::http().get(url).send().await?;
         if !response.status().is_success() {
             return Err(SpeechError::Refused(response.status().as_u16(), None));
         }

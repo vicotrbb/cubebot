@@ -475,6 +475,14 @@ async fn people_manage_their_password_sessions_and_tokens() {
         .await
         .unwrap();
     assert_eq!(identity.authenticate(&token).await.unwrap().id, ada.id);
+    let renewed = NewToken {
+        name: "renewed".into(),
+        days: 365,
+    };
+    assert!(matches!(
+        identity.create_token(&ada, &renewed, &token).await,
+        Err(IdentityError::Unauthorized)
+    ));
     // A token made from a single sign-on session ends with that sign-on policy.
     let digest = |token: &str| {
         use sha2::Digest;
@@ -700,7 +708,7 @@ async fn guessing_two_factor_codes_spends_the_sign_in_budget() {
     for _ in 0..12 {
         match identity.confirm_two_factor(&ada, "000000").await {
             Err(IdentityError::InvalidInput) => {}
-            Err(IdentityError::Unauthorized) => refused += 1,
+            Err(IdentityError::Unauthorized | IdentityError::Busy) => refused += 1,
             other => panic!("unexpected {:?}", other.map(|_| ())),
         }
     }

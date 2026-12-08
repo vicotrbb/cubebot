@@ -260,13 +260,11 @@ async fn people_and_agents_share_one_wiki_within_the_agents_capability() {
     let bytes = uploaded.into_body().collect().await.unwrap().to_bytes();
     let attachment: Value = serde_json::from_slice(&bytes).unwrap();
     let attachment = attachment["id"].as_str().unwrap();
-    let read = get(
-        &runtime,
-        &token,
-        &format!("/api/runtime/kb/attachments/{attachment}"),
-    )
-    .await;
+    let runtime_attachment = format!("/api/runtime/kb/attachments/{attachment}");
+    let read = get(&runtime, &token, &runtime_attachment).await;
     assert_eq!(read.body, b"not really a png");
+    let detach = call(&runtime, &token, "DELETE", &runtime_attachment, Value::Null).await;
+    assert_eq!(detach.status, 403);
     let page_read = get(&runtime, &token, &path).await.json();
     assert_eq!(page_read["attachments"][0]["content_type"], "image/png");
 

@@ -1,6 +1,6 @@
 //! Google Calendar (https://developers.google.com/calendar/api/v3/reference). Only invitations
 //! and responses notify anyone; creating, changing and deleting are silent.
-use super::{at, clip, now, rfc3339};
+use super::{at, now, rfc3339};
 use crate::{Context, Error, Event};
 use chrono::{NaiveDateTime, TimeDelta, TimeZone};
 use chrono_tz::Tz;
@@ -188,7 +188,7 @@ fn event(event: &Value) -> Value {
         "attendees": attendees,
         "meet": event["hangoutLink"],
         "link": event["htmlLink"],
-        "description": clip(event["description"].as_str().unwrap_or_default(), 1000),
+        "description": crate::clip(event["description"].as_str().unwrap_or_default(), 1000, "…"),
     })
 }
 
@@ -441,7 +441,7 @@ fn starts(key: &str, item: &Value) -> Event {
     Event {
         kind: "event.starting",
         id: key.to_owned(),
-        summary: clip(&format!("{summary} starts at {start}"), 200),
+        summary: crate::clip(&format!("{summary} starts at {start}"), 200, "…"),
         data,
     }
 }

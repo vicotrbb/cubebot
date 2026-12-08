@@ -304,7 +304,6 @@ async fn poll(cx: &Context, cursor: Option<&str>) -> Result<Poll, Error> {
     let reported: Vec<String> = cursor
         .and_then(|cursor| serde_json::from_str(cursor).ok())
         .unwrap_or_default();
-    // shortcut: one page of 200; a backlog beyond that is not reported until it shrinks.
     let query = [
         ("query", DUE.to_owned()),
         ("limit", LARGEST_PAGE.to_string()),

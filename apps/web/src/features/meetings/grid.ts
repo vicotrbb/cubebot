@@ -1,4 +1,4 @@
-export type Grid = { columns: number; width: number; height: number }
+type Grid = { columns: number; width: number; height: number }
 
 export function bestGrid(
   count: number,

@@ -34,8 +34,16 @@ pub fn validate(login: &str, password: &str) -> Result<(), IdentityError> {
     Ok(())
 }
 
+async fn slot() -> Result<tokio::sync::SemaphorePermit<'static>, IdentityError> {
+    tokio::time::timeout(std::time::Duration::from_secs(2), HASH_SLOTS.acquire())
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .ok_or(IdentityError::Busy)
+}
+
 pub async fn hash(password: &str) -> Result<String, IdentityError> {
-    let permit = HASH_SLOTS.try_acquire().map_err(|_| IdentityError::Busy)?;
+    let permit = slot().await?;
     let password = password.to_owned();
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
@@ -54,7 +62,7 @@ fn hash_error(error: argon2::password_hash::Error) -> IdentityError {
 }
 
 pub async fn verify(password: &str, verifier: String) -> Result<(), IdentityError> {
-    let permit = HASH_SLOTS.try_acquire().map_err(|_| IdentityError::Busy)?;
+    let permit = slot().await?;
     let password = password.to_owned();
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
@@ -85,19 +93,17 @@ mod tests {
         ));
     }
 
-    #[tokio::test]
-    async fn saturated_hash_capacity_rejects_hash_and_verification_without_queueing() {
+    #[tokio::test(start_paused = true)]
+    async fn saturated_hash_capacity_waits_briefly_for_a_slot_then_refuses() {
         let verifier = hash("a long real password").await.unwrap();
         let capacity = HASH_SLOTS.acquire_many(4).await.unwrap();
         assert!(matches!(
             hash("another real password").await,
             Err(IdentityError::Busy)
         ));
-        assert!(matches!(
-            verify("a long real password", verifier.clone()).await,
-            Err(IdentityError::Busy)
-        ));
+        let waiting = tokio::spawn(verify("a long real password", verifier));
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         drop(capacity);
-        verify("a long real password", verifier).await.unwrap();
+        waiting.await.unwrap().unwrap();
     }
 }

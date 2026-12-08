@@ -15,8 +15,6 @@ use uuid::Uuid;
 
 pub type Files = BTreeMap<String, String>;
 
-/// shortcut: the first 20 by name, which bounds the dream's prompt; select by relevance once
-/// agents install more.
 pub(super) const DREAM_SKILLS: i64 = 20;
 
 const SHIPPED: [&str; 5] = [
@@ -83,7 +81,6 @@ pub struct InstallSkill {
 }
 
 impl Knowledge {
-    /// shortcut: the whole library by name; page once installations hold hundreds of skills.
     #[tracing::instrument(skip_all)]
     pub async fn skills(&self, _actor: &Actor) -> Result<Vec<Skill>, IdentityError> {
         Ok(sqlx::query_as!(
@@ -454,7 +451,6 @@ async fn current(
     }))
 }
 
-/// shortcut: names and descriptions only, 200 at most; rank by relevance once libraries grow.
 pub(super) async fn catalog(
     tx: &mut Transaction<'_, Postgres>,
 ) -> Result<Vec<LibrarySkill>, sqlx::Error> {
@@ -877,8 +873,6 @@ fn named(name: &str) -> bool {
         })
 }
 
-/// shortcut: `key: value` fields, quoted or as a block; parse YAML once imports bring packages
-/// with other forms.
 fn metadata(entrypoint: &str) -> Option<(String, String)> {
     let (head, _) = entrypoint.strip_prefix("---\n")?.split_once("\n---")?;
     let lines: Vec<&str> = head.lines().collect();

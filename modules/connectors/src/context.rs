@@ -5,7 +5,12 @@ use base64::Engine;
 use reqwest::{Method, RequestBuilder, Response, StatusCode, Url};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, sync::LazyLock, time::Duration};
+use std::{
+    collections::BTreeMap,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
 
 /// A tool result holding this key is a file: the agent saves it in its workspace and answers
 /// with the path, so the model never reads raw bytes.
@@ -81,18 +86,80 @@ pub struct Context {
     http: reqwest::Client,
     /// Tests send every vendor URL here, with the vendor's host as the first path segment.
     origin: Option<Url>,
+    public: bool,
 }
 
-static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
-    // Without a usable TLS stack nothing can be reached; each call reports that.
-    reqwest::Client::builder()
+fn builder(public: bool) -> reqwest::ClientBuilder {
+    let builder = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(60))
-        .user_agent(concat!("cubebot/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .unwrap_or_default()
-});
+        .user_agent(concat!("cubebot/", env!("CARGO_PKG_VERSION")));
+    if public {
+        builder.dns_resolver(Arc::new(PublicOnly))
+    } else {
+        builder
+    }
+}
+
+// Without a usable TLS stack nothing can be reached; each call reports that.
+static HTTP: LazyLock<reqwest::Client> =
+    LazyLock::new(|| builder(false).build().unwrap_or_default());
+static PUBLIC_HTTP: LazyLock<reqwest::Client> =
+    LazyLock::new(|| builder(true).build().unwrap_or_default());
+
+const PRIVATE: &str = "that address is private; only an administrator's connection may reach it";
+
+fn public(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => public_v4(v4),
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or_else(|| public_v6(v6), public_v4),
+    }
+}
+
+fn public_v4(ip: Ipv4Addr) -> bool {
+    let [a, b, ..] = ip.octets();
+    let reserved = a == 0 || a >= 240 || (a == 100 && (64..128).contains(&b));
+    !(reserved
+        || ip.is_private()
+        || ip.is_loopback()
+        || ip.is_link_local()
+        || ip.is_documentation()
+        || ip.is_multicast())
+}
+
+fn public_v6(ip: Ipv6Addr) -> bool {
+    !(ip.is_loopback()
+        || ip.is_unspecified()
+        || ip.is_multicast()
+        || ip.is_unique_local()
+        || ip.is_unicast_link_local())
+}
+
+struct PublicOnly;
+
+impl reqwest::dns::Resolve for PublicOnly {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async move {
+            let found = resolve(name.as_str(), 0, true).await?;
+            Ok(Box::new(found.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
+async fn resolve(host: &str, port: u16, public_only: bool) -> Result<Vec<SocketAddr>, Error> {
+    let found: Vec<SocketAddr> = tokio::net::lookup_host((host, port))
+        .await
+        .map_err(|_| Error::Unavailable(format!("{host} could not be found")))?
+        .collect();
+    if found.is_empty() {
+        return Err(Error::Unavailable(format!("{host} could not be found")));
+    }
+    if public_only && found.iter().any(|addr| !public(addr.ip())) {
+        return Err(Error::Invalid(PRIVATE.into()));
+    }
+    Ok(found)
+}
 
 impl Context {
     pub fn new(config: Value, credential: Credential) -> Self {
@@ -101,7 +168,25 @@ impl Context {
             credential,
             http: HTTP.clone(),
             origin: None,
+            public: false,
         }
+    }
+
+    pub fn public_only(mut self) -> Self {
+        self.http = PUBLIC_HTTP.clone();
+        self.public = true;
+        self
+    }
+
+    pub async fn addresses(&self, host: &str, port: u16) -> Result<Vec<SocketAddr>, Error> {
+        resolve(host, port, self.public).await
+    }
+
+    pub async fn reachable(&self, host: &str) -> Result<(), Error> {
+        if self.public {
+            resolve(host, 0, true).await?;
+        }
+        Ok(())
     }
 
     /// Sends vendor URLs to a loopback fixture server instead; addresses already on loopback,
@@ -122,12 +207,8 @@ impl Context {
         let pin = pin::parse(fingerprint).ok_or_else(|| {
             Error::Invalid("the certificate fingerprint is not 64 hexadecimal digits".into())
         })?;
-        let http = reqwest::Client::builder()
+        let http = builder(self.public)
             .use_preconfigured_tls(pin::config(pin))
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(60))
-            .user_agent(concat!("cubebot/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|_| Error::Unavailable("no TLS client could be made".into()))?;
         Ok(Self {
@@ -135,6 +216,7 @@ impl Context {
             credential: self.credential.clone(),
             http,
             origin: self.origin.clone(),
+            public: self.public,
         })
     }
 
@@ -147,6 +229,12 @@ impl Context {
         self.config[key]
             .as_str()
             .filter(|value| !value.trim().is_empty())
+    }
+
+    pub(crate) fn server(&self) -> Result<&str, Error> {
+        self.setting("url")
+            .map(|url| url.trim_end_matches('/'))
+            .ok_or_else(|| Error::Invalid("the connection has no server address".into()))
     }
 
     pub fn credential(&self) -> &Credential {
@@ -173,6 +261,13 @@ impl Context {
 
     pub fn url(&self, url: &str) -> Result<Url, Error> {
         let parsed = Url::parse(url).map_err(|_| Error::Invalid("not a valid address".into()))?;
+        let literal = parsed
+            .host_str()
+            .map(|host| host.trim_start_matches('[').trim_end_matches(']'))
+            .and_then(|host| host.parse::<IpAddr>().ok());
+        if self.public && literal.is_some_and(|ip| !public(ip)) {
+            return Err(Error::Invalid(PRIVATE.into()));
+        }
         let Some(origin) = self.origin.as_ref() else {
             return Ok(parsed);
         };
@@ -419,6 +514,37 @@ mod tests {
         );
         let local = cx.url("http://127.0.0.1:5232/dav/").unwrap();
         assert_eq!(local.as_str(), "http://127.0.0.1:5232/dav/");
+    }
+
+    #[tokio::test]
+    async fn a_public_only_call_refuses_private_addresses_typed_or_resolved() {
+        let cx = Context::new(json!({}), token()).public_only();
+        for url in [
+            "http://169.254.169.254/latest/meta-data/",
+            "http://10.0.0.1/",
+            "http://[::1]/",
+            "http://[::ffff:192.168.1.1]/",
+            "http://100.64.0.1/",
+        ] {
+            assert_eq!(cx.url(url), Err(Error::Invalid(PRIVATE.into())), "{url}");
+        }
+        assert!(cx.url("https://1.1.1.1/").is_ok());
+        assert_eq!(
+            cx.addresses("localhost", 80).await,
+            Err(Error::Invalid(PRIVATE.into()))
+        );
+        assert_eq!(
+            cx.reachable("localhost").await,
+            Err(Error::Invalid(PRIVATE.into()))
+        );
+        let localhost = cx.get("http://localhost:9/").unwrap();
+        assert!(matches!(
+            cx.json(localhost).await,
+            Err(Error::Unavailable(_))
+        ));
+        let open = Context::new(json!({}), token());
+        assert!(open.addresses("localhost", 80).await.is_ok());
+        assert!(open.reachable("no-such-host.invalid").await.is_ok());
     }
 
     #[tokio::test]

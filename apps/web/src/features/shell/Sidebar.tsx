@@ -97,7 +97,7 @@ export const AUDITED = [
 ] as const
 
 /** Why a member at their agent limit cannot create another; null when they can, or never could. */
-export function agentLimit(standing: Standing | undefined) {
+function agentLimit(standing: Standing | undefined) {
   if (!standing || standing.can_create.agents) return null
   const limit = standing.agent_limit
   if (standing.role !== 'member' || limit == null) return null

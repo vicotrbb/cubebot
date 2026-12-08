@@ -15,7 +15,7 @@ export type Placed = {
 const MINUTE = 60_000
 const DAY_MINUTES = 1440
 // A routine run has no end; this keeps it tall enough to read and click.
-export const POINT_MINUTES = 30
+const POINT_MINUTES = 30
 // Items starting this many minutes apart leave the earlier title showing, so they stack instead of splitting.
 const CASCADE = 25
 const WEEKDAYS = [
