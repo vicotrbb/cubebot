@@ -1134,7 +1134,7 @@ fn message(
 
 async fn deliver(cx: &Context, message: Message) -> Result<(), Error> {
     let server = server(cx, true)?;
-    cx.addresses(&server.host, server.port).await?;
+    cx.reachable(&server.host).await?;
     let parameters = || {
         TlsParameters::new_rustls(server.host.clone())
             .map_err(|error| Error::Unavailable(format!("TLS: {error}")))

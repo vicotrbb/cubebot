@@ -182,6 +182,13 @@ impl Context {
         resolve(host, port, self.public).await
     }
 
+    pub async fn reachable(&self, host: &str) -> Result<(), Error> {
+        if self.public {
+            resolve(host, 0, true).await?;
+        }
+        Ok(())
+    }
+
     /// Sends vendor URLs to a loopback fixture server instead; addresses already on loopback,
     /// such as a CalDAV server in a test, are left alone.
     pub fn with_origin(mut self, origin: &str) -> Self {
@@ -526,6 +533,10 @@ mod tests {
             cx.addresses("localhost", 80).await,
             Err(Error::Invalid(PRIVATE.into()))
         );
+        assert_eq!(
+            cx.reachable("localhost").await,
+            Err(Error::Invalid(PRIVATE.into()))
+        );
         let localhost = cx.get("http://localhost:9/").unwrap();
         assert!(matches!(
             cx.json(localhost).await,
@@ -533,6 +544,7 @@ mod tests {
         ));
         let open = Context::new(json!({}), token());
         assert!(open.addresses("localhost", 80).await.is_ok());
+        assert!(open.reachable("no-such-host.invalid").await.is_ok());
     }
 
     #[tokio::test]

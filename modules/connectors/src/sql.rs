@@ -265,7 +265,7 @@ impl Link {
     /// A connection inside a transaction: read-only, or committed by [`Link::commit`].
     async fn open(cx: &Context, read_only: bool) -> Result<Self, Error> {
         if let Some(host) = cx.setting("host") {
-            cx.addresses(host.trim(), 0).await?;
+            cx.reachable(host.trim()).await?;
         }
         let connecting = async {
             let mut link = connect(cx).await?;
