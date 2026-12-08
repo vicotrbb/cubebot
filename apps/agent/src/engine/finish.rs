@@ -84,10 +84,22 @@ pub(super) fn changes_code(call: &FunctionCall) -> bool {
         return false;
     }
     let input: Value = serde_json::from_str(&call.arguments).unwrap_or_default();
-    Path::new(input["path"].as_str().unwrap_or_default())
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| CODE.iter().any(|code| extension.eq_ignore_ascii_case(code)))
+    let path = Path::new(input["path"].as_str().unwrap_or_default());
+    !scratch(path)
+        && path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| CODE.iter().any(|code| extension.eq_ignore_ascii_case(code)))
+}
+
+/// Throwaway helpers in ~/scratch, such as a screenshot script, are not the change a check proves.
+fn scratch(path: &Path) -> bool {
+    let workspace = std::env::var_os("CUBEBOT_WORKSPACE_DIRECTORY").unwrap_or_default();
+    let inside = path
+        .strip_prefix("~")
+        .or_else(|_| path.strip_prefix(&workspace))
+        .unwrap_or(path);
+    inside.is_relative() && inside.starts_with("scratch")
 }
 
 fn verifies(call: &FunctionCall) -> bool {
@@ -195,5 +207,19 @@ mod tests {
         check.ran(&[bash(true)], &[false]);
         assert!(check.pushback("Done.").is_none());
         assert_eq!(check.review(), REVIEW);
+    }
+
+    #[test]
+    fn scratch_helpers_are_not_a_code_change() {
+        for path in ["scratch/shots/capture.js", "~/scratch/probe.py"] {
+            assert!(!changes_code(&edit(path)), "{path}");
+        }
+        for path in [
+            "projects/app/scratch.py",
+            "scratchpad/app.py",
+            "/tmp/scratch/a.py",
+        ] {
+            assert!(changes_code(&edit(path)), "{path}");
+        }
     }
 }

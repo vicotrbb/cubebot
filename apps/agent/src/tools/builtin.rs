@@ -37,7 +37,7 @@ const RG: [&str; 8] = [
 /// Restores the variables earlier calls exported and, if this call changed them, saves them on exit, keeping the exit status.
 /// A call that exports nothing never writes, so it cannot undo a parallel call's export.
 /// The runner's own variables are not saved, and its PATH directories are kept, so an image upgrade's new ones still apply.
-const KEEP_ENV: &str = r#"__cubebot_path=$PATH; [ -r ~/.cubebot-tool-output/env ] && . ~/.cubebot-tool-output/env; __cubebot_merge() { local IFS=: dir; for dir in $__cubebot_path; do case ":$PATH:" in *":$dir:"*) ;; *) PATH=$PATH:$dir ;; esac; done; }; __cubebot_merge; unset -f __cubebot_merge; unset __cubebot_path; __cubebot_exports() { export -p | grep -Ev "^declare -x (DISPLAY|HOME|LANG|OLDPWD|PWD|SHLVL|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_0|GIT_CONFIG_VALUE_0)(=|$)"; }; __cubebot_before=$(__cubebot_exports); trap '__cubebot_after=$(__cubebot_exports); [ "$__cubebot_after" = "$__cubebot_before" ] || { printf "%s\n" "$__cubebot_after" > ~/.cubebot-tool-output/env.$$ && mv -f ~/.cubebot-tool-output/env.$$ ~/.cubebot-tool-output/env; }' EXIT; "#;
+const KEEP_ENV: &str = r#"__cubebot_path=$PATH; [ -r ~/.cubebot-tool-output/env ] && . ~/.cubebot-tool-output/env; __cubebot_merge() { local IFS=: dir; for dir in $__cubebot_path; do case ":$PATH:" in *":$dir:"*) ;; *) PATH=$PATH:$dir ;; esac; done; }; __cubebot_merge; unset -f __cubebot_merge; unset __cubebot_path; __cubebot_exports() { export -p | grep -Ev "^declare -x (DISPLAY|HOME|LANG|OLDPWD|PWD|SHLVL|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_0|GIT_CONFIG_VALUE_0)(=|$)"; }; __cubebot_before=$(__cubebot_exports); trap 'set +e; __cubebot_after=$(__cubebot_exports); [ "$__cubebot_after" = "$__cubebot_before" ] || { printf "%s\n" "$__cubebot_after" > ~/.cubebot-tool-output/env.$$ && mv -f ~/.cubebot-tool-output/env.$$ ~/.cubebot-tool-output/env; }' EXIT; "#;
 const RETAINED: &str = "Combined output is kept for at least a week in the workspace file named in the result; longer output is shown as its head and tail.";
 const DEFAULT_SECONDS: u64 = 600;
 const MOST_SECONDS: u64 = 3600;
@@ -180,7 +180,7 @@ pub(super) fn tools() -> Vec<Box<dyn Tool>> {
     });
     vec![
         tool("bash", format!("Execute a command using /bin/bash --noprofile --norc in the persistent workspace. The result includes the exit status as code; run programs directly without appending echo $? which masks that status. {RETAINED} Each call starts in the workspace with a fresh shell: exported variables, PATH included, carry over to later calls, but cd and unexported variables do not, so chain those with && in one call. After an installer adds itself to a shell profile, source the line it added once, such as `. ~/.cargo/env`; delete .cubebot-tool-output/env to reset the environment. A call stops after timeout seconds, {DEFAULT_SECONDS} unless you set it, at most {MOST_SECONDS}; background jobs stop when it ends, so start a server with `setsid server > server.log 2>&1 &`. Calls in one response run in parallel. Prefer read_file, edit_file, grep and glob over cat, sed, grep and find. Check exit status and verify results. Cancellation cannot undo effects. Never blindly repeat uncertain effects."),
-            json!({"command":text,"timeout":count("Seconds before the call stops; null for the default."),"verify":{"type":"boolean","description":"True when this command checks a change you made: the project's tests, build, type checker or linter. After you change code, a verify call must pass before you finish. It runs with pipefail, so a failing stage fails the whole pipeline: end a pipeline with tail, never head or grep -q, which stop reading early and fail a passing run."}}), bash, false),
+            json!({"command":text,"timeout":count("Seconds before the call stops; null for the default."),"verify":{"type":"boolean","description":"True when this command checks a change you made: the project's tests, build, type checker or linter. After you change code, a verify call must pass before you finish. It runs with errexit and pipefail, so any failing command or pipeline stage fails the check: put only the commands that check the change in it, without git, cleanup or other steps, and never append echo. End a pipeline with tail, never head or grep -q, which stop reading early and fail a passing run."}}), bash, false),
         tool("read_file", format!("Read a text file with line numbers, as `number<TAB>line`. Relative paths start at the workspace. Reads up to {READ_LINES} lines from offset (1 when null), and stops sooner at about 14 KB, saying where to continue. Read a file before you edit it, and read only the part you need of a long one. The line numbers are not part of the file."),
             json!({"path":text,"offset":count("The first line to read, from 1; null for the start."),"limit":count("How many lines to read; null for as many as fit.")}), read_file, false),
         tool("write_file", "Create a file, or replace one entirely, creating parent directories. To change part of an existing file use edit_file instead; read a file before replacing it.".into(),
@@ -243,16 +243,16 @@ fn bash(input: &Value) -> Result<Planned, String> {
     }
     Ok(Planned {
         job: shell(
-            &format!("{KEEP_ENV}{}{}", pipefail(verify), argument(&command)?),
+            &format!("{KEEP_ENV}{}{}", strict(verify), argument(&command)?),
             &[],
         ),
         limit: Duration::from_secs(seconds),
     })
 }
 
-/// So `cargo test 2>&1 | tail` cannot pass as a check while the tests fail.
-fn pipefail(verify: bool) -> &'static str {
-    if verify { "set -o pipefail; " } else { "" }
+/// So neither `cargo test 2>&1 | tail` nor `cargo test; echo done` passes as a check while the tests fail.
+fn strict(verify: bool) -> &'static str {
+    if verify { "set -eo pipefail; " } else { "" }
 }
 
 #[derive(Deserialize)]
@@ -572,6 +572,24 @@ mod tests {
         let piped = |verify| json!({"command":"false | tail -n 1","timeout":null,"verify":verify});
         assert_eq!(run(&sandbox, "bash", piped(true)).await.0, Some(1));
         assert_eq!(run(&sandbox, "bash", piped(false)).await.0, Some(0));
+        std::fs::remove_dir_all(&sandbox.workspace).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_check_fails_when_any_command_in_it_fails() {
+        let sandbox = super::super::tests::sandbox();
+        let check =
+            |command: &str, verify| json!({"command":command,"timeout":null,"verify":verify});
+        let masked = "false | tail -n 1; echo \"exit=${PIPESTATUS[0]}\"";
+        assert_eq!(run(&sandbox, "bash", check(masked, true)).await.0, Some(1));
+        assert_eq!(run(&sandbox, "bash", check(masked, false)).await.0, Some(0));
+        let passing = "export CHECKED=yes; true | tail -n 1; echo done";
+        assert_eq!(run(&sandbox, "bash", check(passing, true)).await.0, Some(0));
+        let (_, output) = run(&sandbox, "bash", check("echo \"$CHECKED\"", false)).await;
+        assert!(
+            output.starts_with("yes\n"),
+            "a check still keeps its exports: {output}"
+        );
         std::fs::remove_dir_all(&sandbox.workspace).unwrap();
     }
 
