@@ -93,7 +93,7 @@ mod tests {
         ));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn saturated_hash_capacity_waits_briefly_for_a_slot_then_refuses() {
         let verifier = hash("a long real password").await.unwrap();
         let capacity = HASH_SLOTS.acquire_many(4).await.unwrap();
