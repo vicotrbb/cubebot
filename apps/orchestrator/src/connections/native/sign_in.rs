@@ -480,7 +480,7 @@ impl Connections {
             token: grant.tokens.access_token.clone(),
         };
         let account = self
-            .check(sign_in.draft.connector, &sign_in.draft.config, credential)
+            .check(sign_in.draft.connector, &sign_in.draft.config, credential, false)
             .await?;
         Ok(Signed {
             account: Some(account),
@@ -500,7 +500,7 @@ impl Connections {
         let anonymous = Credential::Fields {
             fields: BTreeMap::new(),
         };
-        let app = github::convert(&self.context(Value::Null, anonymous), code)
+        let app = github::convert(&self.context(Value::Null, anonymous, false), code)
             .await
             .map_err(|error| ConnectError::Refused(super::refusal(&error)))?;
         let mut config = sign_in.draft.config.clone();
@@ -522,7 +522,7 @@ impl Connections {
                     token: token.clone(),
                 };
                 signed.account = Some(
-                    self.check(sign_in.draft.connector, &signed.config, credential)
+                    self.check(sign_in.draft.connector, &signed.config, credential, false)
                         .await?,
                 );
                 signed.sealed.access_token = Some(token);

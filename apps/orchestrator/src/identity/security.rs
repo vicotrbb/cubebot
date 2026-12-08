@@ -387,7 +387,7 @@ impl Identity {
             r#"
             INSERT INTO human_sessions (token_hash, account_id, expires_at, name, oidc_policy_revision)
             SELECT $1, a.id, clock_timestamp() + make_interval(days => $3), $4, s.oidc_policy_revision
-            FROM human_accounts a JOIN human_sessions s ON s.account_id = a.id AND s.token_hash = $5
+            FROM human_accounts a JOIN human_sessions s ON s.account_id = a.id AND s.token_hash = $5 AND s.name IS NULL
             WHERE a.id = $2 AND a.active
             RETURNING id
             "#,

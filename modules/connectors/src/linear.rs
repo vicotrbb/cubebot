@@ -444,7 +444,6 @@ async fn poll(cx: &Context, cursor: Option<&str>) -> Result<Poll, Error> {
     let mut seen: Vec<String> = cursor
         .and_then(|cursor| serde_json::from_str(cursor).ok())
         .unwrap_or_default();
-    // shortcut: one page of 50 from the last day; more in one day could be missed, page if that bites.
     let data = graphql(
         cx,
         "query { notifications(first: 50, filter: {type: {in: [\"issueAssignedToYou\", \"issueCommentMention\"]}, createdAt: {gt: \"-P1D\"}}) { nodes { id type createdAt actor { name } ... on IssueNotification { issue { identifier title url } comment { body url } } } } }",

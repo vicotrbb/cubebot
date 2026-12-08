@@ -494,6 +494,25 @@ async fn an_oauth_sign_in_lands_on_a_pasted_loopback_address_and_renews_before_e
         "{refresh}"
     );
 
+    sqlx::query(lapsing).execute(&f.pool).await.unwrap();
+    vendor.answer("/oauth2.googleapis.com/token", 200, json!({"access_token": "ya29.access-r", "refresh_token": "1//refresh-r", "expires_in": 3599}));
+    let exchanges = vendor.seen("/oauth2.googleapis.com/token").len();
+    let (a, b, c) = tokio::join!(
+        credential(&runtime, &issued.token, &id),
+        credential(&runtime, &issued.token, &id),
+        credential(&runtime, &issued.token, &id),
+    );
+    for (status, held) in [a, b, c] {
+        assert_eq!(
+            (status, held["credential"]["token"].as_str()),
+            (200, Some("ya29.access-r"))
+        );
+    }
+    assert_eq!(
+        vendor.seen("/oauth2.googleapis.com/token").len(),
+        exchanges + 1
+    );
+
     // A refused refresh needs a new sign-in, and agents are told so.
     sqlx::query(lapsing).execute(&f.pool).await.unwrap();
     vendor.answer(
@@ -502,6 +521,8 @@ async fn an_oauth_sign_in_lands_on_a_pasted_loopback_address_and_renews_before_e
         json!({"error": "invalid_grant"}),
     );
     assert_eq!(credential(&runtime, &issued.token, &id).await.0, 409);
+    let presented = vendor.seen("/oauth2.googleapis.com/token").pop().unwrap();
+    assert!(presented.contains("refresh_token=1%2F%2Frefresh-r"), "{presented}");
     let status: String = sqlx::query_scalar!("SELECT status FROM connections")
         .fetch_one(&f.pool)
         .await

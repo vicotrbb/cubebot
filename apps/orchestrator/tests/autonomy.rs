@@ -475,6 +475,14 @@ async fn people_manage_their_password_sessions_and_tokens() {
         .await
         .unwrap();
     assert_eq!(identity.authenticate(&token).await.unwrap().id, ada.id);
+    let renewed = NewToken {
+        name: "renewed".into(),
+        days: 365,
+    };
+    assert!(matches!(
+        identity.create_token(&ada, &renewed, &token).await,
+        Err(IdentityError::Unauthorized)
+    ));
     // A token made from a single sign-on session ends with that sign-on policy.
     let digest = |token: &str| {
         use sha2::Digest;

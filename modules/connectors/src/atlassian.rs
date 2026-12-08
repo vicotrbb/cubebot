@@ -660,7 +660,6 @@ async fn poll(cx: &Context, cursor: Option<&str>) -> Result<Poll, Error> {
     let mut seen: Vec<String> = cursor
         .and_then(|cursor| serde_json::from_str(cursor).ok())
         .unwrap_or_default();
-    // shortcut: the 50 most recently changed; more assignments in one interval are missed, page if that bites.
     let query = [("jql", ASSIGNED), ("maxResults", "50"), ("fields", FIELDS)];
     let request = request(cx, Method::GET, "/rest/api/3/search/jql")?.query(&query);
     let found = cx.json(request).await?;

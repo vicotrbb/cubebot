@@ -35,6 +35,8 @@ export function bridge(
     answered.add(id)
     if (typeof text !== 'string' || !text.trim())
       return answer(id, false, 'The message is empty')
+    if (!navigator.userActivation?.isActive)
+      return answer(id, false, 'Send a message only after a click or key press')
     if (sending) return answer(id, false, 'Wait for the last message to send')
     sending = true
     try {

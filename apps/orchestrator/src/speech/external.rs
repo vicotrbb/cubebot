@@ -30,7 +30,7 @@ impl Default for Endpoints {
 impl Endpoints {
     pub(super) fn listener(&self, provider: Provider, key: String) -> Transcriber {
         Transcriber {
-            client: reqwest::Client::new(),
+            client: super::http(),
             runtime: Handle::current(),
             provider,
             origin: self.origin(provider),
@@ -41,7 +41,7 @@ impl Endpoints {
 
     pub(super) fn speaker(&self, provider: Provider, key: String, voice: Voice) -> Speaker {
         Speaker {
-            client: reqwest::Client::new(),
+            client: super::http(),
             runtime: Handle::current(),
             provider,
             origin: self.origin(provider),

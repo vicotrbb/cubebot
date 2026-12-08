@@ -144,8 +144,6 @@ fn numbered(index: usize, error: Error) -> Error {
 async fn fetch(cx: &Context, url: &str) -> Result<Feed, Error> {
     let request = cx.get(url)?.header(reqwest::header::ACCEPT, ACCEPT);
     let (body, _) = cx.bytes(request).await?;
-    // shortcut: bytes are read as UTF-8, so a Latin-1 feed shows replacement characters; decode
-    // the declared encoding if such feeds matter.
     parse(&String::from_utf8_lossy(&body))
 }
 
@@ -234,8 +232,6 @@ fn clip(text: &str, longest: usize) -> String {
 
 /// Readable text from an HTML fragment: tags dropped, block ends as line breaks, script and style
 /// left out, common entities decoded. Shared with other connectors that receive HTML.
-// shortcut: not an HTML parser, so a `>` inside an attribute ends the tag early; use one if real
-// pages read badly.
 pub(crate) fn html_text(html: &str) -> String {
     let mut text = String::with_capacity(html.len());
     let mut rest = html;

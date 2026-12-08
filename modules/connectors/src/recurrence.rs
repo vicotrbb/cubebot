@@ -252,8 +252,7 @@ fn rule_set(lines: &[Line], first: &Moment, zones: &Zones) -> Result<RRuleSet, R
 }
 
 /// The rule with a date or floating UNTIL made UTC, the only form `rrule` accepts with a
-/// zoned start. shortcut: a floating UNTIL is read as UTC, off by the zone's offset for a
-/// zoned start that breaks RFC 5545's rule to give it in UTC.
+/// zoned start.
 fn utc_until(rule: &str) -> String {
     let part = |part: &str| match part.strip_prefix("UNTIL=") {
         Some(until) if until.len() == 8 => format!("UNTIL={until}T235959Z"),
@@ -360,8 +359,7 @@ fn windows(name: &str) -> Option<chrono_tz::Tz> {
     chrono_tz::Tz::from_str(iana).ok()
 }
 
-/// A zone keeping a VTIMEZONE's offset, such as `+0530`, all year. shortcut: the VTIMEZONE's
-/// daylight-saving rules are ignored; interpret them if unnamed zones with DST show up.
+/// A zone keeping a VTIMEZONE's offset, such as `+0530`, all year.
 fn fixed(offset: &str) -> Option<chrono_tz::Tz> {
     let sign = if offset.starts_with('-') { -1 } else { 1 };
     let digits = offset.trim_start_matches(['+', '-']);

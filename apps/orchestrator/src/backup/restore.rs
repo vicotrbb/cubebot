@@ -116,33 +116,19 @@ pub struct Plan {
 /// Whether this start restores: an unfinished restore resumes; otherwise only an empty database
 /// with a restore source configured is restored into.
 pub async fn plan(url: &str) -> Result<Option<Plan>, Failure> {
+    let files = variable("CUBEBOT_STORAGE_DIRECTORY").map(PathBuf::from);
+    let resume = files.as_deref().map(unfinished).transpose()?.flatten();
     let Some(source) = Source::environment()? else {
-        return Ok(None);
+        return match resume {
+            Some(_) => Err(Failure::new(
+                "a restore is unfinished: set its restore settings again so it can finish",
+            )),
+            None => Ok(None),
+        };
     };
-    let files = variable("CUBEBOT_STORAGE_DIRECTORY")
-        .map(PathBuf::from)
-        .ok_or_else(|| {
-            Failure::new("a restore needs CUBEBOT_STORAGE_DIRECTORY, the shared-file volume")
-        })?;
-    let resume = match std::fs::read(files.join(MARKER)) {
-        Ok(bytes) => Some(
-            serde_json::from_slice::<Marker>(&bytes)
-                .map_err(|error| {
-                    Failure::caused(
-                        "the restore marker on the shared-file volume is unreadable",
-                        error,
-                    )
-                })?
-                .backup,
-        ),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => {
-            return Err(Failure::caused(
-                "the restore marker could not be read",
-                error,
-            ));
-        }
-    };
+    let files = files.ok_or_else(|| {
+        Failure::new("a restore needs CUBEBOT_STORAGE_DIRECTORY, the shared-file volume")
+    })?;
     let plan = Plan {
         source,
         url: url.to_owned(),
@@ -156,6 +142,24 @@ pub async fn plan(url: &str) -> Result<Option<Plan>, Failure> {
         return Ok(None);
     }
     Ok(Some(plan))
+}
+
+fn unfinished(files: &Path) -> Result<Option<String>, Failure> {
+    match std::fs::read(files.join(MARKER)) {
+        Ok(bytes) => serde_json::from_slice::<Marker>(&bytes)
+            .map(|marker| Some(marker.backup))
+            .map_err(|error| {
+                Failure::caused(
+                    "the restore marker on the shared-file volume is unreadable",
+                    error,
+                )
+            }),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(Failure::caused(
+            "the restore marker could not be read",
+            error,
+        )),
+    }
 }
 
 async fn connect(url: &str) -> Result<PgPool, Failure> {
@@ -590,6 +594,18 @@ mod tests {
             ..manifest(None)
         };
         assert!(compatible(&format).is_err());
+    }
+
+    #[test]
+    fn a_restore_marker_reads_as_unfinished_until_it_is_removed() {
+        let files = std::env::temp_dir().join(format!("cubebot-restore-{}", std::process::id()));
+        std::fs::create_dir_all(&files).unwrap();
+        assert_eq!(unfinished(&files).unwrap(), None);
+        std::fs::write(files.join(MARKER), r#"{"backup":"20261107T030000Z"}"#).unwrap();
+        assert_eq!(unfinished(&files).unwrap().as_deref(), Some("20261107T030000Z"));
+        std::fs::write(files.join(MARKER), "not json").unwrap();
+        assert!(unfinished(&files).is_err());
+        std::fs::remove_dir_all(&files).unwrap();
     }
 
     #[test]

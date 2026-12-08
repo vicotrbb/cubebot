@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO human_sessions (token_hash, account_id, expires_at, name, oidc_policy_revision)\n            SELECT $1, a.id, clock_timestamp() + make_interval(days => $3), $4, s.oidc_policy_revision\n            FROM human_accounts a JOIN human_sessions s ON s.account_id = a.id AND s.token_hash = $5 AND s.name IS NULL\n            WHERE a.id = $2 AND a.active\n            RETURNING id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid",
+        "Int4",
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ed29cf65074810604a5b5116b4a88fbdd1649e03e23e373cac1bce7bcf9759bd"
+}

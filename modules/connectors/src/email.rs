@@ -598,7 +598,8 @@ async fn tls(stream: Box<dyn Io>, host: &str) -> Result<Box<dyn Io>, Error> {
 
 async fn open(cx: &Context) -> Result<Imap, Error> {
     let server = server(cx, false)?;
-    let tcp = TcpStream::connect((server.host.as_str(), server.port))
+    let addresses = cx.addresses(&server.host, server.port).await?;
+    let tcp = TcpStream::connect(addresses.as_slice())
         .await
         .map_err(|error| Error::Unavailable(format!("could not reach the IMAP server: {error}")))?;
     let mut stream: Box<dyn Io> = Box::new(tcp);
@@ -1133,6 +1134,7 @@ fn message(
 
 async fn deliver(cx: &Context, message: Message) -> Result<(), Error> {
     let server = server(cx, true)?;
+    cx.addresses(&server.host, server.port).await?;
     let parameters = || {
         TlsParameters::new_rustls(server.host.clone())
             .map_err(|error| Error::Unavailable(format!("TLS: {error}")))

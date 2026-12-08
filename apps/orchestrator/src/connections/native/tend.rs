@@ -52,7 +52,9 @@ impl Connections {
         .fetch_all(&self.pool)
         .await?;
         for id in due {
-            self.renew_within(id, LEAD).await?;
+            if let Err(error) = self.renew_within(id, LEAD).await {
+                tracing::warn!(?error, connection = %id, "connection renewal failed");
+            }
         }
         Ok(())
     }
@@ -235,7 +237,7 @@ impl Connections {
         })?;
         let jwt = github::jwt(app, pem, now())
             .map_err(|_| Renewal::Refused("The GitHub App's key is not usable.".into()))?;
-        let cx = self.context(config.clone(), Credential::Token { token: jwt });
+        let cx = self.context(config.clone(), Credential::Token { token: jwt }, false);
         let installation = config["installation_id"].as_u64();
         match github::installation_token(&cx, installation).await {
             Ok((token, expires_at, installation)) => {
@@ -283,7 +285,9 @@ impl Connections {
         .fetch_all(&self.pool)
         .await?;
         for id in stale {
-            self.check_connection(id).await?;
+            if let Err(error) = self.check_connection(id).await {
+                tracing::warn!(?error, connection = %id, "connection check failed");
+            }
         }
         Ok(())
     }
@@ -309,8 +313,11 @@ impl Connections {
         for row in due {
             let reports = cubebot_connectors::find(&row.connector)
                 .is_some_and(|connector| !connector.manifest().events.is_empty());
-            if reports {
-                self.poll(row.id).await?;
+            if !reports {
+                continue;
+            }
+            if let Err(error) = self.poll(row.id).await {
+                tracing::warn!(?error, connection = %row.id, "connection poll failed");
             }
         }
         Ok(())
@@ -395,7 +402,7 @@ impl Connections {
             .await
             .map_err(|error| unpolled(error.into()))?;
         tx.commit().await.map_err(|error| unpolled(error.into()))?;
-        let cx = self.context(stored.config, credential);
+        let cx = self.context(stored.config, credential, stored.personal);
         let poll = stored
             .connector
             .poll(&cx, cursor.as_deref())

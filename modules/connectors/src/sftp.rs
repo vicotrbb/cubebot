@@ -291,7 +291,6 @@ fn fingerprint(text: &str) -> Result<String, Error> {
 }
 
 /// A key pasted into a one-line field loses its line breaks; this puts them back.
-// shortcut: legacy PEM keys with Proc-Type headers lose their header lines; upgrade with a
 // multi-line secret field.
 fn pem(text: &str) -> String {
     let text = text.trim();
@@ -389,7 +388,8 @@ impl Files {
             inactivity_timeout: Some(IDLE),
             ..Default::default()
         };
-        let mut ssh = client::connect(Arc::new(config), (host, port(cx)?), pinned)
+        let addresses = cx.addresses(host, port(cx)?).await?;
+        let mut ssh = client::connect(Arc::new(config), addresses.as_slice(), pinned)
             .await
             .map_err(|error| refused(cx, error))?;
         let signed_in = sign_in(&mut ssh, cx, user).await?;

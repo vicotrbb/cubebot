@@ -193,6 +193,8 @@ async fn a_running_agent_costs_one_inspect_per_pass() {
 async fn a_sandbox_on_an_older_image_is_drained_and_replaced() {
     let f = fixture().await;
     drive(&f.docker, &f.pool, f.agent).await.unwrap();
+    let identity = RuntimeIdentity::docker(f.pool.clone());
+    identity.bootstrap(&f.token(1), Uuid::new_v4()).await.unwrap();
     let state = f.root.join("state");
     let name = std::fs::read_dir(&state)
         .unwrap()
@@ -234,6 +236,8 @@ async fn a_sandbox_on_an_older_image_is_drained_and_replaced() {
 async fn sleep_and_restart_wait_for_drain_before_stopping_a_running_agent() {
     let f = fixture().await;
     drive(&f.docker, &f.pool, f.agent).await.unwrap();
+    let identity = RuntimeIdentity::docker(f.pool.clone());
+    identity.bootstrap(&f.token(1), Uuid::new_v4()).await.unwrap();
     sqlx::query!(
         "
         UPDATE agents
@@ -265,6 +269,7 @@ async fn sleep_and_restart_wait_for_drain_before_stopping_a_running_agent() {
         f.phases().await,
         vec![(1, "stopped".into()), (2, "bound".into())]
     );
+    identity.bootstrap(&f.token(2), Uuid::new_v4()).await.unwrap();
     sqlx::query!(
         "
         UPDATE agents
@@ -292,6 +297,23 @@ async fn sleep_and_restart_wait_for_drain_before_stopping_a_running_agent() {
     drive(&f.docker, &f.pool, f.agent).await.unwrap();
     assert_eq!(f.docker.status(f.agent).await.unwrap(), Status::Absent);
     assert!(f.docker.workspace(f.agent).await.unwrap().is_some());
+    std::fs::remove_dir_all(&f.root).unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn an_agent_that_never_connected_stops_without_a_drain() {
+    let f = fixture().await;
+    drive(&f.docker, &f.pool, f.agent).await.unwrap();
+    sqlx::query!(
+        "UPDATE agents SET desired_state = 'stopped' WHERE id = $1",
+        f.agent as _,
+    )
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    drive(&f.docker, &f.pool, f.agent).await.unwrap();
+    assert_eq!(f.docker.status(f.agent).await.unwrap(), Status::Absent);
     std::fs::remove_dir_all(&f.root).unwrap();
 }
 

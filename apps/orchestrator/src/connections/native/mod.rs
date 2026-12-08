@@ -207,7 +207,7 @@ pub struct EventRoutine {
 }
 
 /// A connection's connector and settings.
-type Usable = (&'static dyn Connector, Value);
+type Usable = (&'static dyn Connector, Value, bool);
 
 /// A connection as the orchestrator uses it.
 struct Stored {
@@ -215,6 +215,7 @@ struct Stored {
     connector: &'static dyn Connector,
     auth: String,
     config: Value,
+    personal: bool,
     sealed: Sealed,
     /// Unix seconds.
     expires_at: Option<i64>,
@@ -322,8 +323,9 @@ impl Connections {
     }
 
     /// The vendor's own context, or the loopback one a test controls.
-    fn context(&self, config: Value, credential: Credential) -> Context {
+    fn context(&self, config: Value, credential: Credential, personal: bool) -> Context {
         let cx = Context::new(config, credential);
+        let cx = if personal { cx.public_only() } else { cx };
         match self.vendor() {
             Some(vendor) => cx.with_origin(vendor.as_str()),
             None => cx,
@@ -389,7 +391,12 @@ impl Connections {
             ..Sealed::default()
         };
         let (credential, expires_in) = self.first(connector, auth, &config, &mut sealed).await?;
-        let account = self.check(connector, &config, credential).await?;
+        let personal = crate::identity::administrator(&self.pool, actor)
+            .await
+            .is_err();
+        let account = self
+            .check(connector, &config, credential, personal)
+            .await?;
         let draft = Draft {
             connector,
             slug: input.slug,
@@ -436,8 +443,9 @@ impl Connections {
         connector: &dyn Connector,
         config: &Value,
         credential: Credential,
+        personal: bool,
     ) -> Result<String, ConnectError> {
-        let cx = self.context(config.clone(), credential);
+        let cx = self.context(config.clone(), credential, personal);
         let account = connector.check(&cx).await.map_err(|error| {
             tracing::info!(connector = connector.manifest().id, %error, "connection check refused");
             match error {
@@ -553,13 +561,9 @@ impl Connections {
     /// Runs the connector's check with a current credential and records what it found.
     #[tracing::instrument(skip_all, fields(connection = %id))]
     pub async fn check_connection(&self, id: Uuid) -> Result<ConnectionSummary, IdentityError> {
-        let checked = match self.fresh_credential(id).await {
-            Ok((credential, _)) => {
-                let mut tx = self.pool.begin().await?;
-                let stored = self.stored(&mut tx, id, false).await?;
-                tx.commit().await?;
-                self.check(stored.connector, &stored.config, credential)
-                    .await
+        let checked = match self.usable(id).await {
+            Ok(((connector, config, personal), (credential, _))) => {
+                self.check(connector, &config, credential, personal).await
             }
             Err(ConnectError::Identity(error)) => return Err(error),
             Err(refused) => Err(refused),
@@ -602,9 +606,14 @@ impl Connections {
         id: Uuid,
         lock: bool,
     ) -> Result<Stored, IdentityError> {
+        if lock {
+            sqlx::query!("SELECT id FROM connections WHERE id = $1 FOR UPDATE", id)
+                .fetch_optional(&mut **tx)
+                .await?;
+        }
         let row = sqlx::query!(
             r#"
-            SELECT connector, auth, config, credential, extract(epoch FROM expires_at)::bigint AS expires_at
+            SELECT connector, auth, config, personal, credential, extract(epoch FROM expires_at)::bigint AS expires_at
             FROM connections WHERE id = $1
             "#,
             id,
@@ -612,16 +621,12 @@ impl Connections {
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(IdentityError::NotFound)?;
-        if lock {
-            sqlx::query!("SELECT id FROM connections WHERE id = $1 FOR UPDATE", id)
-                .fetch_one(&mut **tx)
-                .await?;
-        }
         Ok(Stored {
             id,
             connector: cubebot_connectors::find(&row.connector).ok_or(IdentityError::NotFound)?,
             auth: row.auth,
             config: row.config,
+            personal: row.personal,
             sealed: self.open_connection(&mut **tx, id, &row.credential).await?,
             expires_at: row.expires_at,
         })
@@ -638,7 +643,7 @@ impl Connections {
         let mut tx = self.pool.begin().await?;
         let stored = self.stored(&mut tx, id, false).await?;
         tx.commit().await?;
-        let usable = (stored.connector, stored.config.clone());
+        let usable = (stored.connector, stored.config.clone(), stored.personal);
         let credential = match stored.auth.as_str() {
             "api_key" | "password" | "public" => Ok((
                 Credential::Fields {
@@ -715,8 +720,8 @@ impl Connections {
         tool: &str,
         input: Value,
     ) -> Result<Value, ConnectError> {
-        let ((connector, config), (credential, _)) = self.usable(id).await?;
-        let cx = self.context(config, credential);
+        let ((connector, config, personal), (credential, _)) = self.usable(id).await?;
+        let cx = self.context(config, credential, personal);
         match connector.call(&cx, tool, input).await {
             Ok(answer) => Ok(answer),
             Err(cubebot_connectors::Error::Unauthorized) => {

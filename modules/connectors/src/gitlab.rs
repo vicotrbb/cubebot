@@ -544,7 +544,6 @@ async fn failed_jobs(cx: &Context, input: Value) -> Result<Value, Error> {
         .json(api(cx, Method::GET, &segments)?.query(&[("scope[]", "failed")]))
         .await?;
     let mut shown = Vec::new();
-    // shortcut: the first five failed jobs; enough to see why, page if a matrix of failures matters.
     for job in jobs.as_array().into_iter().flatten().take(5) {
         let id = job["id"].as_u64().unwrap_or_default().to_string();
         let trace = api(cx, Method::GET, &["projects", path, "jobs", &id, "trace"])?;

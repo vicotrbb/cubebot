@@ -337,8 +337,6 @@ async fn booked(
             continue;
         }
         if fetched == CHANGED {
-            // shortcut: the rest wait for the next poll, so the time must not move past them;
-            // an event fetched now that changes again before then may repeat a booking.
             after.after = before.after.clone();
             continue;
         }

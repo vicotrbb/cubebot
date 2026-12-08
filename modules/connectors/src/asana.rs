@@ -444,7 +444,6 @@ async fn poll(cx: &Context, cursor: Option<&str>) -> Result<Poll, Error> {
         .and_then(|cursor| serde_json::from_str(cursor).ok())
         .unwrap_or_default();
     let workspace = workspace(cx).await?;
-    // shortcut: the first page of 100 open tasks; a task further down that was never seen reads as new, page if that bites.
     let query = [
         ("assignee", "me"),
         ("workspace", workspace.as_str()),

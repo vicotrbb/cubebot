@@ -88,14 +88,14 @@ static MANIFEST: Manifest = Manifest {
         ToolSpec {
             name: "message_session",
             description: "Answer or instruct a Devin session; a sleeping session wakes up and continues.",
-            risk: Risk::Write,
+            risk: Risk::Send,
             product: None,
             input: r#"{"type":"object","properties":{"session":{"type":"string","description":"The session's id (devin-…) or its app.devin.ai URL."},"message":{"type":"string"}},"required":["session","message"],"additionalProperties":false}"#,
         },
         ToolSpec {
             name: "terminate_session",
             description: "Stop a Devin session for good; it cannot be resumed.",
-            risk: Risk::Write,
+            risk: Risk::Destructive,
             product: None,
             input: r#"{"type":"object","properties":{"session":{"type":"string","description":"The session's id (devin-…) or its app.devin.ai URL."}},"required":["session"],"additionalProperties":false}"#,
         },

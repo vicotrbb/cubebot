@@ -388,7 +388,9 @@ async fn detach(
     storage: Option<Extension<Storage>>,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, Failure> {
-    api.caller(&headers).await?;
+    if matches!(api.caller(&headers).await?, Principal::Agent(_)) {
+        return Err(StorageError::Forbidden.into());
+    }
     let storage = files::configured(storage)?;
     let blob = api.base.detach(id).await?;
     storage.discard(&[blob]).await?;

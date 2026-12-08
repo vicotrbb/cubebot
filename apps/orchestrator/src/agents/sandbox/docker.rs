@@ -298,6 +298,8 @@ impl Docker {
             "ALL",
             "--security-opt",
             "no-new-privileges",
+            "--cpus",
+            "2",
             "--log-driver",
             "json-file",
             "--log-opt",
@@ -385,9 +387,12 @@ impl Docker {
             .await?;
             let acknowledged = sqlx::query_scalar!(
                 r#"
-                SELECT acknowledged_at IS NOT NULL AS "acknowledged!"
-                FROM agent_runtime_drains
-                WHERE attempt_id = $1
+                SELECT EXISTS (
+                    SELECT 1 FROM agent_runtime_drains
+                    WHERE attempt_id = $1 AND acknowledged_at IS NOT NULL
+                ) OR NOT EXISTS (
+                    SELECT 1 FROM agent_runtime_sessions WHERE attempt_id = $1
+                ) AS "acknowledged!"
                 "#,
                 attempt.id.0,
             )

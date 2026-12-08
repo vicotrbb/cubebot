@@ -346,7 +346,6 @@ async fn newest_notification(cx: &Context) -> Result<String, Error> {
 
 /// Notifications updated since the cursor, and the newest time among them.
 async fn notifications(cx: &Context, since: &str) -> Result<(String, Vec<Event>), Error> {
-    // shortcut: one page of 50 per poll; more in one interval are skipped, page if that bites.
     let request = api(cx, Method::GET, "/notifications")?.query(&[
         ("since", since),
         ("all", "true"),
@@ -365,7 +364,6 @@ async fn notifications(cx: &Context, since: &str) -> Result<(String, Vec<Event>)
 
 /// Open issues assigned to the account, or open pull requests awaiting its review.
 async fn open_items(cx: &Context, kind: &str, filter: &str) -> Result<Vec<Value>, Error> {
-    // shortcut: the 50 most recently updated; a longer backlog only misses older ones.
     let query = [
         ("type", kind),
         (filter, "true"),

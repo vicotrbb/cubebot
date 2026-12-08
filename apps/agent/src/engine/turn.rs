@@ -856,14 +856,14 @@ impl<P: Provider> Session<'_, P> {
             ..context.request(self.turn, self.max_output_tokens)
         };
         let Ok((reply, usage)) = self.step(&request, false).await else {
-            return keep_context();
+            return keep_context(context);
         };
         self.usage(usage, ModelStage::Summary);
         let summary = TurnEvent::Summary {
             text: reply.text.clone(),
         };
         if reply.cut_off || !reply.calls.is_empty() || !fits(&summary) {
-            return keep_context();
+            return keep_context(context);
         }
         self.run.emit(summary, None);
         let sandbox = self.tools.filter(|_| self.turn.meeting.is_none());
@@ -908,7 +908,8 @@ fn stage_of(asked: bool) -> ModelStage {
     }
 }
 
-fn keep_context() {
+fn keep_context(context: &mut Context) {
+    context.compaction_failed();
     eprintln!("Context compaction failed; keeping the previous context");
 }
 

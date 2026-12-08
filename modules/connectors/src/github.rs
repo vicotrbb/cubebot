@@ -515,7 +515,6 @@ impl Connector for Github {
             let Some(since) = cursor else {
                 return baseline(cx).await;
             };
-            // shortcut: one page of 50 per poll; more in one interval are skipped, page if that bites.
             let request = api(cx, Method::GET, "/notifications")?
                 .query(&[("since", since), ("per_page", "50")]);
             let found = match cx.json(request).await {
@@ -720,7 +719,6 @@ async fn get_issue(cx: &Context, input: Value) -> Result<Value, Error> {
         numbered.number
     );
     let found = cx.json(api(cx, Method::GET, &path)?).await?;
-    // shortcut: the last 20 of the first 100 comments; page to the end if long threads matter.
     let request = api(cx, Method::GET, &format!("{path}/comments"))?.query(&[("per_page", "100")]);
     let comments = cx.json(request).await?;
     let comments = comments.as_array().map(Vec::as_slice).unwrap_or_default();
@@ -793,7 +791,6 @@ pub(crate) fn contents(found: &Value) -> Result<Value, Error> {
         let entry = |entry: &Value| json!({"name": entry["name"], "type": entry["type"], "path": entry["path"], "size": entry["size"]});
         return Ok(json!({"directory": entries.iter().map(entry).collect::<Vec<_>>()}));
     }
-    // shortcut: GitHub inlines files up to 1 MB; fetch the raw media type if larger ones matter.
     if found["encoding"] != "base64" {
         return Err(Error::Rejected(
             "the file is over 1 MB or is not a regular file".into(),
