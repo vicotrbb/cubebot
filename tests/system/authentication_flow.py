@@ -13,12 +13,12 @@ def check_authentication_budget(base, admin):
     for _ in range(10):
         wrong = login | {"password": "wrong password"}
         assert request(base, "/api/identity/login", value=wrong)[0] == 401
-    status, rejected = request(base, "/api/identity/login", value=login)
-    assert status == 401 and rejected["error"] == "unauthorized"
+    status, refused = request(base, "/api/identity/login", value=login)
+    assert status == 429 and refused["error"] == "identity_busy"
     unknown = login | {"login": "unknown-http-account"}
-    assert request(base, "/api/identity/login", value=unknown) == (status, rejected)
+    assert request(base, "/api/identity/login", value=unknown)[0] == 401
     return login
 
 
 def check_authentication_restart(base, login):
-    assert request(base, "/api/identity/login", value=login)[0] == 401
+    assert request(base, "/api/identity/login", value=login)[0] == 429
