@@ -449,9 +449,7 @@ impl<P: Provider> Session<'_, P> {
                 if self.held(context, (full, worked), &mut review, &response) {
                     continue;
                 }
-                if let Err(code) = self.extract(context).await {
-                    return failed(code);
-                }
+                self.extract(context).await;
                 if full {
                     self.compact(context).await;
                 }
@@ -828,9 +826,9 @@ impl<P: Provider> Session<'_, P> {
             .map_err(|_| "journal_unavailable")
     }
 
-    async fn extract(&mut self, context: &Context) -> Result<(), &'static str> {
+    async fn extract(&mut self, context: &Context) {
         let Some(prompt) = self.memories.extraction().filter(|_| !self.turn.talk_only) else {
-            return Ok(());
+            return;
         };
         let mut messages = context.messages.clone();
         messages.push(Message::User(prompt));
@@ -843,13 +841,10 @@ impl<P: Provider> Session<'_, P> {
             Ok((reply, usage)) => {
                 self.usage(usage, ModelStage::Memory);
                 self.memories.extracted(&reply.text);
-                Ok(())
             }
-            Err("cancelled") => Err("cancelled"),
-            Err(_) => {
-                eprintln!("Memory extraction failed; the turn completes without it");
-                Ok(())
-            }
+            // A pause the final reply's call caused keeps that reply; only this extra call is skipped.
+            Err("cancelled") => {}
+            Err(_) => eprintln!("Memory extraction failed; the turn completes without it"),
         }
     }
 

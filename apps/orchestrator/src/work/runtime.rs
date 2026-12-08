@@ -146,7 +146,7 @@ impl Work {
         }))
     }
 
-    /// Only the running attempt's done or error settles the turn; late events remain evidence.
+    /// Only the running attempt's done or error settles the turn, or its done after a pause; late events remain evidence.
     #[tracing::instrument(skip_all, fields(agent = %actor.agent.0, attempt = %actor.attempt.0, turn = %turn))]
     pub(crate) async fn record(
         &self,
@@ -186,7 +186,9 @@ impl Work {
         .ok_or(Error::Conflict)?;
         let (status, attempt) = (current.status, current.attempt_id);
         let owned = attempt == Some(actor.attempt.0);
-        let live = status == "running" && owned;
+        // A reply whose own model call paused the turn (a limit, the watchdog) is paid for and final, so it still settles it.
+        let paused_reply = status == "waiting" && matches!(event, TurnEvent::Done { .. });
+        let live = owned && (status == "running" || paused_reply);
         if accepted {
             append(&mut tx, actor, turn, sequence, event, &payload, live).await?;
         } else if live {

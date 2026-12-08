@@ -310,8 +310,13 @@ async fn a_run_past_its_ceiling_pauses_and_a_retry_continues_it() {
     .await
     .unwrap();
     let model = Arc::new(Model::default());
-    let replies = ["Halfway.", "Finished."].map(|reply| Step::Reply(json!([text(reply)])));
-    model.turn(replies.into(), json!([]));
+    // The call that crosses the ceiling asks for a tool, so the turn is not finished; a next call,
+    // if the agent starts one before the pause stops it, waits at the gate.
+    let steps = vec![
+        Step::Reply(json!([call("skill_list", json!({}))])),
+        Step::Gated(json!([text("Finished.")])),
+    ];
+    model.turn(steps, json!([]));
     let (provider, _provider) = http_server(
         Router::new()
             .route("/responses", axum::routing::post(respond))
@@ -322,7 +327,27 @@ async fn a_run_past_its_ceiling_pauses_and_a_retry_continues_it() {
     let _child = spawn_native_text(&origin, &provider);
     let paused = reaches(&work, &admin, agent, "waiting").await;
     assert_eq!(paused.error.as_deref(), Some("run_tokens"));
-    assert!(paused.response.is_none(), "a paused turn keeps no reply");
+    assert!(
+        paused.response.is_none(),
+        "a turn paused mid-work has no reply yet"
+    );
+    let stopped = "SELECT count(*) FROM turn_events WHERE turn_id=$1 AND payload->>'kind'='error'";
+    for _ in 0..200 {
+        let count: i64 = sqlx::query_scalar(stopped)
+            .bind(turn)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+        if count > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    // The retry gets the gated reply, or a fresh one when the stopped call already took it.
+    model.release.notify_one();
+    if model.requests().len() > 1 {
+        model.turn(vec![Step::Reply(json!([text("Finished.")]))], json!([]));
+    }
 
     let retry = RetryMessage {
         request_id: Uuid::new_v4(),
@@ -330,6 +355,57 @@ async fn a_run_past_its_ceiling_pauses_and_a_retry_continues_it() {
     work.retry(&admin, agent, turn, &retry).await.unwrap();
     let done = reaches(&work, &admin, agent, "complete").await;
     assert_eq!(done.response.as_deref(), Some("Finished."));
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn a_final_reply_that_crosses_a_ceiling_keeps_its_reply_and_memories() {
+    let f = fixture().await;
+    let (auth, work, admin, agent) = native_chat_setup(&f, "A long job").await;
+    let turn = work.history(&admin, agent, 0).await.unwrap()[0].id;
+    let model = Arc::new(Model::default());
+    let remember = json!({"content":"The report is due Friday","memory":null,"revision":null});
+    let steps = vec![
+        Step::Reply(json!([call("remember", remember)])),
+        Step::Gated(json!([text("Finished.")])),
+    ];
+    model.turn(steps, json!([]));
+    let (provider, _provider) = http_server(
+        Router::new()
+            .route("/responses", axum::routing::post(respond))
+            .with_state(model.clone()),
+    )
+    .await;
+    let (origin, _server) = runtime_server(auth).await;
+    let _child = spawn_native_text(&origin, &provider);
+    tokio::time::timeout(Duration::from_secs(20), model.gated.notified())
+        .await
+        .unwrap();
+    // The run passes its ceiling with the call that brings the final reply.
+    sqlx::query!(
+        "
+        INSERT INTO usage_events (agent_id, turn_id, event_sequence, kind, provider, model, input_tokens, output_tokens)
+        VALUES ($1, $2, 0, 'turn', 'openai', 'gpt-5', 100000000, 0)
+        ",
+        agent,
+        turn,
+    )
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    model.release.notify_one();
+    let done = reaches(&work, &admin, agent, "complete").await;
+    assert_eq!(done.response.as_deref(), Some("Finished."));
+    let saved = Knowledge::new(f.pool.clone())
+        .search(&admin, AgentId(agent), None)
+        .await
+        .unwrap();
+    assert!(
+        saved
+            .iter()
+            .any(|memory| memory.content == "The report is due Friday"),
+        "the reply's memories were lost"
+    );
 }
 
 const SHIPPED: [&str; 5] = [
