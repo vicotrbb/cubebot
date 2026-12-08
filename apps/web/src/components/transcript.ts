@@ -15,8 +15,6 @@ export type Sheet = {
   lines: Line[]
 }
 
-export type Format = 'markdown' | 'json' | 'pdf'
-
 export function fileName(sheet: Sheet, extension: string) {
   const slug = sheet.title
     .normalize('NFKD')

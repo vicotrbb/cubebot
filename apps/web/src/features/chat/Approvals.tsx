@@ -14,7 +14,7 @@ import { api, ApiError, type Turn } from '../../api/client'
 import type { AgentSummary } from '../../api/types'
 import { keys } from '../../app/queries'
 import { Alert } from '../../components/primitives'
-import { Details, type Input } from '../agent/CreationRequests'
+import { DeclineForm, Details, type Input } from '../agent/CreationRequests'
 
 type Tool = Turn['terminal'][number]
 type Status = 'pending' | 'approving' | 'approved' | 'declined' | 'failed'
@@ -110,7 +110,7 @@ export function useApprovals(agent: AgentSummary) {
   return { statusOf, approve, decline, approveAll }
 }
 
-export type Approvals = ReturnType<typeof useApprovals>
+type Approvals = ReturnType<typeof useApprovals>
 
 export function ApprovalBar({
   agent,
@@ -271,33 +271,13 @@ export function AskRow({
             </p>
           )}
           {pending && declining && canSettle && (
-            <form
-              className="creation-request__decline"
-              onSubmit={(event) => {
-                event.preventDefault()
-                void approvals.decline(tool, reason.trim())
-              }}
-            >
-              <input
-                className="input"
-                aria-label="Reason for declining, sent to the agent"
-                value={reason}
-                maxLength={2048}
-                autoFocus
-                placeholder={`Tell ${agent.name} why (optional)`}
-                onChange={(event) => setReason(event.target.value)}
-              />
-              <button type="submit" className="btn btn--sm btn--danger">
-                Decline
-              </button>
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                onClick={() => setDeclining(false)}
-              >
-                Cancel
-              </button>
-            </form>
+            <DeclineForm
+              name={agent.name}
+              reason={reason}
+              onReason={setReason}
+              onDecline={() => void approvals.decline(tool, reason.trim())}
+              onCancel={() => setDeclining(false)}
+            />
           )}
         </div>
       )}

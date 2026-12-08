@@ -15,7 +15,7 @@ import {
   validEmails,
 } from './MeetingForm'
 
-export function invitedMembers(meeting: Meeting): MemberOption[] {
+function invitedMembers(meeting: Meeting): MemberOption[] {
   return meeting.invitations.flatMap((invitation): MemberOption[] => {
     if (invitation.account)
       return [{ kind: 'person', id: invitation.account, name: invitation.name }]

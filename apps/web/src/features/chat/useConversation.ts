@@ -1,17 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   api,
-  failure,
-  history,
   merge,
   ok,
-  resumeAfter,
   turnChanging,
   type Turn,
   type TurnEvent,
 } from '../../api/client'
 import { markRead } from '../../app/queries'
-import { followWhileVisible } from '../../app/stream'
+import { followHistory } from '../../app/stream'
 
 export function useConversation(id: string) {
   const [turns, setTurns] = useState<Turn[]>([])
@@ -22,67 +19,49 @@ export function useConversation(id: string) {
   useEffect(() => {
     known.current = turns
   }, [turns])
-  useEffect(() => {
-    let loading: AbortController | undefined
-    // What the stream delivers first is no whole history, so only a finished load can resume.
-    let whole = false
-    const stop = followWhileVisible(
-      `/api/conversations/${id}/events`,
-      (source) => {
-        // A new source replays a running turn from its first event.
-        setStreaming({})
-        // History loads once the stream is following, so nothing falls between the two.
-        source.onopen = () => {
-          setReadError('')
-          loading?.abort()
-          const { signal } = (loading = new AbortController())
-          history(
-            (after) =>
-              ok(
-                api.GET('/api/conversations/{conversation}/messages', {
-                  signal,
-                  params: { path: { conversation: id }, query: { after } },
-                }),
-              ),
-            whole ? resumeAfter(known.current, turnChanging) : 0,
-          ).then(
-            (loaded) => {
-              if (signal.aborted) return
-              whole = true
-              setTurns((current) => merge(current, loaded))
-              setLoaded(true)
-            },
-            (error) => {
-              if (!signal.aborted) setReadError(failure(error))
-            },
-          )
-        }
-        source.onerror = () => setReadError('Reconnecting to live updates…')
-        source.addEventListener('turn', (event) => {
-          const turn: Turn = JSON.parse(event.data)
-          setTurns((current) => merge(current, [turn]))
-          if (turn.status !== 'running')
-            setStreaming((current) =>
-              Object.fromEntries(
-                Object.entries(current).filter(([key]) => key !== turn.id),
-              ),
-            )
-        })
-        source.addEventListener('turn_event', (event) => {
-          const { turn_id, payload }: TurnEvent = JSON.parse(event.data)
-          if (payload.kind === 'text_delta')
-            setStreaming((current) => ({
-              ...current,
-              [turn_id]: (current[turn_id] ?? '') + payload.text,
-            }))
-        })
-      },
-    )
-    return () => {
-      stop()
-      loading?.abort()
-    }
-  }, [id])
+  useEffect(
+    () =>
+      followHistory({
+        url: () => `/api/conversations/${id}/events`,
+        page: (after, signal) =>
+          ok(
+            api.GET('/api/conversations/{conversation}/messages', {
+              signal,
+              params: { path: { conversation: id }, query: { after } },
+            }),
+          ),
+        known,
+        changing: turnChanging,
+        onLoaded: (loaded) => {
+          setTurns((current) => merge(current, loaded))
+          setLoaded(true)
+        },
+        onError: setReadError,
+        listen: (source) => {
+          // A new source replays a running turn from its first event.
+          setStreaming({})
+          source.addEventListener('turn', (event) => {
+            const turn: Turn = JSON.parse(event.data)
+            setTurns((current) => merge(current, [turn]))
+            if (turn.status !== 'running')
+              setStreaming((current) =>
+                Object.fromEntries(
+                  Object.entries(current).filter(([key]) => key !== turn.id),
+                ),
+              )
+          })
+          source.addEventListener('turn_event', (event) => {
+            const { turn_id, payload }: TurnEvent = JSON.parse(event.data)
+            if (payload.kind === 'text_delta')
+              setStreaming((current) => ({
+                ...current,
+                [turn_id]: (current[turn_id] ?? '') + payload.text,
+              }))
+          })
+        },
+      }),
+    [id],
+  )
   // A call's own sequence is older than the turns it holds, which are what unread counts.
   const final = turns.at(-1)
   const held = final?.call?.turns ?? final?.meeting?.turns

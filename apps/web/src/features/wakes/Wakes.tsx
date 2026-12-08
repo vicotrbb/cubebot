@@ -386,7 +386,7 @@ function moment(value: string, zone: string) {
   }).format(new Date(value))
 }
 
-export function until(value: string, now = Date.now()) {
+function until(value: string, now = Date.now()) {
   const minutes = Math.round((new Date(value).getTime() - now) / 60_000)
   if (minutes < 1) return 'any moment'
   if (minutes < 60) return `in ${minutes} min`

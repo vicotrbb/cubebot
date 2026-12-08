@@ -1,12 +1,12 @@
 export type Stream = 'camera' | 'screen'
 
-export const AUDIO = 1
-export const CAMERA = 2
-export const SCREEN = 3
+const AUDIO = 1
+const CAMERA = 2
+const SCREEN = 3
 
 const KINDS: Record<Stream, number> = { camera: CAMERA, screen: SCREEN }
 
-export type Incoming =
+type Incoming =
   | { kind: 'audio'; source: number; rate: number; samples: Float32Array }
   | {
       kind: 'video'

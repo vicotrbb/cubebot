@@ -2,7 +2,7 @@ import type { RoomMessage } from '../../api/client'
 
 type Delivery = RoomMessage['deliveries'][number]
 
-export type Part = { handoff: RoomMessage; delivery: Delivery }
+type Part = { handoff: RoomMessage; delivery: Delivery }
 
 export type Runs = {
   top: RoomMessage[]
@@ -10,7 +10,7 @@ export type Runs = {
   notes: (turn: string) => RoomMessage[]
 }
 
-export type Tally = {
+type Tally = {
   total: number
   done: number
   working: number

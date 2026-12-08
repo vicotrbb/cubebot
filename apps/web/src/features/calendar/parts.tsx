@@ -13,7 +13,7 @@ import { cadence, formatRange, type Merged } from './model'
 export type Item = Schemas['Item']
 export type Source = Schemas['Source']
 export type Point = { x: number; y: number }
-export type Select = (item: Item, at: Point) => void
+type Select = (item: Item, at: Point) => void
 
 /** What every view needs to draw an item. */
 export type Look = {
@@ -63,7 +63,7 @@ function runsOf(item: Merged) {
     : `${least} to ${most} runs a day`
 }
 
-export function labelOf(item: Merged, look: Look) {
+function labelOf(item: Merged, look: Look) {
   const when =
     item.kind === 'digest' ? runsOf(item) : formatRange(item, look.zone)
   const what: Record<string, string> = {
@@ -77,7 +77,7 @@ export function labelOf(item: Merged, look: Look) {
 }
 
 /** Where a popover should point: the click, or the item's edge for a keyboard press. */
-export function pointOf(event: MouseEvent<HTMLElement>): Point {
+function pointOf(event: MouseEvent<HTMLElement>): Point {
   if (event.detail > 0) return { x: event.clientX, y: event.clientY }
   const box = event.currentTarget.getBoundingClientRect()
   return { x: box.right, y: box.top + Math.min(box.height / 2, 16) }

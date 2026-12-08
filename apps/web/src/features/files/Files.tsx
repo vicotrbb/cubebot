@@ -30,10 +30,10 @@ import { uploadFile } from './upload'
 import { fileSize } from './viewer'
 import './files.css'
 
-export type FileEntry = components['schemas']['FileEntry']
+type FileEntry = components['schemas']['FileEntry']
 type FileShare = components['schemas']['FileShare']
 type Crumb = { id: string; name: string; access: FileEntry['access'] }
-export type View = 'mine' | 'shared'
+type View = 'mine' | 'shared'
 
 export function Files({ only }: { only?: { agent: string } }) {
   const [view, setView] = useState<View>(only ? 'shared' : 'mine')

@@ -37,7 +37,7 @@ import { useAdminAction } from './useAdminAction'
 import { useViewer } from './useViewer'
 import './platform.css'
 
-export type Account = Awaited<ReturnType<typeof admin.accounts>>[number]
+type Account = Awaited<ReturnType<typeof admin.accounts>>[number]
 type Group = Awaited<ReturnType<typeof admin.groups>>[number]
 type Viewer = ReturnType<typeof useViewer>
 export type Action = ReturnType<typeof useAdminAction>

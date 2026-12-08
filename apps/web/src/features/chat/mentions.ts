@@ -45,7 +45,7 @@ export function complete(
   }
 }
 
-export type Span = { text: string; mention: boolean }
+type Span = { text: string; mention: boolean }
 
 export function mentionSpans(text: string, names: string[]): Span[] {
   const longest = [...names].sort((a, b) => b.length - a.length)

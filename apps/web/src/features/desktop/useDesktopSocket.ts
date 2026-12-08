@@ -5,7 +5,7 @@ export const HEIGHT = 800
 const SAMPLES = 20
 
 export type Mode = 'agent' | 'watch' | 'human'
-export type Action = { action: string } & Record<string, unknown>
+type Action = { action: string } & Record<string, unknown>
 type Frame = {
   mode: Mode
   tiles?: { x: number; y: number; png: string }[]

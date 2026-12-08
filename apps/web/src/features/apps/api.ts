@@ -40,7 +40,7 @@ export function useAppActions() {
   }
 }
 
-export async function mintView(slug: string) {
+async function mintView(slug: string) {
   const view = await ok(
     api.POST('/api/apps/{slug}/views', { params: { path: { slug } } }),
   )
@@ -59,7 +59,7 @@ async function refused(response: Response) {
   return REFUSALS.includes(String(body?.error))
 }
 
-export async function probe(path: string) {
+async function probe(path: string) {
   const response = await fetch(path, {
     cache: 'no-store',
     credentials: 'omit',

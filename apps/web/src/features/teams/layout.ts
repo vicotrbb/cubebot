@@ -1,7 +1,7 @@
 import type { Team } from './model'
 
 /** A team label or an agent; an agent is one node however many teams it is in. */
-export type ChartNode = {
+type ChartNode = {
   id: string
   kind: 'team' | 'agent'
   ref: string

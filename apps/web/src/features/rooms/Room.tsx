@@ -1,15 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  api,
-  failure,
-  history,
-  ok,
-  resumeAfter,
-  type RoomMessage,
-} from '../../api/client'
+import { api, ok, type RoomMessage } from '../../api/client'
 import type { AgentSummary, RoomSummary, Session } from '../../api/types'
 import { markRead, useAgents } from '../../app/queries'
-import { followWhileVisible } from '../../app/stream'
+import { followHistory } from '../../app/stream'
 import { Cube } from '../../components/Cube'
 import { PersonAvatar } from '../../components/PersonAvatar'
 import { Alert, Empty, Skeleton } from '../../components/primitives'
@@ -133,51 +126,33 @@ export function RoomView({
   useEffect(() => {
     known.current = messages
   }, [messages])
-  useEffect(() => {
-    let loading: AbortController | undefined
-    // What the stream delivers first is no whole history, so only a finished load can resume.
-    let whole = false
-    const start = () => (whole ? resumeAfter(known.current, changing) : 0)
-    // The stream replays from its cursor too, which by default is the room's first message.
-    const url = () => `/api/rooms/${roomId}/events?after=${start()}`
-    const stop = followWhileVisible(url, (source) => {
-      // History loads once the stream is following, so nothing falls between the two.
-      source.onopen = () => {
-        setReadError('')
-        loading?.abort()
-        const { signal } = (loading = new AbortController())
-        history(
-          (after) =>
-            ok(
-              api.GET('/api/rooms/{room}/messages', {
-                signal,
-                params: { path: { room: roomId }, query: { after } },
-              }),
-            ),
-          start(),
-        ).then(
-          (loaded) => {
-            if (signal.aborted) return
-            whole = true
-            setMessages((current) => merge(current, loaded))
-            setLoaded(true)
-          },
-          (error) => {
-            if (!signal.aborted) setReadError(failure(error))
-          },
-        )
-      }
-      source.onerror = () => setReadError('Reconnecting to live updates…')
-      source.addEventListener('message', (event) => {
-        const message: RoomMessage = JSON.parse(event.data)
-        setMessages((current) => merge(current, [message]))
-      })
-    })
-    return () => {
-      stop()
-      loading?.abort()
-    }
-  }, [roomId])
+  useEffect(
+    () =>
+      followHistory({
+        // The stream replays from its cursor too, which by default is the room's first message.
+        url: (after) => `/api/rooms/${roomId}/events?after=${after}`,
+        page: (after, signal) =>
+          ok(
+            api.GET('/api/rooms/{room}/messages', {
+              signal,
+              params: { path: { room: roomId }, query: { after } },
+            }),
+          ),
+        known,
+        changing,
+        onLoaded: (loaded) => {
+          setMessages((current) => merge(current, loaded))
+          setLoaded(true)
+        },
+        onError: setReadError,
+        listen: (source) =>
+          source.addEventListener('message', (event) => {
+            const message: RoomMessage = JSON.parse(event.data)
+            setMessages((current) => merge(current, [message]))
+          }),
+      }),
+    [roomId],
+  )
   const last = messages.at(-1)?.sequence ?? 0
   useEffect(() => {
     if (loaded && last > 0) void markRead('rooms', roomId, last)

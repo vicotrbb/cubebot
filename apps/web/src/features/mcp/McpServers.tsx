@@ -28,7 +28,7 @@ export type McpServer = Schemas['McpServerSummary']
 export type SaveMcpServer = Schemas['SaveMcpServer']
 export const MCP_KEY = ['mcp-servers']
 
-export function unchanged(server: McpServer): SaveMcpServer {
+function unchanged(server: McpServer): SaveMcpServer {
   return {
     name: server.name,
     transport: server.transport,

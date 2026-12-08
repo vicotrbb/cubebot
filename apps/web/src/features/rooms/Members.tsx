@@ -66,7 +66,7 @@ export async function settlePeople(
     await applyLevel({ kind: 'user', id: person }, own(person), target, 'none')
 }
 
-export function roomMembers(room: Room, agents: AgentSummary[]) {
+function roomMembers(room: Room, agents: AgentSummary[]) {
   const known = new Map(agents.map((agent) => [agent.id, agent]))
   return [
     ...room.members.map((member): MemberOption => ({

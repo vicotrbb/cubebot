@@ -1,7 +1,7 @@
 import type { Avatar } from '../../../components/Cube'
 import type { Stream } from './wire'
 
-export type ParticipantKind = 'person' | 'guest' | 'agent'
+type ParticipantKind = 'person' | 'guest' | 'agent'
 export type AgentState = 'listening' | 'thinking' | 'speaking'
 
 export type Participant = {
@@ -20,9 +20,9 @@ export type Participant = {
   can_present?: boolean
 }
 
-export type Track = { codec: string | null; width: number; height: number }
+type Track = { codec: string | null; width: number; height: number }
 
-export type Caption = {
+type Caption = {
   id: string
   source: number
   text: string
@@ -133,8 +133,7 @@ export const RETRY_DELAYS = [1000, 2000, 4000, 8000, 15000, 15000, 15000]
 
 const CAPTIONS_KEPT = 200
 
-export const trackKey = (source: number, stream: Stream) =>
-  `${source}:${stream}`
+const trackKey = (source: number, stream: Stream) => `${source}:${stream}`
 
 function captioned(captions: Caption[], line: Omit<Caption, 'at'>) {
   const index = captions.findIndex((caption) => caption.id === line.id)

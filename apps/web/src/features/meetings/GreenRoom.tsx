@@ -171,7 +171,7 @@ function DevicePicker({
   )
 }
 
-export function NoiseChoice({
+function NoiseChoice({
   value,
   onChange,
 }: {
