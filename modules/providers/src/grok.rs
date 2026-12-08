@@ -1,4 +1,3 @@
-//! shortcut: xAI labels this API legacy in favor of Responses, with no shutoff date; move to it when one is announced.
 use crate::{
     Capabilities, Error, Event, Limits, Model, Provider, Request,
     completions::{self, Completions},

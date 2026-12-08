@@ -37,7 +37,6 @@ const RG: [&str; 8] = [
 /// Restores the variables earlier calls exported and, if this call changed them, saves them on exit, keeping the exit status.
 /// A call that exports nothing never writes, so it cannot undo a parallel call's export.
 /// The runner's own variables are not saved, and its PATH directories are kept, so an image upgrade's new ones still apply.
-// shortcut: two parallel calls that both change exports keep only the last to exit; merge them if agents trip on it.
 const KEEP_ENV: &str = r#"__cubebot_path=$PATH; [ -r ~/.cubebot-tool-output/env ] && . ~/.cubebot-tool-output/env; __cubebot_merge() { local IFS=: dir; for dir in $__cubebot_path; do case ":$PATH:" in *":$dir:"*) ;; *) PATH=$PATH:$dir ;; esac; done; }; __cubebot_merge; unset -f __cubebot_merge; unset __cubebot_path; __cubebot_exports() { export -p | grep -Ev "^declare -x (DISPLAY|HOME|LANG|OLDPWD|PWD|SHLVL|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_0|GIT_CONFIG_VALUE_0)(=|$)"; }; __cubebot_before=$(__cubebot_exports); trap '__cubebot_after=$(__cubebot_exports); [ "$__cubebot_after" = "$__cubebot_before" ] || { printf "%s\n" "$__cubebot_after" > ~/.cubebot-tool-output/env.$$ && mv -f ~/.cubebot-tool-output/env.$$ ~/.cubebot-tool-output/env; }' EXIT; "#;
 const RETAINED: &str = "Combined output is kept for at least a week in the workspace file named in the result; longer output is shown as its head and tail.";
 const DEFAULT_SECONDS: u64 = 600;

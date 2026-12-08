@@ -144,7 +144,6 @@ fn nameservers(resolver: &str) -> Vec<Ipv4Addr> {
 }
 
 /// Kernel `ip=` adds the default route only through a gateway inside the subnet; for a /32, as Calico gives, guest init adds it on-link.
-// shortcut: IPv6 is not configured; add it once a dual-stack cluster is qualified.
 fn kernel_ip(
     address: Ipv4Addr,
     gateway: Option<Ipv4Addr>,

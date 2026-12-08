@@ -202,8 +202,6 @@ impl Parts {
 }
 
 /// Readable text from HTML mail.
-// shortcut: drops tags and a few entities but keeps style and script text; use an HTML parser
-// if HTML-only mail reads badly.
 fn strip(html: &str) -> String {
     let mut text = String::new();
     let mut inside = false;
@@ -348,7 +346,6 @@ pub(super) async fn poll(
         ("labelId", "INBOX"),
         ("maxResults", "500"),
     ]);
-    // shortcut: reads one page of history (500 changes); follow nextPageToken if polls lag.
     let history = match cx.json(request).await {
         Err(Error::NotFound(_)) => return latest(cx).await,
         found => found?,

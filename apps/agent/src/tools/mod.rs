@@ -267,7 +267,6 @@ impl Sandbox {
     }
 }
 
-/// shortcut: a descendant that calls setsid survives until the sandbox stops; kill the tool user's processes once the kvm guest owns the session.
 pub(crate) struct Group(pub(crate) Option<u32>);
 impl Drop for Group {
     fn drop(&mut self) {

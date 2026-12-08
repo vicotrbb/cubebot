@@ -491,7 +491,6 @@ async fn listed(provider: &str) -> Result<Vec<Price>, Error> {
         Some(ProviderKind::Gemini) => Gemini::new()?.prices().await,
         Some(ProviderKind::Minimax) => Anthropic::minimax()?.prices().await,
         // A plan has no per-token price, Grok reports its own cost, and a server of one's own is free.
-        // shortcut: mainland MiniMax bills in yuan, so its turns stay unpriced; convert if anyone needs those estimates.
         Some(
             ProviderKind::Grok
             | ProviderKind::Chatgpt
@@ -505,8 +504,6 @@ async fn listed(provider: &str) -> Result<Vec<Price>, Error> {
     }
 }
 
-/// shortcut: dated model versions share their family's price; store version prices if a provider
-/// starts charging them differently.
 pub async fn store_prices(
     pool: &PgPool,
     provider: &str,

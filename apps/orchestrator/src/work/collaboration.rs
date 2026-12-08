@@ -442,7 +442,6 @@ pub(super) async fn people(
     )
     .fetch_one(&mut **tx)
     .await?;
-    // shortcut: only the first 50 logins; add a directory tool if installations outgrow that.
     let logins = sqlx::query_scalar!(
         "
         SELECT login

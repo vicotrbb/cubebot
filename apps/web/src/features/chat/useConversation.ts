@@ -61,7 +61,6 @@ export function useConversation(id: string) {
         source.addEventListener('turn', (event) => {
           const turn: Turn = JSON.parse(event.data)
           setTurns((current) => merge(current, [turn]))
-          // shortcut: a retried turn replayed on connect shows its interrupted run's text first; record run boundaries on events if that confuses people.
           if (turn.status !== 'running')
             setStreaming((current) =>
               Object.fromEntries(

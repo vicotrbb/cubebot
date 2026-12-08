@@ -314,7 +314,6 @@ fn retry_after(response: &Response) -> Option<Duration> {
             .parse::<f64>()
             .ok()
     };
-    // shortcut: the HTTP-date form of retry-after is ignored and falls back to backoff.
     let seconds = header("retry-after-ms")
         .map(|ms| ms / 1000.0)
         .or_else(|| header("retry-after"))?;

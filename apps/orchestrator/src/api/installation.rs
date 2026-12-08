@@ -242,8 +242,6 @@ async fn events(
     // The first poll runs before responding so a refusal is an HTTP status, not a closed stream.
     let first = follow.poll().await?;
     let live = stream::unfold(follow, |mut follow| async move {
-        // shortcut: two queries a second per open console; use LISTEN/NOTIFY if measured
-        // database load requires it.
         tokio::time::sleep(Duration::from_secs(1)).await;
         let frames = follow.poll().await.ok()?;
         Some((frames, follow))

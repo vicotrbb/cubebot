@@ -24,7 +24,6 @@ pub(crate) async fn page(http: &Client, url: Url) -> Result<String, Error> {
     String::from_utf8(bytes).map_err(|error| Error::InvalidResponse(Some(error.into())))
 }
 
-/// shortcut: a model's first row is its lowest context tier, so a very long prompt reads as cheaper than it was; store the tiers if that skews estimates.
 pub(crate) fn from_markdown(
     markdown: &str,
     heading: &str,

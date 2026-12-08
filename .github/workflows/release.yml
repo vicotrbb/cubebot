@@ -38,7 +38,6 @@ jobs:
         run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      # shortcut: per-architecture tags stay in the registry beside the manifest; push by digest if they clutter.
       # The commit's time, not the build's, so both architectures of one release agree.
       - run: >-
           docker build --push -f "apps/$IMAGE/Dockerfile"

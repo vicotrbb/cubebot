@@ -205,7 +205,6 @@ function useCapture(
     }
     const move = (event: PointerEvent) => {
       if (press) {
-        // shortcut: a drag is sent whole on release, so the guest shows no motion until then; stream press, move and release if people need live drag feedback.
         if (press.path.length < 100) press.path.push(at(event))
         return
       }

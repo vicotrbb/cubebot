@@ -152,8 +152,6 @@ pub async fn sweep(pool: &PgPool, reach: &Reach) -> Result<(), sqlx::Error> {
 }
 
 /// What the event rules remember between calls. It starts empty with the process.
-// shortcut: send history lives in memory, so after a restart the first burst is judged against
-// none; persist the buckets if restarts turn out to cause false alarms.
 #[derive(Default)]
 struct Memory {
     /// Per agent, sends per ten-minute window.

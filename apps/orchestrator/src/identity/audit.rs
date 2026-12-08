@@ -101,8 +101,6 @@ pub const PAGE: i64 = 100;
 
 impl Identity {
     /// A failure is logged rather than returned: the change already committed.
-    // shortcut: recorded after commit, so a crash in between loses the entry; move the write
-    // into the change's transaction where the log must be complete.
     pub async fn audit(&self, event: Event) {
         if let Err(error) = record(&self.pool, &event).await {
             tracing::error!(kind = event.kind, %error, "audit entry not recorded");

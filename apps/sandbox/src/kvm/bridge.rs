@@ -77,7 +77,6 @@ fn pair(vsock: &Slot<Vsock>, spares: &Receiver<u32>) -> Option<(u32, Receiver<Ve
     }
 }
 
-/// shortcut: the stream's outbox grows with whatever the orchestrator sends unanswered; bound it if a host channel client other than the orchestrator appears.
 fn forward(mut client: UnixStream, port: u32, vsock: &Slot<Vsock>, memory: &GuestMemory) {
     let mut buffer = vec![0; 64 << 10];
     loop {

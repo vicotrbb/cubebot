@@ -6,7 +6,6 @@ const REPORT_HEIGHT = `<script>addEventListener('DOMContentLoaded',function(){va
 
 /**
  * The policy comes first, where nothing in the page can undo it; the doctype stays ahead of it, to avoid quirks mode.
- * shortcut: the frame can still navigate itself, which no policy prevents; it could carry off only its own source.
  */
 export function framed(source: string) {
   const page = source.replace(/^\s*<!doctype[^>]*>/i, '')

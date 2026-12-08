@@ -350,8 +350,6 @@ impl Docker {
         args.extend(memory.iter().map(String::as_str));
         args.push(self.config.image.as_str());
         args.extend(command(&self.config.runtime));
-        // shortcut: Docker still keeps the token in the container's config under its data root
-        // until the container is removed; deliver it over stdin if that root is not trusted.
         self.docker_with(&args, &[("CUBEBOT_BOOTSTRAP_TOKEN", token)])
             .await
             .map(drop)

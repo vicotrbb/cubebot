@@ -265,8 +265,6 @@ async fn events(
     let live = stream::unfold(follow, |mut follow| async move {
         if !follow.full {
             // A reply arriving token by token reads as stuck at two frames a second.
-            // shortcut: polls the ledger per open stream; use LISTEN/NOTIFY if measured
-            // database load requires it.
             let wait = if follow.flowing { 150 } else { 500 };
             tokio::time::sleep(Duration::from_millis(wait)).await;
         }

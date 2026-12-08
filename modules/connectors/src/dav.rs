@@ -330,8 +330,7 @@ fn trusted(base: &Url, url: &Url) -> bool {
 }
 
 /// The registrable part of a host name, approximated as its last two labels, or three under a
-/// country's second level such as `co.uk`. shortcut: no public-suffix list, so a shared hosting
-/// domain counts as one site; use one if such servers need cross-host redirects.
+/// country's second level such as `co.uk`.
 fn site(url: &Url) -> Option<String> {
     let labels: Vec<&str> = url.domain()?.trim_end_matches('.').rsplit('.').collect();
     let country = labels.first().is_some_and(|tld| tld.len() == 2);

@@ -187,7 +187,6 @@ async fn me(
         Json(Account {
             id: actor.id,
             login,
-            // shortcut: no display name column; add one with OIDC profile claims when needed.
             name: None,
             administrator: actor.administrator,
             role: actor.role,

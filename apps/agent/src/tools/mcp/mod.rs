@@ -294,7 +294,6 @@ async fn initialize(sandbox: &Sandbox, config: &Config) -> Result<Arc<Transport>
     Ok(transport)
 }
 
-/// shortcut: the catalog is read once at startup and not after a restart; re-list it once catalog changes are reconciled with grants.
 async fn list(server: Arc<Server>, transport: &Transport) -> Result<Vec<Box<dyn Tool>>, String> {
     let name = server.config.name();
     let mut tools: Vec<Box<dyn Tool>> = Vec::new();

@@ -86,7 +86,6 @@ impl Provider for Gemini {
         Ok(Limits::default())
     }
 
-    /// shortcut: reads one page of 1000, more than Gemini offers; follow `nextPageToken` if not.
     #[tracing::instrument(name = "provider_request", skip_all, fields(provider = "gemini"))]
     async fn models(&self, key: &str) -> Result<Vec<Model>, Error> {
         let request = self
@@ -185,7 +184,6 @@ fn schema(value: &Value, depth: u32) -> Value {
         };
         kept.insert(key.clone(), part);
     }
-    // shortcut: a nested free-form object or an array of anything travels as a string, which a tool may refuse; Gemini would otherwise refuse the whole request.
     if free_form(&Value::Object(kept.clone())) && depth > 0 {
         return json!({"type":"string","description":"A JSON object."});
     }
@@ -199,7 +197,6 @@ fn free_form(schema: &Value) -> bool {
     schema["type"] == "object" && schema["properties"].as_object().is_none_or(Map::is_empty)
 }
 
-/// shortcut: a cell's first price is taken, so a promotion or the lowest context tier reads as the price; store the tiers if that skews estimates.
 fn from_page(page: &str) -> Vec<crate::Price> {
     page.split("\n## ").skip(1).filter_map(section).collect()
 }
