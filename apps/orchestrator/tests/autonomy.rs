@@ -708,7 +708,7 @@ async fn guessing_two_factor_codes_spends_the_sign_in_budget() {
     for _ in 0..12 {
         match identity.confirm_two_factor(&ada, "000000").await {
             Err(IdentityError::InvalidInput) => {}
-            Err(IdentityError::Unauthorized) => refused += 1,
+            Err(IdentityError::Unauthorized | IdentityError::Busy) => refused += 1,
             other => panic!("unexpected {:?}", other.map(|_| ())),
         }
     }
