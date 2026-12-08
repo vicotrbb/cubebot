@@ -333,7 +333,8 @@ async fn an_agent_that_never_connected_stops_without_a_drain() {
     .await
     .unwrap();
     drive(&f.docker, &f.pool, f.agent).await.unwrap();
-    assert_eq!(f.docker.status(f.agent).await.unwrap(), Status::Absent);
+    assert_eq!(f.phases().await, vec![(1, "stopped".into())]);
+    assert!(!f.running(1));
     std::fs::remove_dir_all(&f.root).unwrap();
 }
 
