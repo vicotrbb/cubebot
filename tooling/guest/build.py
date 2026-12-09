@@ -95,7 +95,7 @@ def root_image():
     size = archive.stat().st_size * 3 // 2 + (64 << 20)
     # Extracting as root in a container keeps file ownership without root on the host.
     # Docker leaves its resolv.conf; guest init binds the kernel's over an empty one.
-    # Docker also leaves /etc/hosts empty, and the read-only root needs localhost baked in.
+    # Docker leaves /etc/hosts empty; the read-only root needs localhost baked in.
     script = (
         "mkdir /rootfs && tar -xpf /build/root.tar -C /rootfs"
         " && rm -f /rootfs/etc/resolv.conf && : > /rootfs/etc/resolv.conf"

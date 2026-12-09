@@ -106,11 +106,7 @@ impl Work {
         let connections = connections.filter(|_| !talk_only);
         let mcp_servers = mcp_servers(tx, connections, actor).await;
         let connections = native_connections(tx, connections, actor).await;
-        let attachments = files(tx, turn).await?;
-        let open_items = match in_task {
-            true => super::tasks::open_items(tx, actor.agent.0, turn).await?,
-            false => Vec::new(),
-        };
+        let (attachments, open_items) = files_and_items(tx, actor, turn, in_task).await?;
         Ok(Some(Turn {
             turn,
             sequence: last as u64 + 1,
@@ -259,6 +255,21 @@ async fn dated(
     .fetch_optional(&mut **tx)
     .await?;
     Ok(message + stamp.as_deref().unwrap_or_default())
+}
+
+/// The turn's attached files and, in a task, the agent's items still open there.
+async fn files_and_items(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    actor: &RuntimeActor,
+    turn: Uuid,
+    in_task: bool,
+) -> Result<(Vec<cubebot_protocol::runtime::TurnFile>, Vec<String>), Error> {
+    let attachments = files(tx, turn).await?;
+    if !in_task {
+        return Ok((attachments, Vec::new()));
+    }
+    let open_items = super::tasks::open_items(tx, actor.agent.0, turn).await?;
+    Ok((attachments, open_items))
 }
 
 async fn through_app(
