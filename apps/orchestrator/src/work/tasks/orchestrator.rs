@@ -131,7 +131,12 @@ async fn step(
         }
         (None, None) => Err("provider_unavailable"),
     };
-    let proposal = reply.and_then(|text| parsed(&text).ok_or("invalid_orchestrator_result"));
+    let proposal = reply.and_then(|text| {
+        parsed(&text).map_err(|reason| {
+            tracing::warn!(task = %due.id, %reason, "task orchestrator reply did not parse");
+            "invalid_orchestrator_result"
+        })
+    });
     let settled = settle(pool, due.id, read_up_to, proposal).await;
     if settled.is_err() {
         sqlx::query!(
@@ -285,13 +290,31 @@ fn resolved(mut proposal: Proposal, org: &[Team]) -> Proposal {
     proposal
 }
 
-fn parsed(text: &str) -> Option<Proposal> {
+/// Errs with why the reply is not a proposal, in words that never quote the model.
+fn parsed(text: &str) -> Result<Proposal, String> {
     if text.contains('\0') || text.contains("\\u0000") {
-        return None;
+        return Err("it contains a NUL byte".into());
     }
-    let start = text.find('{')?;
-    let end = text.rfind('}')?;
-    serde_json::from_str(text.get(start..=end)?).ok()
+    let object = text
+        .find('{')
+        .zip(text.rfind('}'))
+        .and_then(|(start, end)| text.get(start..=end))
+        .ok_or("it holds no JSON object")?;
+    serde_json::from_str(object).map_err(|error| unreadable(&error))
+}
+
+/// serde quotes the values it rejects, so only a missing field, which names our own, is spelled out.
+fn unreadable(error: &serde_json::Error) -> String {
+    let message = error.to_string();
+    if message.starts_with("missing field") {
+        return message;
+    }
+    format!(
+        "{:?} error at line {} column {}",
+        error.classify(),
+        error.line(),
+        error.column()
+    )
 }
 
 #[derive(Debug, PartialEq)]
@@ -387,8 +410,17 @@ async fn decide(
     let limit = settings.max_agents as usize;
     let title = proposal.title.clone();
     let say = proposal.say.clone();
+    let offered = proposal.assignments.len();
+    let known = proposal
+        .assignments
+        .iter()
+        .filter(|assignment| ids.contains(&assignment.agent))
+        .count();
     match judged(proposal, &ids, open, rounds_left, limit) {
-        Outcome::Invalid => failed(tx, due, &agents, "invalid_orchestrator_result").await,
+        Outcome::Invalid => {
+            tracing::warn!(task = %due.id, offered, known, "task orchestrator assigned no usable agent with a brief");
+            failed(tx, due, &agents, "invalid_orchestrator_result").await
+        }
         outcome => {
             let say = if outcome == Outcome::Ask {
                 say.as_str()
@@ -770,13 +802,22 @@ mod tests {
         let parsed_reply = parsed(&reply).unwrap();
         assert_eq!(parsed_reply.action, Action::Assign);
         assert_eq!(parsed_reply.assignments[0].agent, id);
-        for invalid in [
-            "no json",
-            r#"{"action":"run"}"#,
-            r#"{"action":"assign","assignments":[{"agent":"Ada","brief":"b"}]}"#,
-        ] {
-            assert_eq!(parsed(invalid), None, "{invalid}");
-        }
+        let reason = |reply: &str| parsed(reply).unwrap_err();
+        assert_eq!(reason("no json"), "it holds no JSON object");
+        assert_eq!(
+            reason(r#"{"action":"run"}"#),
+            "Data error at line 1 column 15"
+        );
+        let named = reason(r#"{"action":"assign","assignments":[{"agent":"Ada","brief":"b"}]}"#);
+        assert!(
+            named.starts_with("Data error") && !named.contains("Ada"),
+            "{named}"
+        );
+        let briefless = format!(r#"{{"action":"assign","assignments":[{{"agent":"{id}"}}]}}"#);
+        assert!(reason(&briefless).starts_with("missing field `brief`"));
+        assert!(
+            parsed(r#"```json\n{"action":"wait","note":"extra fields are fine"}\n```"#).is_ok()
+        );
     }
 
     #[test]
