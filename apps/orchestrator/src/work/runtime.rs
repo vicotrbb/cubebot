@@ -9,6 +9,7 @@ use cubebot_protocol::runtime::{
 use uuid::Uuid;
 
 const BUDGET_EXHAUSTED: &str = "budget_exhausted";
+const UNREADABLE_STEPS: &str = "unreadable_steps";
 
 impl Work {
     /// Caller authenticates machine identity and holds the agent/resource transaction locks.
@@ -102,7 +103,9 @@ impl Work {
             context(tx, actor, (turn, isolated), room, in_task, message).await?;
         let message = dated(tx, turn, talk_only, message).await?;
         let situation = through_app(tx, turn, present).await?;
-        let (prior, last, delegations) = earlier(tx, turn).await?;
+        let Some((prior, last, delegations)) = earlier(tx, turn).await? else {
+            return Ok(None);
+        };
         let connections = connections.filter(|_| !talk_only);
         let mcp_servers = mcp_servers(tx, connections, actor).await;
         let connections = native_connections(tx, connections, actor).await;
@@ -481,20 +484,21 @@ async fn account(
     Ok(())
 }
 
+/// `None` when the earlier steps cannot be read: that turn waits and the channel stays open.
 async fn earlier(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     turn: Uuid,
 ) -> Result<
-    (
+    Option<(
         Vec<TurnEvent>,
         i64,
         Vec<cubebot_protocol::runtime::Delegation>,
-    ),
+    )>,
     Error,
 > {
     let prior = sqlx::query_scalar!(
         r#"
-        SELECT payload #- '{outcome,image}' AS "payload!"
+        SELECT jsonb_set(payload, '{outcome,image}', '""', false) AS "payload!"
         FROM (SELECT sequence,payload FROM turn_events WHERE turn_id=$1 AND payload->>'kind' IN ('tool_call','tool_result','steered') ORDER BY sequence DESC LIMIT 16) p
         ORDER BY sequence
         "#,
@@ -513,12 +517,14 @@ async fn earlier(
     )
     .fetch_one(&mut **tx)
     .await?;
-    let prior = prior
-        .into_iter()
-        .map(serde_json::from_value)
-        .collect::<Result<_, _>>()
-        .map_err(|error| Error::Configuration(error.into()))?;
-    Ok((prior, last, delegations))
+    match prior.into_iter().map(serde_json::from_value).collect() {
+        Ok(prior) => Ok(Some((prior, last, delegations))),
+        Err(error) => {
+            tracing::warn!(%turn, %error, "a turn's earlier steps could not be read; it waits");
+            wait(tx, turn, UNREADABLE_STEPS).await?;
+            Ok(None)
+        }
+    }
 }
 
 /// Rooms and the main conversation stay out of each other's context; a task room's agent is a fork
