@@ -19,7 +19,7 @@ const SYSTEM: &str = r#"You are the task orchestrator of a platform where people
 
 Spread the work across the whole roster, which lists the least busy agents first. Prefer a free agent over a busy one whenever it can do the work: agents are capable generalists, even one with a short description. Give work to a busy agent only when it alone has what the work needs; work beyond an agent's capacity waits in line.
 
-Use several agents when the work has parts that can go on at once or gain from different strengths or an independent check, such as research and writing, or building and reviewing. Use one when the work is a single indivisible thing. Each agent has its own computer and files and cannot see another's; they share only this room, so parts that must edit the same files stay with one agent. Later rounds can build on earlier ones: assign the first step, and when it settles, give the next to someone else. Give each agent a brief that stands alone and 1 to 6 items a person could tick off. Agents see the whole room, can message each other and already know their own conversation with people.
+Use several agents when the work has parts that can go on at once or gain from different strengths or an independent check, such as research and writing, or building and reviewing. Use one when the work is a single indivisible thing. Each agent has its own computer and files and cannot see another's, so parts that must edit the same files stay with one agent, and later work on files an agent made, such as fixing, testing or extending them, goes back to the agent whose items made them. Later rounds can build on earlier ones: assign the first step, and when it settles, give the next to someone else. When the next step needs files another agent made, the brief's first item asks that agent, by name, in the room to share those files. Give each agent a brief that stands alone and 1 to 6 items a person could tick off. Agents see the whole room, can message each other and already know their own conversation with people.
 
 Some agents form teams, each with a manager. When the whole request falls within one team's purpose, give it to that team instead of to agents: its manager receives your brief and items and splits the work among the team. Do not also assign the team's members yourself.
 
@@ -555,6 +555,12 @@ async fn assign(
         .ok_or(Error::InvalidConfiguration)?;
     let ids: Vec<Uuid> = chosen.iter().map(|agent| agent.id).collect();
     super::join(tx, due.room, &ids).await?;
+    let earlier = sqlx::query_scalar!(
+        "SELECT DISTINCT g.name FROM task_items i JOIN agents g ON g.id=i.agent_id WHERE i.task_id=$1 ORDER BY g.name",
+        due.id,
+    )
+    .fetch_all(&mut **tx)
+    .await?;
     for (assignment, agent) in assignments.iter().zip(&chosen) {
         let numbered = add_items(tx, due.id, assignment).await?;
         let others: Vec<&str> = names
@@ -565,7 +571,12 @@ async fn assign(
         let team = assignment
             .team
             .and_then(|id| org.iter().find(|team| team.id == id));
-        let mut frame = frame(due, &assignment.brief, &numbered, &others);
+        let holders: Vec<&str> = earlier
+            .iter()
+            .map(String::as_str)
+            .filter(|name| *name != agent.name)
+            .collect();
+        let mut frame = frame(due, &assignment.brief, &numbered, (&others, &holders));
         if let Some(team) = team {
             frame = format!("{}\n\n{frame}", led(team));
             sqlx::query!("UPDATE tasks SET team_id=$2 WHERE id=$1", due.id, team.id)
@@ -621,7 +632,19 @@ async fn add_items(
     Ok(numbered)
 }
 
-fn frame(due: &Due, brief: &str, items: &[String], others: &[&str]) -> String {
+fn frame(
+    due: &Due,
+    brief: &str,
+    items: &[String],
+    (others, earlier): (&[&str], &[&str]),
+) -> String {
+    let earlier = match earlier {
+        [] => String::new(),
+        names => format!(
+            "Earlier rounds were done by {}; the files they made are on their computers, not yours. ",
+            names.join(", ")
+        ),
+    };
     let others = if others.is_empty() {
         "You are the only agent on this round.".to_owned()
     } else {
@@ -631,7 +654,7 @@ fn frame(due: &Due, brief: &str, items: &[String], others: &[&str]) -> String {
         )
     };
     format!(
-        "The task orchestrator gave you part of a task. This task has its own private room, and nothing in it reaches your main conversation.\n\nThe person's request:\n{request}\n\nYour part:\n{brief}\n\nYour items:\n{items}\n\n{others}\n\nYou may be working on other things at the same time, in the same workspace: keep this task's files in their own directory and leave processes you did not start alone. The desktop is one at a time; using it waits until your other work has finished with it.\n\nMark items with task_item as you start and finish them. Use task_message only for what someone needs before you finish. When you are done, end your turn with what you did and where to find it: that reply is posted in the room for you and is what the person reads, so do not also post it.",
+        "The task orchestrator gave you part of a task. This task has its own private room, and nothing in it reaches your main conversation.\n\nThe person's request:\n{request}\n\nYour part:\n{brief}\n\nYour items:\n{items}\n\n{others}\n\n{earlier}When you need files another agent made, ask it in this room with send_message to share them with you, then copy them in with files_get (files_list with shared true lists them); do not rebuild them or skip the item instead. When an agent asks for files you made, upload them with files_put, a directory as one archive, and share each with files_share to that agent by name.\n\nYou may be working on other things at the same time, in the same workspace: keep this task's files in their own directory and leave processes you did not start alone. The desktop is one at a time; using it waits until your other work has finished with it.\n\nMark items with task_item as you start and finish them. Use task_message only for what someone needs before you finish. When you are done, end your turn with what you did and where to find it: that reply is posted in the room for you and is what the person reads, so do not also post it.",
         request = clipped(&due.request, 8192),
         brief = clipped(brief, 4096),
         items = clipped(&items.join("\n"), 4096),
@@ -687,6 +710,39 @@ async fn failed(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_work_stays_with_its_maker_or_starts_by_asking_for_a_share() {
+        assert!(SYSTEM.contains("goes back to the agent whose items made them"));
+        assert!(SYSTEM.contains(
+            "the brief's first item asks that agent, by name, in the room to share those files"
+        ));
+    }
+
+    #[test]
+    fn a_part_names_who_holds_earlier_files_and_how_to_get_them() {
+        let due = Due {
+            id: Uuid::nil(),
+            room: Uuid::nil(),
+            owner: Uuid::nil(),
+            title: None,
+            request: "Build it".into(),
+            rounds: 1,
+            attempts: 0,
+        };
+        let items = ["#4 Fix the tests".to_owned()];
+        let later = frame(&due, "Fix Prism's tests", &items, (&[], &["Prism"]));
+        assert!(later.contains(
+            "Earlier rounds were done by Prism; the files they made are on their computers"
+        ));
+        for tool in ["send_message", "files_get", "files_put", "files_share"] {
+            assert!(later.contains(tool), "{tool}");
+        }
+        assert!(later.contains("do not rebuild them or skip the item"));
+        let first = frame(&due, "Start", &items, (&[], &[]));
+        assert!(!first.contains("Earlier rounds"));
+        assert!(first.contains("When an agent asks for files you made"));
+    }
 
     fn proposal(action: Action, agents: &[Uuid]) -> Proposal {
         Proposal {
