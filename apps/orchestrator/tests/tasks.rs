@@ -555,16 +555,15 @@ async fn work_moved_to_another_agent_starts_by_asking_for_the_earlier_files() {
     let connections = Connections::new(f.pool.clone(), Credentials::new([7; 32]));
     let prism = crate::rooms::agent(&f.pool, &admin, "Prism").await;
     let pixel = crate::rooms::agent(&f.pool, &admin, "Pixel").await;
-    let task = work
-        .create_task(
-            &admin,
-            &CreateTask {
-                request_id: Uuid::new_v4(),
-                request: "Build the app".into(),
-            },
-        )
-        .await
-        .unwrap();
+    work.create_task(
+        &admin,
+        &CreateTask {
+            request_id: Uuid::new_v4(),
+            request: "Build the app".into(),
+        },
+    )
+    .await
+    .unwrap();
     let first = json!({"title":"App","action":"assign","assignments":[
         {"agent":prism,"brief":"Write the geometry and its tests.","items":["Write geometry.ts"]},
     ]});

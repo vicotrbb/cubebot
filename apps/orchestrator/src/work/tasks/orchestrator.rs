@@ -410,15 +410,10 @@ async fn decide(
     let limit = settings.max_agents as usize;
     let title = proposal.title.clone();
     let say = proposal.say.clone();
-    let offered = proposal.assignments.len();
-    let known = proposal
-        .assignments
-        .iter()
-        .filter(|assignment| ids.contains(&assignment.agent))
-        .count();
+    let offered = offered(due, &proposal, &ids);
     match judged(proposal, &ids, open, rounds_left, limit) {
         Outcome::Invalid => {
-            tracing::warn!(task = %due.id, offered, known, "task orchestrator assigned no usable agent with a brief");
+            offered();
             failed(tx, due, &agents, "invalid_orchestrator_result").await
         }
         outcome => {
@@ -430,6 +425,19 @@ async fn decide(
             apply(tx, due, (&agents, &org), title.as_deref(), say, outcome).await?;
             Ok(true)
         }
+    }
+}
+
+/// Logs, if the proposal is refused, how many assignments it made and how many named a usable agent.
+fn offered(due: &Due, proposal: &Proposal, ids: &[Uuid]) -> impl FnOnce() + use<> {
+    let (task, offered) = (due.id, proposal.assignments.len());
+    let known = proposal
+        .assignments
+        .iter()
+        .filter(|assignment| ids.contains(&assignment.agent))
+        .count();
+    move || {
+        tracing::warn!(%task, offered, known, "task orchestrator assigned no usable agent with a brief");
     }
 }
 
