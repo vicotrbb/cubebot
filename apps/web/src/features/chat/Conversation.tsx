@@ -216,6 +216,8 @@ const WAITING: Record<string, string> = {
     'Waiting: the signed-in plan reached its usage limit. Retry once the plan’s usage resets, or switch agents to another provider.',
   provider_invalid_response:
     'Waiting: the provider’s reply could not be read. Retry the response; if it keeps happening, choose another model.',
+  unreadable_steps:
+    'Waiting: Cubebot could not read this response’s earlier steps, so it did not resume. Stop it and send the request again.',
 }
 
 function waitingLabel(turn: Turn) {

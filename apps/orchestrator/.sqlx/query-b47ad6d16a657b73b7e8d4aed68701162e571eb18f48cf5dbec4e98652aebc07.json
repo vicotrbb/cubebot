@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT g.name FROM task_items i JOIN agents g ON g.id=i.agent_id WHERE i.task_id=$1 ORDER BY g.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b47ad6d16a657b73b7e8d4aed68701162e571eb18f48cf5dbec4e98652aebc07"
+}

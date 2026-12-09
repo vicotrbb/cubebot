@@ -205,6 +205,13 @@ const BUILDERS: Record<string, Build> = {
   },
   read_file: (args, tool) => {
     const path = text(args.path)
+    if (tool.outcome?.status === 'screenshot')
+      return fileView('Looked at', path, 'image', {
+        kind: 'file',
+        path,
+        code: '',
+        language: grammarOf(path),
+      })
     const failed = tool.outcome?.status === 'exited' && tool.outcome.code !== 0
     const { code, start, note } = numbered(failed ? '' : output(tool))
     const count = lineCount(code)

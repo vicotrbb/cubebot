@@ -168,7 +168,12 @@ function FileBody({
         />
       )}
       {body.note && <p className="work__note">{body.note}</p>}
-      {tool.outcome && !body.code && <OutcomeView outcome={tool.outcome} />}
+      {tool.outcome && !body.code && (
+        <OutcomeView
+          outcome={tool.outcome}
+          kept="The agent saw this image; it stays in its workspace."
+        />
+      )}
     </>
   )
 }
@@ -290,7 +295,16 @@ function PlanView({ todos }: { todos: Todo[] }) {
   )
 }
 
-function OutcomeView({ outcome }: { outcome: Outcome }) {
+const SHOT_KEPT =
+  'Screenshot kept in the ledger; shown in the Desktop view, not here.'
+
+function OutcomeView({
+  outcome,
+  kept = SHOT_KEPT,
+}: {
+  outcome: Outcome
+  kept?: string
+}) {
   return (
     <>
       {outcome.status === 'exited' && (
@@ -306,11 +320,7 @@ function OutcomeView({ outcome }: { outcome: Outcome }) {
       {'output' in outcome && outcome.output && (
         <pre className="work__pre">{outcome.output}</pre>
       )}
-      {outcome.status === 'screenshot' && (
-        <p className="small faint">
-          Screenshot kept in the ledger; shown in the Desktop view, not here.
-        </p>
-      )}
+      {outcome.status === 'screenshot' && <p className="small faint">{kept}</p>}
     </>
   )
 }

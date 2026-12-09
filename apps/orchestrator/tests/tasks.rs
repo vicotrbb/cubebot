@@ -546,3 +546,58 @@ async fn tasks_belong_to_their_person_and_reach_only_agents_they_may_use() {
         Err(IdentityError::Forbidden | IdentityError::NotFound)
     ));
 }
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn work_moved_to_another_agent_starts_by_asking_for_the_earlier_files() {
+    let f = fixture().await;
+    let (_auth, work, admin, _busy) = native_chat_setup(&f, "hello").await;
+    let connections = Connections::new(f.pool.clone(), Credentials::new([7; 32]));
+    let prism = crate::rooms::agent(&f.pool, &admin, "Prism").await;
+    let pixel = crate::rooms::agent(&f.pool, &admin, "Pixel").await;
+    work.create_task(
+        &admin,
+        &CreateTask {
+            request_id: Uuid::new_v4(),
+            request: "Build the app".into(),
+        },
+    )
+    .await
+    .unwrap();
+    let first = json!({"title":"App","action":"assign","assignments":[
+        {"agent":prism,"brief":"Write the geometry and its tests.","items":["Write geometry.ts"]},
+    ]});
+    assert!(
+        advance_replying(&f.pool, &connections, &first.to_string())
+            .await
+            .unwrap()
+    );
+    sqlx::query("UPDATE chat_turns SET status='cancelled' WHERE conversation_id=$1")
+        .bind(prism)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let second = json!({"action":"assign","assignments":[
+        {"agent":pixel,"brief":"Build the frontend on Prism's geometry.","items":["Ask Prism to share geometry.ts and its tests","Build the frontend"]},
+    ]});
+    assert!(
+        advance_replying(&f.pool, &connections, &second.to_string())
+            .await
+            .unwrap()
+    );
+    let part: String =
+        sqlx::query_scalar("SELECT message FROM chat_turns WHERE conversation_id=$1")
+            .bind(pixel)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert!(
+        part.contains("#2 Ask Prism to share geometry.ts and its tests"),
+        "{part}"
+    );
+    assert!(part.contains("Earlier rounds were done by Prism"), "{part}");
+    assert!(
+        part.contains("files_share") && part.contains("files_get"),
+        "{part}"
+    );
+}

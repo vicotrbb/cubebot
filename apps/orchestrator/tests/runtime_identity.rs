@@ -1894,6 +1894,104 @@ async fn uncertain_tool_effects_block_retry_until_an_outcome_is_reported() {
     f.task.abort();
 }
 
+/// A provider failure after a tool call leaves the turn waiting, to be retried.
+async fn paused_after(channel: &mut Socket, turn: &Value, name: &str, outcome: Value) -> Uuid {
+    let call = Uuid::new_v4();
+    event(
+        channel,
+        turn,
+        1,
+        json!({"kind":"tool_call","id":call,"name":name,"input":{}}),
+    )
+    .await;
+    event(
+        channel,
+        turn,
+        2,
+        json!({"kind":"tool_result","id":call,"outcome":outcome}),
+    )
+    .await;
+    event(
+        channel,
+        turn,
+        3,
+        json!({"kind":"error","code":"provider_unavailable"}),
+    )
+    .await;
+    Uuid::parse_str(turn.as_str().unwrap()).unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn a_retried_turn_resumes_after_a_screenshot_without_its_image() {
+    use cubebot_orchestrator::work::RetryMessage;
+    let f = fixture().await;
+    let (auth, work, admin, conversation) = native_chat_setup(&f, "Look").await;
+    let session = auth
+        .bootstrap("projected-token", Uuid::new_v4())
+        .await
+        .unwrap();
+    let (origin, server) = runtime_server(auth).await;
+    let mut channel = open_channel(&origin, &session.token).await;
+    report(&mut channel, json!({"type":"pull"})).await;
+    let turn = delivery(&mut channel).await["turn"].clone();
+    let shot = json!({"status":"screenshot","output":"the page","image":"iVBORw0KGgo="});
+    let id = paused_after(&mut channel, &turn, "browser_screenshot", shot).await;
+    let retry = RetryMessage {
+        request_id: Uuid::new_v4(),
+    };
+    work.retry(&admin, conversation, id, &retry).await.unwrap();
+    report(&mut channel, json!({"type":"pull"})).await;
+    let again = delivery(&mut channel).await;
+    assert_eq!(again["turn"], turn);
+    assert_eq!(
+        again["prior"][1]["outcome"],
+        json!({"status":"screenshot","output":"the page","image":""})
+    );
+    server.abort();
+    f.task.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn an_unreadable_earlier_step_pauses_only_its_turn_and_keeps_the_channel() {
+    use cubebot_orchestrator::work::RetryMessage;
+    let f = fixture().await;
+    let (auth, work, admin, conversation) = native_chat_setup(&f, "Run it").await;
+    let session = auth
+        .bootstrap("projected-token", Uuid::new_v4())
+        .await
+        .unwrap();
+    let (origin, server) = runtime_server(auth).await;
+    let mut channel = open_channel(&origin, &session.token).await;
+    report(&mut channel, json!({"type":"pull"})).await;
+    let turn = delivery(&mut channel).await["turn"].clone();
+    let done = json!({"status":"exited","code":0,"output":"ok"});
+    let id = paused_after(&mut channel, &turn, "terminal", done).await;
+    sqlx::query(
+        "UPDATE turn_events SET payload=payload || '{\"extra\":1}' WHERE turn_id=$1 AND sequence=1",
+    )
+    .bind(id)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let retry = RetryMessage {
+        request_id: Uuid::new_v4(),
+    };
+    work.retry(&admin, conversation, id, &retry).await.unwrap();
+    report(&mut channel, json!({"type":"pull"})).await;
+    assert_eq!(delivery(&mut channel).await["type"], "idle");
+    let paused: (String, Option<String>) =
+        sqlx::query_as("SELECT status, error FROM chat_turns WHERE id=$1")
+            .bind(id)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(paused, ("waiting".into(), Some("unreadable_steps".into())));
+    server.abort();
+    f.task.abort();
+}
+
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL; run just integration"]
 async fn a_lost_sandbox_interrupts_its_running_turn() {
