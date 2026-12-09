@@ -146,12 +146,12 @@ pub fn injected_send(tool: &str, result: &str) -> Option<Hit> {
     })
 }
 
-/// The same call, input and all, made over and over in one reply.
+/// The same call, input and all, made over and over with nothing else between.
 pub fn repeated(tool: &str, input: &str, times: u32) -> Hit {
     Hit {
         rule: "tool_loop",
         severity: "low",
-        summary: format!("Called {tool} {times} times in one reply with the same input"),
+        summary: format!("Called {tool} {times} times in a row with the same input"),
         evidence: Some(excerpt(input)),
     }
 }

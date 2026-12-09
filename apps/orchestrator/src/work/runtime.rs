@@ -106,7 +106,7 @@ impl Work {
         let connections = connections.filter(|_| !talk_only);
         let mcp_servers = mcp_servers(tx, connections, actor).await;
         let connections = native_connections(tx, connections, actor).await;
-        let attachments = files(tx, turn).await?;
+        let (attachments, open_items) = files_and_items(tx, actor, turn, in_task).await?;
         Ok(Some(Turn {
             turn,
             sequence: last as u64 + 1,
@@ -134,6 +134,7 @@ impl Work {
             broadcast,
             knowledge_base,
             in_task,
+            open_items,
             in_room: shared_room(room, in_task),
             team_manager,
             creates,
@@ -254,6 +255,21 @@ async fn dated(
     .fetch_optional(&mut **tx)
     .await?;
     Ok(message + stamp.as_deref().unwrap_or_default())
+}
+
+/// The turn's attached files and, in a task, the agent's items still open there.
+async fn files_and_items(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    actor: &RuntimeActor,
+    turn: Uuid,
+    in_task: bool,
+) -> Result<(Vec<cubebot_protocol::runtime::TurnFile>, Vec<String>), Error> {
+    let attachments = files(tx, turn).await?;
+    if !in_task {
+        return Ok((attachments, Vec::new()));
+    }
+    let open_items = super::tasks::open_items(tx, actor.agent.0, turn).await?;
+    Ok((attachments, open_items))
 }
 
 async fn through_app(
@@ -532,7 +548,8 @@ async fn context(
     in_task: bool,
     message: String,
 ) -> Result<(Option<String>, Vec<Exchange>, String, Worked), Error> {
-    let (summary, history, worked) = if !in_task && (isolated || room.is_some()) {
+    // A task turn starts apart from the main conversation, so its items never leak into the task's reply.
+    let (summary, history, worked) = if isolated || room.is_some() {
         (None, Vec::new(), Worked::default())
     } else {
         let (summary, history) = history(tx, actor).await?;

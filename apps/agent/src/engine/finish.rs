@@ -9,6 +9,7 @@ const REVIEW: &str = "Before you finish, review your work against the request th
 const REVIEW_CODE: &str = "Before you finish, review your change for correctness against the request, the way a demanding reviewer would. Read the request again and read your diff, with git diff when the project uses git. Does the change do everything that was asked, handle the inputs and edge cases the request implies, and leave everything else working? Did the check you ran exercise this change? Judge correctness only: do not add features, options, abstractions or tests the request does not need, and do not restyle code that works. If something is wrong, fix it, run the check again with verify set to true, then write your complete final reply; it replaces your previous one, so it must stand on its own. If the change is correct, reply with exactly DONE and nothing else.";
 const UNVERIFIED: &str = "You changed code in this turn and no check has passed since your last change. Run the check that proves the change works, such as the project's tests, build, type checker or linter, with bash and verify set to true. Fix what fails and run it again. Then write your complete final reply; it replaces your previous one, so it must stand on its own.";
 const LAST: &str = "If the check still cannot pass, say plainly in your final reply what failed and what you could not verify.";
+const ITEMS: &str = "Your items in this task still show as todo or doing, so the people following it see the work as unfinished. Mark each one with task_item: done, skipped with why, or doing if it truly is not finished:";
 /// Source files a build or test checks; anything else (notes, reports, HTML, JSON, YAML) ends a turn without one.
 const CODE: [&str; 50] = [
     "rs", "go", "py", "pyi", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "svelte",
@@ -25,6 +26,8 @@ pub(super) struct Check {
     pushbacks: u32,
     /// The reply the agent was sent back from, kept if the next one says nothing new.
     sent_back_from: String,
+    /// Task items this turn marked done or skipped.
+    closed: Vec<i64>,
 }
 
 impl Check {
@@ -34,6 +37,8 @@ impl Check {
     /// One response's calls, which run in parallel: a check among them may have run before an edit beside it landed.
     pub(super) fn ran(&mut self, calls: &[FunctionCall], succeeded: &[bool]) {
         let done = || calls.iter().zip(succeeded).filter(|(_, ok)| **ok);
+        self.closed
+            .extend(done().filter_map(|(call, _)| closes(call)));
         if done().any(|(call, _)| changes_code(call)) {
             self.coded = true;
             self.unverified = true;
@@ -55,14 +60,19 @@ impl Check {
             return None;
         }
         self.pushbacks += 1;
-        if !reply.trim().is_empty() {
-            reply.clone_into(&mut self.sent_back_from);
-        }
+        self.keep(reply);
         Some(if self.pushbacks == Self::MOST {
             format!("{UNVERIFIED} {LAST}")
         } else {
             UNVERIFIED.into()
         })
+    }
+
+    /// Keeps a reply the agent is sent back from, so a later empty or DONE reply leaves it standing.
+    pub(super) fn keep(&mut self, reply: &str) {
+        if !reply.trim().is_empty() {
+            reply.clone_into(&mut self.sent_back_from);
+        }
     }
 
     /// A reply after a reminder that is empty or only DONE leaves the earlier answer standing.
@@ -74,22 +84,83 @@ impl Check {
         reply
     }
 
-    pub(super) fn review(&self) -> &'static str {
-        if self.coded { REVIEW_CODE } else { REVIEW }
+    /// The finishing review, naming the task items still open after this turn's own updates.
+    pub(super) fn review(&self, open_items: &[String]) -> String {
+        let review = if self.coded { REVIEW_CODE } else { REVIEW };
+        let open: Vec<&str> = open_items
+            .iter()
+            .filter(|item| {
+                let number = item.trim_start_matches('#').split(' ').next();
+                !self
+                    .closed
+                    .iter()
+                    .any(|closed| Some(closed.to_string().as_str()) == number)
+            })
+            .map(String::as_str)
+            .collect();
+        if open.is_empty() {
+            return review.into();
+        }
+        format!("{review}\n\n{ITEMS} {}.", open.join("; "))
     }
 }
 
+/// A file tool writing a code file, or a bash command redirecting into one, since agents write
+/// code with heredocs despite being told not to.
 pub(super) fn changes_code(call: &FunctionCall) -> bool {
-    if !matches!(call.name.as_str(), "write_file" | "edit_file") {
-        return false;
-    }
     let input: Value = serde_json::from_str(&call.arguments).unwrap_or_default();
-    let path = Path::new(input["path"].as_str().unwrap_or_default());
+    match call.name.as_str() {
+        "write_file" | "edit_file" => code_file(input["path"].as_str().unwrap_or_default()),
+        "bash" => written(input["command"].as_str().unwrap_or_default())
+            .into_iter()
+            .any(code_file),
+        _ => false,
+    }
+}
+
+fn code_file(path: &str) -> bool {
+    let path = Path::new(path);
     !scratch(path)
         && path
             .extension()
             .and_then(|extension| extension.to_str())
             .is_some_and(|extension| CODE.iter().any(|code| extension.eq_ignore_ascii_case(code)))
+}
+
+/// The files a command writes with `>`, `>>` or `tee`, a heredoc into a file included.
+/// shortcut: a word matcher, not a shell parser, so a quoted `> x.py` counts too; parse the shell if that misfires.
+fn written(command: &str) -> Vec<&str> {
+    let mut paths = Vec::new();
+    let mut rest = command;
+    while let Some(at) = rest.find('>') {
+        rest = rest[at + 1..].trim_start_matches(['>', '|']).trim_start();
+        // `2>&1` and `>&2` point at a descriptor, not a file.
+        if !rest.starts_with('&') {
+            paths.push(word(rest));
+        }
+    }
+    let mut words = command.split_whitespace();
+    while words.by_ref().any(|tee| tee == "tee") {
+        for argument in words.by_ref().filter(|argument| !argument.starts_with('-')) {
+            let path = word(argument);
+            if path.is_empty() {
+                break;
+            }
+            paths.push(path);
+            if path.len() < argument.trim_end_matches(['\'', '"']).len() {
+                break;
+            }
+        }
+    }
+    paths
+}
+
+/// The path at the start of the text, up to a space or a shell operator, without its quotes.
+fn word(text: &str) -> &str {
+    let end = text
+        .find(|c: char| c.is_whitespace() || ";|&()<>".contains(c))
+        .unwrap_or(text.len());
+    text[..end].trim_matches(['\'', '"'])
 }
 
 /// Throwaway helpers in ~/scratch, such as a screenshot script, are not the change a check proves.
@@ -100,6 +171,13 @@ fn scratch(path: &Path) -> bool {
         .or_else(|_| path.strip_prefix(&workspace))
         .unwrap_or(path);
     inside.is_relative() && inside.starts_with("scratch")
+}
+
+/// The item a successful task_item call marked done or skipped.
+fn closes(call: &FunctionCall) -> Option<i64> {
+    let input: Value = serde_json::from_str(&call.arguments).ok()?;
+    (call.name == "task_item" && matches!(input["status"].as_str(), Some("done" | "skipped")))
+        .then(|| input["item"].as_i64())?
 }
 
 fn verifies(call: &FunctionCall) -> bool {
@@ -132,9 +210,9 @@ mod tests {
     fn a_code_change_sends_the_agent_back_twice_until_a_marked_check_passes() {
         let mut check = Check::default();
         assert!(check.pushback("Done.").is_none());
-        assert_eq!(check.review(), REVIEW);
+        assert_eq!(check.review(&[]), REVIEW);
         check.ran(&[edit("src/lib.rs")], &[true]);
-        assert_eq!(check.review(), REVIEW_CODE);
+        assert_eq!(check.review(&[]), REVIEW_CODE);
         check.ran(&[bash(false)], &[true]);
         assert_eq!(check.pushback("Done.").as_deref(), Some(UNVERIFIED));
         check.ran(&[bash(true)], &[false]);
@@ -206,7 +284,84 @@ mod tests {
         check.ran(&[edit("src/lib.rs")], &[false]);
         check.ran(&[bash(true)], &[false]);
         assert!(check.pushback("Done.").is_none());
-        assert_eq!(check.review(), REVIEW);
+        assert_eq!(check.review(&[]), REVIEW);
+    }
+
+    #[test]
+    fn the_review_names_the_task_items_still_open() {
+        let mut check = Check::default();
+        let open = [
+            "#1 Draft the API".to_owned(),
+            "#2 Test it".to_owned(),
+            "#12 Ship".to_owned(),
+        ];
+        check.ran(
+            &[
+                call(
+                    "task_item",
+                    serde_json::json!({"item": 1, "status": "done", "note": null}),
+                ),
+                call(
+                    "task_item",
+                    serde_json::json!({"item": 2, "status": "doing", "note": null}),
+                ),
+            ],
+            &[true, true],
+        );
+        let review = check.review(&open);
+        assert!(review.starts_with(REVIEW), "{review}");
+        assert!(
+            review.ends_with(&format!("{ITEMS} #2 Test it; #12 Ship.")),
+            "{review}"
+        );
+        check.ran(
+            &[
+                call(
+                    "task_item",
+                    serde_json::json!({"item": 2, "status": "skipped", "note": "no"}),
+                ),
+                call(
+                    "task_item",
+                    serde_json::json!({"item": 12, "status": "done", "note": null}),
+                ),
+            ],
+            &[true, false],
+        );
+        assert!(check.review(&open).ends_with(&format!("{ITEMS} #12 Ship.")));
+        assert_eq!(
+            check.review(&[]),
+            REVIEW,
+            "outside a task the review is unchanged"
+        );
+    }
+
+    #[test]
+    fn a_bash_command_writing_a_code_file_is_a_code_change() {
+        let run = |command: &str| call("bash", serde_json::json!({ "command": command }));
+        for command in [
+            "cat > src/app.ts <<'EOF'\nexport const a = 1 > 0;\nEOF",
+            "cat <<EOF >> \"lib/util.py\"\nx = 1\nEOF",
+            "printf 'x' >main.go",
+            "cat <<'EOF' | tee -a server.rs > /dev/null\nfn main() {}\nEOF",
+            "echo hi | tee notes.md app.js",
+            "cd proj && cat > ~/projects/site/index.tsx <<'EOF'\n<div>hi</div>\nEOF",
+        ] {
+            assert!(changes_code(&run(command)), "{command}");
+        }
+        for command in [
+            "cargo test 2>&1 | tail -25",
+            "cat > notes.md <<'EOF'\nconst a = b => c;\nEOF",
+            "npm test > log.txt 2>&1; echo $? >> log.txt",
+            "cat > ~/scratch/probe.py <<'EOF'\nprint(1)\nEOF",
+            "tee -a out.log < input.ts",
+            "grep -n 'fn main' src/main.rs",
+        ] {
+            assert!(!changes_code(&run(command)), "{command}");
+        }
+        let mut check = Check::default();
+        check.ran(&[run("cat > src/lib.rs <<'EOF'\nfn a() {}\nEOF")], &[true]);
+        assert_eq!(check.review(&[]), REVIEW_CODE);
+        assert!(check.pushback("Done.").is_some());
     }
 
     #[test]

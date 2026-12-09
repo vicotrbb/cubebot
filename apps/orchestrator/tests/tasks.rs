@@ -50,7 +50,7 @@ async fn settled_turn(work: &Work, admin: &Actor, room: Uuid) {
 
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL; run just integration"]
-async fn a_task_runs_from_a_fork_of_the_agent_and_leaves_its_conversation_alone() {
+async fn a_task_runs_apart_from_the_agents_conversation_and_leaves_it_alone() {
     let f = fixture().await;
     let (auth, work, admin, agent) = native_chat_setup(&f, "Main hello").await;
     let connections = Connections::new(f.pool.clone(), Credentials::new([7; 32]));
@@ -141,11 +141,23 @@ async fn a_task_runs_from_a_fork_of_the_agent_and_leaves_its_conversation_alone(
     assert_eq!(progressed.items[1].status, "todo");
 
     let requests = model.requests();
+    let review = requests
+        .iter()
+        .filter_map(|request| request["input"].as_array()?.last()?["content"].as_str())
+        .find(|asked| asked.starts_with("Before you finish"))
+        .unwrap();
+    assert!(
+        review.ends_with("doing if it truly is not finished: #2 Write it up."),
+        "the review names the item still open, not the one this turn closed: {review}"
+    );
     let task_request = requests
         .iter()
         .find(|request| request.to_string().contains("Compare the venues."))
         .unwrap();
-    assert!(task_request["input"].to_string().contains("Main answer"));
+    assert!(
+        !task_request["input"].to_string().contains("Main answer"),
+        "the main conversation stays out of a task turn"
+    );
     let tools = task_request["tools"].to_string();
     assert!(tools.contains("\"send_message\"") && tools.contains("\"delegate\""));
     assert!(tools.contains("task_item") && !tools.contains("task_message"));

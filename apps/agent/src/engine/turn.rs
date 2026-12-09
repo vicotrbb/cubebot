@@ -518,9 +518,10 @@ impl<P: Provider> Session<'_, P> {
             },
             None,
         );
-        context
-            .messages
-            .push(Message::User(self.check.review().into()));
+        let prompt = self.check.review(&self.turn.open_items);
+        context.messages.push(Message::User(prompt));
+        // A review answered with tools alone, then DONE, must not replace the report.
+        self.check.keep(response);
         *review = Review::Asked(response.to_owned());
         true
     }

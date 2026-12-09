@@ -78,6 +78,16 @@ def acceptance(directory: Path, requests: queue.Queue) -> int:
     if failure:
         print(f"guest-boot failed: {failure}")
         return 1
+    hosts = subprocess.run(
+        ["debugfs", "-R", "cat /etc/hosts", GUEST / "root.ext4"],
+        capture_output=True,
+        text=True,
+    ).stdout.split()
+    if "127.0.0.1" not in hosts or "::1" not in hosts or "localhost" not in hosts:
+        print(
+            "guest-boot failed: the root image's /etc/hosts does not resolve localhost"
+        )
+        return 1
     inode = None
     for boot, computer in ((1, {}), (2, COMPUTER)):
         failure = run_guest(directory, workspace, requests, computer)

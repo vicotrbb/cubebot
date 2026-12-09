@@ -18,6 +18,8 @@ VERSION = "6.12.114"
 SHA256 = "7a8589912bd7a8adb07fed074283652cf482a35facef8954554654f0154b4af3"
 URL = f"https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-{VERSION}.tar.xz"
 IMAGE = "cubebot-guest-root"
+# printf escapes, so the shell writes real newlines.
+HOSTS = r"127.0.0.1\tlocalhost\n::1\tlocalhost ip6-localhost ip6-loopback\n"
 
 
 def run(*command, **options):
@@ -93,9 +95,11 @@ def root_image():
     size = archive.stat().st_size * 3 // 2 + (64 << 20)
     # Extracting as root in a container keeps file ownership without root on the host.
     # Docker leaves its resolv.conf; guest init binds the kernel's over an empty one.
+    # Docker leaves /etc/hosts empty; the read-only root needs localhost baked in.
     script = (
         "mkdir /rootfs && tar -xpf /build/root.tar -C /rootfs"
         " && rm -f /rootfs/etc/resolv.conf && : > /rootfs/etc/resolv.conf"
+        f" && rm -f /rootfs/etc/hosts && printf '{HOSTS}' > /rootfs/etc/hosts"
         " && mkfs.ext4 -q -F -L root -E root_owner=0:0 -d /rootfs"
         f" /out/root.ext4.partial {size // 1024}k"
     )

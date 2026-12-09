@@ -10,7 +10,10 @@ use cubebot_protocol::terminal::Outcome;
 use serde_json::Value;
 use std::{
     io::{self, Read, Seek, SeekFrom},
-    os::unix::fs::{MetadataExt, OpenOptionsExt},
+    os::unix::{
+        fs::{MetadataExt, OpenOptionsExt},
+        process::ExitStatusExt,
+    },
     path::PathBuf,
     pin::Pin,
     process::Stdio,
@@ -159,6 +162,10 @@ impl Sandbox {
     }
 
     async fn run_within(&self, limit: std::time::Duration, id: Uuid, job: Job) -> Outcome {
+        let matches_itself = job
+            .argv
+            .iter()
+            .any(|argument| argument.contains("pkill") || argument.contains("pgrep"));
         let mut command = self.command("/bin/sh");
         command
             .args([
@@ -179,14 +186,14 @@ impl Sandbox {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         // Dropping the wait kills the process group before the output is read.
-        let code = match tokio::time::timeout(limit, self.wait(command, job.stdin)).await {
+        let status = match tokio::time::timeout(limit, self.wait(command, job.stdin)).await {
             Err(_) => {
                 return Outcome::Stopped {
                     reason: "timed out".into(),
                     output: self.preview(id),
                 };
             }
-            Ok(Ok(code)) => code,
+            Ok(Ok(status)) => status,
             Ok(Err(error)) => {
                 return Outcome::Exited {
                     code: None,
@@ -194,20 +201,28 @@ impl Sandbox {
                 };
             }
         };
+        let mut output = self.preview(id);
+        if let Some(signal) = status.signal() {
+            output.push_str(&killed(signal, matches_itself));
+        }
         Outcome::Exited {
-            code,
-            output: self.preview(id),
+            code: status.code(),
+            output,
         }
     }
 
-    async fn wait(&self, mut command: Command, stdin: Option<Vec<u8>>) -> io::Result<Option<i32>> {
+    async fn wait(
+        &self,
+        mut command: Command,
+        stdin: Option<Vec<u8>>,
+    ) -> io::Result<std::process::ExitStatus> {
         let mut child = command.spawn()?;
         let _group = Group(child.id());
         if let (Some(mut pipe), Some(bytes)) = (child.stdin.take(), stdin) {
             // A program that exits without reading its input is not a failed start.
             let _ = pipe.write_all(&bytes).await;
         }
-        Ok(child.wait().await?.code())
+        child.wait().await
     }
 
     /// Keeps a result in the call's output file, as a program's output would be, and answers with
@@ -265,6 +280,16 @@ impl Sandbox {
             String::from_utf8_lossy(&tail)
         ))
     }
+}
+
+/// Says why a call has no exit code: its own process, the tool's shell, ended by a signal.
+fn killed(signal: i32, matches_itself: bool) -> String {
+    let name = nix::sys::signal::Signal::try_from(signal).map_or("unknown", |name| name.as_str());
+    let mut said = format!("\n\nKilled by signal {signal} ({name}).");
+    if matches_itself {
+        said.push_str(" The tool's own shell was killed: a `pkill -f` or `pgrep -f` pattern also matches this command's own command line. Kill the process by its PID instead, for example one saved from `$!` when you started it.");
+    }
+    said
 }
 
 pub(crate) struct Group(pub(crate) Option<u32>);
@@ -410,7 +435,10 @@ impl Registry {
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        matches!(self.sandbox.wait(command, job.stdin).await, Ok(Some(0)))
+        self.sandbox
+            .wait(command, job.stdin)
+            .await
+            .is_ok_and(|status| status.success())
     }
 
     pub fn reader(&self, path: &str) -> io::Result<tokio::process::Child> {
@@ -450,7 +478,10 @@ xwallpaper --zoom "${1:-$f}"; s=$?; rm -f "$f"; exit $s"#;
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         let image = image.unwrap_or_default();
-        matches!(self.sandbox.wait(command, Some(image)).await, Ok(Some(0)))
+        self.sandbox
+            .wait(command, Some(image))
+            .await
+            .is_ok_and(|status| status.success())
     }
 
     pub async fn desktop(&self) -> tokio::sync::OwnedMutexGuard<()> {
@@ -601,6 +632,27 @@ pub(crate) mod tests {
         assert!(shown.contains("[... 83624 bytes omitted ...]"), "{shown}");
         assert!(shown.contains("xxend\n\nFull output: "), "{shown}");
         assert_eq!(std::fs::metadata(sandbox.output(id)).unwrap().len(), 100008);
+        std::fs::remove_dir_all(&sandbox.workspace).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_command_that_kills_its_own_shell_says_so() {
+        let sandbox = sandbox();
+        let marker = format!("self-kill-{}", Uuid::new_v4().simple());
+        // Linux's pkill matches its own shell; macOS's skips ancestors, so the kill after it stands in.
+        let script = format!("printf started; pkill -f {marker}; kill -TERM $$; sleep 5");
+        let (code, shown) = output(
+            sandbox
+                .run(Uuid::new_v4(), builtin::shell(&script, &[]))
+                .await,
+        );
+        assert_eq!(code, None);
+        assert!(shown.starts_with("started"), "{shown}");
+        assert!(shown.contains("Killed by signal 15 (SIGTERM)."), "{shown}");
+        assert!(shown.contains("Kill the process by its PID"), "{shown}");
+        let job = builtin::shell("kill -KILL $$", &[]);
+        let (_, shown) = output(sandbox.run(Uuid::new_v4(), job).await);
+        assert!(shown.ends_with("Killed by signal 9 (SIGKILL)."), "{shown}");
         std::fs::remove_dir_all(&sandbox.workspace).unwrap();
     }
 

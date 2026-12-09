@@ -47,6 +47,29 @@ pub(in crate::work) async fn tool(
     }
 }
 
+/// The agent's items in the task this turn belongs to that are still todo or doing, as `#3 Title`.
+pub(in crate::work) async fn open_items(
+    tx: &mut Transaction<'_, Postgres>,
+    agent: Uuid,
+    turn: Uuid,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"
+        SELECT '#' || i.position || ' ' || i.title AS "item!"
+        FROM chat_turns c
+        JOIN room_messages m ON m.id=c.room_message_id
+        JOIN tasks t ON t.room_id=m.room_id
+        JOIN task_items i ON i.task_id=t.id AND i.agent_id=$2
+        WHERE c.id=$1 AND i.status IN ('todo', 'doing')
+        ORDER BY i.position
+        "#,
+        turn,
+        agent,
+    )
+    .fetch_all(&mut **tx)
+    .await
+}
+
 async fn item_update(
     tx: &mut Transaction<'_, Postgres>,
     actor: &RuntimeActor,

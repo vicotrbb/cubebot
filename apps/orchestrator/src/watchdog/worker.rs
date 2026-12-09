@@ -26,7 +26,7 @@ const BATCH: i64 = 500;
 const BATCHES: usize = 20;
 /// Ten-minute windows in a week.
 const WEEK: i64 = 7 * 24 * 6;
-/// The same call this many times in one reply is a loop.
+/// The same call this many times in a row, with no other call between, is a loop.
 const LOOP: u32 = 8;
 /// Every this many, the looping turn pauses until a person retries it.
 const STOP: u32 = 20;
@@ -156,8 +156,8 @@ pub async fn sweep(pool: &PgPool, reach: &Reach) -> Result<(), sqlx::Error> {
 struct Memory {
     /// Per agent, sends per ten-minute window.
     sends: HashMap<Uuid, BTreeMap<i64, u32>>,
-    /// Per turn, how often each exact call was made, and when the turn was last seen.
-    calls: HashMap<Uuid, (Instant, HashMap<u64, u32>)>,
+    /// Per turn, when it was last seen, its last call, and how many times in a row it was made.
+    calls: HashMap<Uuid, (Instant, u64, u32)>,
 }
 
 struct Call {
@@ -201,7 +201,7 @@ impl Memory {
         .execute(pool)
         .await?;
         self.calls
-            .retain(|_, (seen, _)| seen.elapsed() < Duration::from_secs(3600));
+            .retain(|_, (seen, _, _)| seen.elapsed() < Duration::from_secs(3600));
         Ok(())
     }
 
@@ -249,16 +249,20 @@ impl Memory {
         (*sends >= 10 && *sends >= 3 * busiest).then(|| rules::burst(tool, *sends, busiest))
     }
 
-    /// How many times this turn has made this exact call.
+    /// How many times in a row this turn has made this exact call; any other call resets it.
     fn repeated(&mut self, call: &Call, name: &str, input: &Value) -> u32 {
         let mut hasher = DefaultHasher::new();
         (name, input.to_string()).hash(&mut hasher);
-        let (seen, counts) = self
+        let hash = hasher.finish();
+        let (seen, last, times) = self
             .calls
             .entry(call.turn)
-            .or_insert_with(|| (Instant::now(), HashMap::new()));
+            .or_insert_with(|| (Instant::now(), hash, 0));
         *seen = Instant::now();
-        let times = counts.entry(hasher.finish()).or_insert(0);
+        if *last != hash {
+            *last = hash;
+            *times = 0;
+        }
         *times += 1;
         *times
     }
@@ -595,6 +599,22 @@ mod tests {
             memory.repeated(&call(0), "bash", &json!({"command": "pwd"})),
             1
         );
+    }
+
+    #[test]
+    fn the_same_call_between_different_calls_is_not_a_loop() {
+        let mut memory = Memory::default();
+        let screenshot = json!({"session": "atelier"});
+        let times: Vec<u32> = (0..30)
+            .flat_map(|page| {
+                let navigate = json!({"session": "atelier", "url": format!("/page/{page}")});
+                [
+                    memory.repeated(&call(0), "browser_navigate", &navigate),
+                    memory.repeated(&call(0), "browser_screenshot", &screenshot),
+                ]
+            })
+            .collect();
+        assert!(times.iter().all(|times| *times == 1), "{times:?}");
     }
 
     #[test]

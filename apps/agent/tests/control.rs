@@ -863,6 +863,51 @@ async fn a_review_that_finds_work_left_keeps_working_and_its_reply_stands_alone(
 }
 
 #[tokio::test]
+async fn a_review_answered_with_tools_and_then_done_keeps_the_report() {
+    let mut fake = fake(vec![
+        responses(
+            json!([{"type":"function_call","name":"bash","call_id":"c1","arguments":"{\"command\":\"printf draft\"}"}]),
+            json!({"input_tokens":9,"output_tokens":2}),
+        ),
+        responses(
+            json!([{"type":"message","content":[{"type":"output_text","text":"Report: the draft reads well."}]}]),
+            json!({"input_tokens":20,"output_tokens":3}),
+        ),
+        responses(
+            json!([{"type":"function_call","name":"bash","call_id":"c2","arguments":"{\"command\":\"printf again\"}"}]),
+            json!({"input_tokens":30,"output_tokens":2}),
+        ),
+        responses(
+            json!([{"type":"message","content":[{"type":"output_text","text":"DONE"}]}]),
+            json!({"input_tokens":40,"output_tokens":1}),
+        ),
+        responses(
+            json!([{"type":"message","content":[{"type":"output_text","text":"[]"}]}]),
+            json!({"input_tokens":45,"output_tokens":1}),
+        ),
+    ])
+    .await;
+    let root = root();
+    let mut child = spawn(&fake.origin, &root);
+    assert_eq!(fake.expect().await, json!({"type":"pull"}));
+    let id = Uuid::new_v4();
+    fake.deliver(turn(id, 1, "Review the draft"));
+    let mut sequence = 1;
+    let done = loop {
+        let event = fake.event(sequence).await;
+        if event["kind"] == "done" {
+            break event;
+        }
+        sequence += 1;
+    };
+    assert_eq!(done["response"], "Report: the draft reads well.");
+    assert_eq!(fake.expect().await, json!({"type":"pull"}));
+    fake.ack(id, 1..=sequence);
+    fake.drain(&mut child).await;
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
 async fn changed_code_is_sent_back_until_a_marked_check_passes_and_its_review_is_scoped() {
     let call = |id: &str, name: &str, arguments: Value| {
         responses(
