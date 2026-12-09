@@ -111,9 +111,13 @@ pub(super) fn changes_code(call: &FunctionCall) -> bool {
     let input: Value = serde_json::from_str(&call.arguments).unwrap_or_default();
     match call.name.as_str() {
         "write_file" | "edit_file" => code_file(input["path"].as_str().unwrap_or_default()),
-        "bash" => written(input["command"].as_str().unwrap_or_default())
-            .into_iter()
-            .any(code_file),
+        "bash" => {
+            let command = input["command"].as_str().unwrap_or_default();
+            written(command)
+                .into_iter()
+                .chain(python_written(command))
+                .any(code_file)
+        }
         _ => false,
     }
 }
@@ -153,6 +157,38 @@ fn written(command: &str) -> Vec<&str> {
         }
     }
     paths
+}
+
+/// The files a python heredoc or -c string writes with `open('<path>', 'w'|'a')` or
+/// `Path('<path>').write_text(`.
+/// shortcut: a word matcher on literal paths only; a path held in a variable is missed.
+fn python_written(command: &str) -> Vec<&str> {
+    if !command
+        .split_whitespace()
+        .any(|word| matches!(word, "python" | "python3"))
+    {
+        return Vec::new();
+    }
+    let opened = command.match_indices("open(").filter_map(|(at, _)| {
+        let (path, rest) = quoted(&command[at + 5..])?;
+        let mode = rest.trim_start().strip_prefix(',')?.trim_start();
+        let mode = mode.strip_prefix("mode=").unwrap_or(mode);
+        quoted(mode)
+            .is_some_and(|(mode, _)| mode.starts_with(['w', 'a']))
+            .then_some(path)
+    });
+    let texts = command.match_indices("Path(").filter_map(|(at, _)| {
+        let (path, rest) = quoted(&command[at + 5..])?;
+        rest.starts_with(").write_text(").then_some(path)
+    });
+    opened.chain(texts).collect()
+}
+
+/// A string literal at the start of the text, and the text after it.
+fn quoted(text: &str) -> Option<(&str, &str)> {
+    let quote = text.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+    let (inside, rest) = text[1..].split_once(quote)?;
+    Some((inside, rest))
 }
 
 /// The path at the start of the text, up to a space or a shell operator, without its quotes.
@@ -345,6 +381,9 @@ mod tests {
             "cat <<'EOF' | tee -a server.rs > /dev/null\nfn main() {}\nEOF",
             "echo hi | tee notes.md app.js",
             "cd proj && cat > ~/projects/site/index.tsx <<'EOF'\n<div>hi</div>\nEOF",
+            "python3 - <<'EOF'\nwith open('src/app.py', 'w') as f:\n    f.write(code)\nEOF",
+            "python -c \"open('lib/util.ts', mode='a').write('x')\"",
+            "python3 <<'EOF'\nfrom pathlib import Path\nPath(\"web/main.js\").write_text(js)\nEOF",
         ] {
             assert!(changes_code(&run(command)), "{command}");
         }
@@ -355,6 +394,11 @@ mod tests {
             "cat > ~/scratch/probe.py <<'EOF'\nprint(1)\nEOF",
             "tee -a out.log < input.ts",
             "grep -n 'fn main' src/main.rs",
+            "python3 - <<'EOF'\nprint(open('src/app.py').read())\nEOF",
+            "python3 - <<'EOF'\nopen('notes.md', 'w').write(text)\nEOF",
+            "python3 -c \"open('scratch/probe.py', 'w').write('1')\"",
+            "node -e \"open('src/app.py', 'w')\"",
+            "python3 - <<'EOF'\nprint(Path('src/app.py').read_text())\nEOF",
         ] {
             assert!(!changes_code(&run(command)), "{command}");
         }
