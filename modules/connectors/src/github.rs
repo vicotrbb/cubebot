@@ -143,7 +143,7 @@ static MANIFEST: Manifest = Manifest {
         },
         ToolSpec {
             name: "push_files",
-            description: "Commit files to a branch as one commit, creating the branch from base when it does not exist yet; the repository's workflows start.",
+            description: "Commit files to a branch as one commit, creating the branch from base when it does not exist yet; the repository's workflows start. To push commits from a local clone, run git push in your shell instead: it goes through this connection.",
             risk: Risk::Send,
             product: None,
             input: r#"{"type":"object","properties":{"repo":{"type":"string","description":"owner/name"},"branch":{"type":"string","description":"The branch to commit to, such as fix/login-timeout."},"base":{"type":"string","description":"Where a new branch starts: a branch, tag or commit. The default branch when left out."},"message":{"type":"string","description":"The commit message."},"files":{"type":"array","minItems":1,"maxItems":100,"items":{"type":"object","properties":{"path":{"type":"string","description":"The path in the repository, such as src/main.rs."},"text":{"type":"string","description":"The file's whole new content."},"workspace_file":{"type":"string","description":"A file in your workspace to commit instead of text."},"delete":{"type":"boolean","description":"Remove the file instead."}},"required":["path"],"additionalProperties":false}}},"required":["repo","branch","message","files"],"additionalProperties":false}"#,
