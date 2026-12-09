@@ -9,7 +9,7 @@ use uuid::Uuid;
 const BASH: [&str; 3] = ["/bin/bash", "--noprofile", "--norc"];
 const WRITE: &str = r#"mkdir -p -- "$(dirname -- "$1")" && { [ -e "$1" ] && n=Replaced || n=Created; } && cat > "$1" && printf '%s %s (%s lines)\n' "$n" "$1" "$(wc -l < "$1" | tr -d ' ')""#;
 const READ: &str = r#"[ -d "$1" ] && { echo "$1 is a directory; list it with glob or bash."; exit 1; }
-[ -r "$1" ] || { echo "$1 does not exist or cannot be read."; exit 1; }
+[ -r "$1" ] || { echo "$1 does not exist or cannot be read."; case "$1" in /*) ;; *) echo "Relative paths start at the home directory, $HOME.";; esac; exit 1; }
 [ -s "$1" ] && ! grep -qI '' "$1" && { echo "$1 is a binary file; inspect it with bash, such as file or xxd."; exit 1; }
 awk -v s="$2" -v n="$3" -v budget=14000 '
 NR >= s && NR < s + n && !full {
@@ -771,6 +771,28 @@ mod tests {
             output.contains("is not a PNG, JPEG, GIF or WebP image"),
             "{output}"
         );
+        let home = format!(
+            "Relative paths start at the home directory, {}.",
+            sandbox.workspace.display()
+        );
+        for path in ["scratch/missing.png", "scratch/missing.txt"] {
+            let (code, output) = run(
+                &sandbox,
+                "read_file",
+                json!({"path":path,"offset":null,"limit":null}),
+            )
+            .await;
+            assert_eq!(code, Some(1));
+            assert!(output.contains(&home), "{output}");
+        }
+        let absolute = sandbox.workspace.join("missing.txt");
+        let (_, output) = run(
+            &sandbox,
+            "read_file",
+            json!({"path":absolute,"offset":null,"limit":null}),
+        )
+        .await;
+        assert!(!output.contains("Relative paths"), "{output}");
         std::fs::remove_dir_all(&sandbox.workspace).unwrap();
     }
 

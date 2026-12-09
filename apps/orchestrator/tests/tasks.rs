@@ -109,17 +109,16 @@ async fn a_task_runs_apart_from_the_agents_conversation_and_leaves_it_alone() {
 
     let plan = json!({"title":"Venue comparison","say":"The venues are in Lisbon and Porto.","action":"assign","assignments":[
         {"agent":agent,"brief":"Compare the venues.","items":["Find them","Write it up"]},
-        {"agent":Uuid::new_v4(),"brief":"An agent that does not exist","items":["x"]},
     ]});
     assert!(
-        advance_replying(&f.pool, &connections, &plan.to_string())
+        advance_replying(&f.pool, &connections, &[&plan.to_string()])
             .await
             .unwrap()
     );
     let planned = work.task(&admin, task.id).await.unwrap();
     assert_eq!(planned.title.as_deref(), Some("Venue comparison"));
     assert!(!planned.reading);
-    assert_eq!(planned.items.len(), 2, "the stranger gets nothing");
+    assert_eq!(planned.items.len(), 2);
     assert_eq!(planned.agents.len(), 1);
 
     settled_turn(&work, &admin, task.room_id).await;
@@ -185,7 +184,7 @@ async fn a_task_runs_apart_from_the_agents_conversation_and_leaves_it_alone() {
     let finish = json!({"say":"Done: two venues compared.","action":"finish"}).to_string();
     let before = work.room_messages(&admin, task.room_id, 0).await.unwrap();
     assert!(
-        advance_replying(&f.pool, &connections, &finish)
+        advance_replying(&f.pool, &connections, &[&finish])
             .await
             .unwrap()
     );
@@ -201,7 +200,7 @@ async fn a_task_runs_apart_from_the_agents_conversation_and_leaves_it_alone() {
         "finishing says nothing: the agent's reply is the result"
     );
     assert!(
-        !advance_replying(&f.pool, &connections, &finish)
+        !advance_replying(&f.pool, &connections, &[&finish])
             .await
             .unwrap()
     );
@@ -213,7 +212,11 @@ async fn a_task_runs_apart_from_the_agents_conversation_and_leaves_it_alone() {
     assert_eq!(again.routing, "routing");
     assert_eq!(work.task(&admin, task.id).await.unwrap().status, "working");
     let ask = json!({"say":"Which city?","action":"ask"}).to_string();
-    assert!(advance_replying(&f.pool, &connections, &ask).await.unwrap());
+    assert!(
+        advance_replying(&f.pool, &connections, &[&ask])
+            .await
+            .unwrap()
+    );
     let asked = work.task(&admin, task.id).await.unwrap();
     assert_eq!(asked.status, "needs_you");
     assert!(!asked.reading);
@@ -224,13 +227,13 @@ async fn a_task_runs_apart_from_the_agents_conversation_and_leaves_it_alone() {
         .await
         .unwrap();
     let garbled = [
-        advance_replying(&f.pool, &connections, "not json")
+        advance_replying(&f.pool, &connections, &["not json"])
             .await
             .unwrap(),
-        advance_replying(&f.pool, &connections, "not json")
+        advance_replying(&f.pool, &connections, &["not json"])
             .await
             .unwrap(),
-        advance_replying(&f.pool, &connections, "not json")
+        advance_replying(&f.pool, &connections, &["not json"])
             .await
             .unwrap(),
     ];
@@ -301,7 +304,7 @@ async fn an_agent_works_on_several_tasks_and_its_chat_at_once() {
             .unwrap();
         let plan = json!({"action":"assign","assignments":[{"agent":agent,"brief":request,"items":["Do it"]}]});
         assert!(
-            advance_replying(&f.pool, &connections, &plan.to_string())
+            advance_replying(&f.pool, &connections, &[&plan.to_string()])
                 .await
                 .unwrap()
         );
@@ -321,7 +324,7 @@ async fn an_agent_works_on_several_tasks_and_its_chat_at_once() {
     delivery_is(&work, &admin, second.room_id, "complete").await;
     let finish = json!({"action":"finish"}).to_string();
     assert!(
-        advance_replying(&f.pool, &connections, &finish)
+        advance_replying(&f.pool, &connections, &[&finish])
             .await
             .unwrap()
     );
@@ -383,12 +386,88 @@ async fn when_the_model_fails_a_task_goes_to_the_least_busy_agent() {
         .await
         .unwrap();
     for _ in 0..3 {
-        advance_replying(&f.pool, &connections, "not json")
+        advance_replying(&f.pool, &connections, &["not json"])
             .await
             .unwrap();
     }
     let handed = work.task(&admin, task.id).await.unwrap();
     assert_eq!(handed.items[0].agent_id, free);
+    let said = work.room_messages(&admin, task.room_id, 0).await.unwrap();
+    assert_eq!(
+        said.last().unwrap().message,
+        "My model gave an answer I could not use, so I handed this straight to Zed."
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn a_refused_reply_is_repaired_without_the_person_and_costs_no_round() {
+    let f = fixture().await;
+    let (_auth, work, admin, byte) = native_chat_setup(&f, "hello").await;
+    let connections = Connections::new(f.pool.clone(), Credentials::new([7; 32]));
+    let anvil = crate::rooms::agent(&f.pool, &admin, "Anvil").await;
+    let lumen = crate::rooms::agent(&f.pool, &admin, "Lumen").await;
+    let task = work
+        .create_task(
+            &admin,
+            &CreateTask {
+                request_id: Uuid::new_v4(),
+                request: "Ship the site".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let state = async || {
+        sqlx::query_as::<_, (i32, i16, String)>(
+            "SELECT rounds, attempts, status FROM tasks WHERE id=$1",
+        )
+        .bind(task.id)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap()
+    };
+    let mislabelled = json!({"title":"Site","action":"assign","assignments":[
+        {"agent":byte,"brief":"Build it.","items":["Build"]},
+        {"agent":anvil,"brief":"Test it.","items":["Test"]},
+        {"agent":"a9","brief":"Wrong agent id, ignore","items":["Ignore"]},
+    ]})
+    .to_string();
+    assert!(
+        !advance_replying(&f.pool, &connections, &[&mislabelled])
+            .await
+            .unwrap(),
+        "a reply and its repair both mislabelled are refused"
+    );
+    assert_eq!(state().await, (0, 1, "working".to_owned()));
+    let untouched = work.task(&admin, task.id).await.unwrap();
+    assert!(untouched.items.is_empty(), "no part of it ran");
+    assert!(
+        work.room_messages(&admin, task.room_id, 0)
+            .await
+            .unwrap()
+            .iter()
+            .all(|message| !message.orchestrator),
+        "nobody was told they are on it"
+    );
+
+    let draft_then_answer = format!(
+        "Draft: {{\"assignments\":[]}}\nFinal:\n{}",
+        json!({"title":"Site","action":"assign","assignments":[
+            {"agent":byte,"brief":"Build it.","items":["Build"]},
+            {"agent":lumen,"brief":"Write the copy.","items":["Copy"]},
+        ]})
+    );
+    assert!(
+        advance_replying(&f.pool, &connections, &["not json", &draft_then_answer])
+            .await
+            .unwrap(),
+        "the repair reply advances the task without the person"
+    );
+    assert_eq!(state().await, (1, 0, "working".to_owned()));
+    let planned = work.task(&admin, task.id).await.unwrap();
+    let mut agents: Vec<Uuid> = planned.items.iter().map(|item| item.agent_id).collect();
+    agents.dedup();
+    assert_eq!(agents, [byte, lumen]);
 }
 
 #[tokio::test]
@@ -568,7 +647,7 @@ async fn work_moved_to_another_agent_starts_by_asking_for_the_earlier_files() {
         {"agent":prism,"brief":"Write the geometry and its tests.","items":["Write geometry.ts"]},
     ]});
     assert!(
-        advance_replying(&f.pool, &connections, &first.to_string())
+        advance_replying(&f.pool, &connections, &[&first.to_string()])
             .await
             .unwrap()
     );
@@ -581,7 +660,7 @@ async fn work_moved_to_another_agent_starts_by_asking_for_the_earlier_files() {
         {"agent":pixel,"brief":"Build the frontend on Prism's geometry.","items":["Ask Prism to share geometry.ts and its tests","Build the frontend"]},
     ]});
     assert!(
-        advance_replying(&f.pool, &connections, &second.to_string())
+        advance_replying(&f.pool, &connections, &[&second.to_string()])
             .await
             .unwrap()
     );

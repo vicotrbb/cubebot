@@ -182,11 +182,30 @@ pub(super) async fn ask(
     max_output_tokens: u64,
 ) -> Result<String, &'static str> {
     let messages = [Message::User(prompt.into())];
+    converse(
+        pool,
+        inference,
+        vendor,
+        system,
+        &messages,
+        max_output_tokens,
+    )
+    .await
+}
+
+pub(super) async fn converse(
+    pool: &PgPool,
+    inference: &crate::connections::Inference,
+    vendor: Option<&Url>,
+    system: &str,
+    messages: &[Message],
+    max_output_tokens: u64,
+) -> Result<String, &'static str> {
     let request = Request {
         model: &inference.model,
         key: &inference.api_key,
         system,
-        messages: &messages,
+        messages,
         tools: &[],
         tools_disabled: false,
         effort: None,
