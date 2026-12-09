@@ -3,6 +3,7 @@ pub(crate) mod browser;
 mod builtin;
 mod computer;
 mod mcp;
+mod view;
 
 pub use builtin::edit_file;
 pub(crate) use builtin::parse;

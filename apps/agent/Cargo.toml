@@ -35,6 +35,7 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 tracing.workspace = true
 tracing-subscriber.workspace = true
 x11rb = { version = "0.14", features = ["xtest"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 
 [dev-dependencies]
 axum = { workspace = true, features = ["ws"] }

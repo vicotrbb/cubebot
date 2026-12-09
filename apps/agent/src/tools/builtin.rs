@@ -89,6 +89,30 @@ impl Tool for Builtin {
     }
 }
 
+struct ReadFile {
+    definition: cubebot_providers::Tool,
+}
+
+impl Tool for ReadFile {
+    fn definition(&self) -> &cubebot_providers::Tool {
+        &self.definition
+    }
+
+    fn call<'a>(
+        &'a self,
+        sandbox: &'a Sandbox,
+        id: Uuid,
+        input: &Value,
+    ) -> Result<Running<'a>, String> {
+        let Planned { job, limit } = read_file(input)?;
+        let path = input["path"].as_str().unwrap_or_default().to_owned();
+        if super::view::is_image(&path) {
+            return Ok(Box::pin(super::view::view(sandbox, path)));
+        }
+        Ok(Box::pin(sandbox.run_within(limit, id, job)))
+    }
+}
+
 struct Plan {
     definition: cubebot_providers::Tool,
 }
@@ -181,8 +205,8 @@ pub(super) fn tools() -> Vec<Box<dyn Tool>> {
     vec![
         tool("bash", format!("Execute a command using /bin/bash --noprofile --norc in the persistent workspace. The result includes the exit status as code; run programs directly without appending echo $? which masks that status. {RETAINED} Each call starts in the workspace with a fresh shell: exported variables, PATH included, carry over to later calls, but cd and unexported variables do not, so chain those with && in one call. After an installer adds itself to a shell profile, source the line it added once, such as `. ~/.cargo/env`; delete .cubebot-tool-output/env to reset the environment. A call stops after timeout seconds, {DEFAULT_SECONDS} unless you set it, at most {MOST_SECONDS}; background jobs stop when it ends, so start a server with `setsid server > server.log 2>&1 &`. Calls in one response run in parallel. Prefer read_file, edit_file, grep and glob over cat, sed, grep and find. Check exit status and verify results. Cancellation cannot undo effects. Never blindly repeat uncertain effects."),
             json!({"command":text,"timeout":count("Seconds before the call stops; null for the default."),"verify":{"type":"boolean","description":"True when this command checks a change you made: the project's tests, build, type checker or linter. After you change code, a verify call must pass before you finish. It runs with errexit and pipefail, so any failing command or pipeline stage fails the check: put only the commands that check the change in it, without git, cleanup or other steps, and never append echo. End a pipeline with tail, never head or grep -q, which stop reading early and fail a passing run."}}), bash, false),
-        tool("read_file", format!("Read a text file with line numbers, as `number<TAB>line`. Relative paths start at the workspace. Reads up to {READ_LINES} lines from offset (1 when null), and stops sooner at about 14 KB, saying where to continue. Read a file before you edit it, and read only the part you need of a long one. The line numbers are not part of the file."),
-            json!({"path":text,"offset":count("The first line to read, from 1; null for the start."),"limit":count("How many lines to read; null for as many as fit.")}), read_file, false),
+        Box::new(ReadFile { definition: cubebot_providers::Tool::strict("read_file", format!("Read a text file with line numbers, as `number<TAB>line`. Relative paths start at the workspace. Reads up to {READ_LINES} lines from offset (1 when null), and stops sooner at about 14 KB, saying where to continue. Read a file before you edit it, and read only the part you need of a long one. The line numbers are not part of the file. A .png, .jpg, .gif or .webp file up to 20 MB is shown to you as an image instead, so read your screenshots to look at them."),
+            json!({"path":text,"offset":count("The first line to read, from 1; null for the start."),"limit":count("How many lines to read; null for as many as fit.")})) }),
         tool("write_file", "Create a file, or replace one entirely, creating parent directories. To change part of an existing file use edit_file instead; read a file before replacing it.".into(),
             json!({"path":text,"content":text}), write_file, true),
         tool("edit_file", "Replace old_string with new_string in a file and show the change as a diff with line numbers. Copy old_string exactly from read_file output, without the line numbers, with enough surrounding lines to occur exactly once, unless replace_all is true. Edits to files never overlap: they run one at a time.".into(),
@@ -676,6 +700,77 @@ mod tests {
         assert_eq!(code, Some(1));
         assert!(output.contains("is a directory"), "{output}");
         assert!(!sandbox.workspace.join("pwned").exists());
+        std::fs::remove_dir_all(&sandbox.workspace).unwrap();
+    }
+
+    #[tokio::test]
+    async fn read_file_shows_an_image_and_refuses_one_over_the_cap() {
+        let sandbox = super::super::tests::sandbox();
+        let tools = tools();
+        let read = tools
+            .iter()
+            .find(|tool| tool.definition().name == "read_file")
+            .unwrap();
+        let call = |path: &str| {
+            read.call(
+                &sandbox,
+                Uuid::new_v4(),
+                &json!({"path":path,"offset":null,"limit":null}),
+            )
+            .unwrap()
+        };
+        let mut png = Vec::new();
+        image::DynamicImage::new_rgb8(4, 3)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        std::fs::write(sandbox.workspace.join("shot.png"), &png).unwrap();
+        match call("shot.png").await {
+            Outcome::Screenshot { output, image } => {
+                assert_eq!(output, "shot.png, shown as a 4x3 PNG.");
+                use base64::Engine;
+                let decoded = base64::engine::general_purpose::STANDARD
+                    .decode(image)
+                    .unwrap();
+                assert!(decoded.starts_with(b"\x89PNG"));
+            }
+            other => panic!("unexpected outcome {other:?}"),
+        }
+        std::fs::write(sandbox.workspace.join("notes.txt"), "plain\n").unwrap();
+        let (code, output) = run(
+            &sandbox,
+            "read_file",
+            json!({"path":"notes.txt","offset":null,"limit":null}),
+        )
+        .await;
+        assert_eq!(code, Some(0));
+        assert!(output.starts_with("     1\tplain\n"), "{output}");
+        std::fs::write(
+            sandbox.workspace.join("huge.png"),
+            vec![0; 20 * 1024 * 1024 + 1],
+        )
+        .unwrap();
+        let (code, output) = run(
+            &sandbox,
+            "read_file",
+            json!({"path":"huge.png","offset":null,"limit":null}),
+        )
+        .await;
+        assert_eq!(code, Some(1));
+        assert_eq!(
+            output,
+            "huge.png: larger than 20 MB, too large to view; view a smaller copy instead."
+        );
+        std::fs::write(sandbox.workspace.join("fake.png"), "not an image").unwrap();
+        let (_, output) = run(
+            &sandbox,
+            "read_file",
+            json!({"path":"fake.png","offset":null,"limit":null}),
+        )
+        .await;
+        assert!(
+            output.contains("is not a PNG, JPEG, GIF or WebP image"),
+            "{output}"
+        );
         std::fs::remove_dir_all(&sandbox.workspace).unwrap();
     }
 

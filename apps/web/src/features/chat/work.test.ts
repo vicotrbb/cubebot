@@ -117,6 +117,22 @@ describe('the coding harness views', () => {
     expect(view.body).toMatchObject({ kind: 'file', start: 40 })
   })
 
+  test('an image read with read_file shows like a screenshot, not as code', () => {
+    const read = tool('read_file', { path: 'shots/home.png' })
+    read.outcome = {
+      status: 'screenshot',
+      output: 'shots/home.png, shown as a 4x3 PNG.',
+      image: '',
+    }
+    const view = workView(read)
+    expect([view.verb, view.object, view.stat]).toEqual([
+      'Looked at',
+      'home.png',
+      'image',
+    ])
+    expect(view.body).toMatchObject({ kind: 'file', code: '' })
+  })
+
   test('an edit shows the diff the tool printed, with both line numbers', () => {
     const printed =
       'Replaced 1 occurrence in a.ts\n@@ -2,3 +2,4 @@\n keep\n-old\n+new\n+more\n tail'
