@@ -8,7 +8,7 @@ use cubebot_protocol::runtime::ProviderKind;
 pub use orchestrator::{advance, advance_replying, orchestrate};
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
-pub(super) use tools::tool;
+pub(super) use tools::{open_items, tool};
 use uuid::Uuid;
 
 const OPEN_TURNS: [&str; 4] = ["queued", "running", "waiting", "delegated"];

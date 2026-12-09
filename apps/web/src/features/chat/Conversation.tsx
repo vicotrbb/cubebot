@@ -209,7 +209,7 @@ const WAITING: Record<string, string> = {
   turn_cost: `Paused: this response reached its cost limit. ${LIMIT}`,
   run_tokens: `Paused: this request and the work delegated under it reached their token limit. ${LIMIT}`,
   run_cost: `Paused: this request and the work delegated under it reached their cost limit. ${LIMIT}`,
-  tool_loop: `Paused by the watchdog: the agent made the same tool call 20 times. ${LIMIT}`,
+  tool_loop: `Paused by the watchdog: the agent made the same tool call 20 times in a row. ${LIMIT}`,
   budget_exhausted:
     'Paused: this agent spent its budget. It continues the next day or month the budget allows, or when someone raises it under Usage.',
   provider_usage_limit:

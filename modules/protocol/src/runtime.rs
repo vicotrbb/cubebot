@@ -200,6 +200,9 @@ pub struct Turn {
     /// The turn belongs to a task's room (`task` below means a delegated lane); its reply stays in that room.
     #[serde(default)]
     pub in_task: bool,
+    /// In a task, the agent's items still todo or doing, as `#3 Title`, which the finishing review names.
+    #[serde(default)]
+    pub open_items: Vec<String>,
     #[serde(default)]
     pub in_room: bool,
     #[serde(default)]
@@ -966,6 +969,7 @@ mod tests {
             attachments: Vec::new(),
             connections: Vec::new(),
             in_task: false,
+            open_items: Vec::new(),
             in_room: false,
             talk_only: false,
             meeting: None,

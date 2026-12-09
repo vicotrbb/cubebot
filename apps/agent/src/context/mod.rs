@@ -1,5 +1,6 @@
 use cubebot_protocol::runtime::Turn;
 use cubebot_providers::{Message, Reply, Request, Tool, Usage};
+use serde_json::Value;
 
 const DRIVE: &str = "You are an autonomous agent with your own persistent computer. Own every request end to end and see it through: do the work yourself instead of describing how it could be done, and do not ask the person for anything you can find out or do on your own. Be persistent and resourceful. When something fails, read the error, work out why, and try another way: a different tool, command, source or website, or install what you are missing. Keep going until the request is done. Say you could not do something only after several genuinely different attempts, and then say exactly what you tried and what stopped you. Verify results before reporting them, and never present guesses as facts.\n\nFinish what you start. A request is done when its outcome exists, not when you have described or planned it: write the document, make the change, run the check. When the obvious next step is safe and reversible, such as a draft, a file in your workspace, a knowledge base page, more research or a verification, take it yourself and say what you did, instead of offering it. Ask first only before something that acts for the person outside your workspace and cannot be taken back, such as sending, publishing, buying or deleting, or when a decision is genuinely theirs. Do not end a reply with a list of things you could do next.";
 const TERMINAL: &str = "Your terminal is a Linux shell in your workspace, which is your home directory and keeps everything across restarts. Python 3 with pip, venv and uv, Node.js with npm and pnpm, git, the GitHub CLI gh, curl, wget, build tools, jq, ripgrep and sqlite3 are installed. You are not root and there is no sudo: install whatever else you need yourself with pip install, uv tool install, npm install -g, pipx or rustup, or by downloading a program into ~/.local/bin; ~/.local/bin, ~/.cargo/bin and ~/go/bin are on your PATH. git already has your name for commits, and cloning, fetching and pushing https://github.com repositories goes through your GitHub connection when you have one, as far as its level allows; you never see or need its token. gh is not signed in, so use your GitHub connection's tools for pull requests and issues.";
@@ -23,6 +24,10 @@ const RECENT_STEPS: usize = 10;
 const IMAGE_TOKENS: u64 = 1_600;
 const MASKED: &str =
     "(This output was cleared to save context. Run the call again if you still need it.)";
+/// A tool input longer than this, such as a whole file written through bash, is cleared with its old output.
+const LARGE_INPUT: usize = 1_000;
+/// The start of a cleared input kept, so the model still sees what the call did, such as the file it wrote.
+const INPUT_KEPT: usize = 200;
 
 const SUMMARIZE: &str = "Write a structured summary of this conversation so far so you can continue the work without it. Include the objective; constraints and corrections; decisions; completed actions and their outcomes, which must never be repeated; unresolved work; and evidence references such as file paths and commands. Reply with the summary only and do not call tools.";
 
@@ -145,9 +150,9 @@ impl Context {
             .collect()
     }
 
-    /// Clears the output and images of old tool results once the context is big, keeping the
-    /// recent steps and loaded skills. It clears in one large step or not at all, since every
-    /// clear rewrites the provider's cache from the first cleared result.
+    /// Clears the output and images of old tool results, and the large inputs of old tool calls,
+    /// once the context is big, keeping the recent steps and loaded skills. It clears in one large
+    /// step or not at all, since every clear rewrites the provider's cache from the first cleared one.
     pub fn mask(&mut self) {
         let at = self.masks_at();
         if self.projected() < at {
@@ -172,17 +177,32 @@ impl Context {
             Message::ToolResult { call_id, .. } if !skills.contains(call_id) => {
                 tokens(message).saturating_sub(cleared)
             }
+            Message::Assistant(reply) => {
+                reply.calls.iter().map(|call| saved(&call.arguments)).sum()
+            }
             _ => 0,
         };
         if self.messages[..recent].iter().map(old).sum::<u64>() < at / 5 {
             return;
         }
         for message in &mut self.messages[..recent] {
-            if old(message) > 0
-                && let Message::ToolResult { output, image, .. } = message
-            {
-                *output = MASKED.into();
-                *image = None;
+            if old(message) == 0 {
+                continue;
+            }
+            match message {
+                Message::ToolResult { output, image, .. } => {
+                    *output = MASKED.into();
+                    *image = None;
+                }
+                Message::Assistant(reply) => {
+                    for call in &mut reply.calls {
+                        if saved(&call.arguments) > 0 {
+                            call.arguments = stub(&call.arguments).to_string();
+                        }
+                    }
+                    clear_inputs(&mut reply.native);
+                }
+                _ => {}
             }
         }
     }
@@ -213,6 +233,45 @@ impl Context {
         self.anchor = 1;
         self.measured = None;
         self.failed_at = None;
+    }
+}
+
+/// The tokens clearing a tool input saves: none unless it is large.
+fn saved(input: &str) -> u64 {
+    if input.len() <= LARGE_INPUT {
+        return 0;
+    }
+    text_tokens(input.len()).saturating_sub(text_tokens(stub(input).to_string().len()))
+}
+
+/// A cleared input: its start, and a note that the rest was cleared.
+fn stub(input: &str) -> Value {
+    let mut end = INPUT_KEPT.min(input.len());
+    while !input.is_char_boundary(end) {
+        end -= 1;
+    }
+    serde_json::json!({ "cleared": format!("{}... (the rest of this input was cleared to save context)", &input[..end]) })
+}
+
+/// Clears large call inputs in a provider's own reply: Responses and Chat Completions keep them
+/// as an `arguments` string, Messages as an `input` object.
+fn clear_inputs(native: &mut Value) {
+    match native {
+        Value::Object(fields) => {
+            for (key, value) in fields.iter_mut() {
+                match (key.as_str(), &*value) {
+                    ("arguments" | "input", Value::String(text)) if saved(text) > 0 => {
+                        *value = Value::String(stub(text).to_string());
+                    }
+                    ("input", Value::Object(_)) if saved(&value.to_string()) > 0 => {
+                        *value = stub(&value.to_string());
+                    }
+                    _ => clear_inputs(value),
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(clear_inputs),
+        _ => {}
     }
 }
 
@@ -344,6 +403,7 @@ mod tests {
             talk_only: false,
             meeting: None,
             situation: None,
+            open_items: Vec::new(),
             worked: Default::default(),
             committer: None,
         }
@@ -507,6 +567,64 @@ mod tests {
         step(&mut context, "c13", "read_file", 30_000, false);
         context.mask();
         assert_eq!(context.messages.iter().filter(|m| cleared(m)).count(), 2);
+    }
+
+    #[test]
+    fn large_inputs_of_old_calls_are_cleared_with_their_outputs() {
+        let mut context = Context::assemble(&turn(None), Vec::new(), 1_000_000, Vec::new());
+        let file = format!("cat > app.ts <<'EOF'\n{}\nEOF", "x".repeat(120_000));
+        let input = serde_json::json!({ "command": file }).to_string();
+        let natives = [
+            serde_json::json!([{"type":"function_call","call_id":"c0","name":"bash","arguments":input}]),
+            serde_json::json!([{"type":"tool_use","id":"c1","name":"bash","input":{"command":file}}]),
+            serde_json::json!({"role":"assistant","tool_calls":[{"id":"c2","function":{"name":"bash","arguments":input}}]}),
+        ];
+        for (index, native) in natives.into_iter().enumerate() {
+            let id = format!("c{index}");
+            step(&mut context, &id, "bash", 100, false);
+            let Some(Message::Assistant(reply)) = context.messages.iter_mut().rev().nth(1) else {
+                unreachable!()
+            };
+            reply.calls[0].arguments.clone_from(&input);
+            reply.native = native;
+        }
+        for index in 3..13 {
+            step(&mut context, &format!("c{index}"), "bash", 100, false);
+        }
+        context.mask();
+        let replies: Vec<&Reply> = context
+            .messages
+            .iter()
+            .filter_map(|message| match message {
+                Message::Assistant(reply) if !reply.calls.is_empty() => Some(reply),
+                _ => None,
+            })
+            .collect();
+        for reply in &replies[..3] {
+            let call = &reply.calls[0];
+            assert_eq!(call.name, "bash");
+            assert!(call.arguments.len() < 400, "{}", call.arguments);
+            assert!(
+                call.arguments.contains("cat > app.ts"),
+                "{}",
+                call.arguments
+            );
+            assert!(reply.native.to_string().len() < 600, "{}", reply.native);
+            assert!(
+                reply.native.to_string().contains("cat > app.ts"),
+                "{}",
+                reply.native
+            );
+        }
+        assert!(
+            replies[1].native[0]["input"].is_object(),
+            "Messages keeps an object"
+        );
+        assert!(replies[2].native["tool_calls"][0]["function"]["arguments"].is_string());
+        assert!(
+            context.messages.iter().filter(|m| cleared(m)).count() == 3,
+            "the small outputs of those steps are cleared with them"
+        );
     }
 
     #[test]

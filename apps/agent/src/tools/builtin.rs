@@ -583,6 +583,18 @@ mod tests {
         let masked = "false | tail -n 1; echo \"exit=${PIPESTATUS[0]}\"";
         assert_eq!(run(&sandbox, "bash", check(masked, true)).await.0, Some(1));
         assert_eq!(run(&sandbox, "bash", check(masked, false)).await.0, Some(0));
+        // Shapes agents used to hide a failing test run behind a later command that passes.
+        for masked in [
+            "false | tail -25; echo exit=${PIPESTATUS[0]}",
+            "false; true",
+            "false; rm -rf ~/scratch/x",
+            "(timeout 5 false > log 2>&1; echo exit=$? >> log); tail log",
+            "for i in 1 2; do (false > log); grep x log; done",
+        ] {
+            let (code, output) = run(&sandbox, "bash", check(masked, true)).await;
+            // Not Some(1): where the tool's PATH lacks timeout, it fails with 127 instead.
+            assert!(code.is_some_and(|code| code != 0), "{masked}: {output}");
+        }
         let passing = "export CHECKED=yes; true | tail -n 1; echo done";
         assert_eq!(run(&sandbox, "bash", check(passing, true)).await.0, Some(0));
         let (_, output) = run(&sandbox, "bash", check("echo \"$CHECKED\"", false)).await;

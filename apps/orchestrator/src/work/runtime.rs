@@ -107,6 +107,10 @@ impl Work {
         let mcp_servers = mcp_servers(tx, connections, actor).await;
         let connections = native_connections(tx, connections, actor).await;
         let attachments = files(tx, turn).await?;
+        let open_items = match in_task {
+            true => super::tasks::open_items(tx, actor.agent.0, turn).await?,
+            false => Vec::new(),
+        };
         Ok(Some(Turn {
             turn,
             sequence: last as u64 + 1,
@@ -134,6 +138,7 @@ impl Work {
             broadcast,
             knowledge_base,
             in_task,
+            open_items,
             in_room: shared_room(room, in_task),
             team_manager,
             creates,
@@ -532,7 +537,8 @@ async fn context(
     in_task: bool,
     message: String,
 ) -> Result<(Option<String>, Vec<Exchange>, String, Worked), Error> {
-    let (summary, history, worked) = if !in_task && (isolated || room.is_some()) {
+    // A task turn starts apart from the main conversation, so its items never leak into the task's reply.
+    let (summary, history, worked) = if isolated || room.is_some() {
         (None, Vec::new(), Worked::default())
     } else {
         let (summary, history) = history(tx, actor).await?;
