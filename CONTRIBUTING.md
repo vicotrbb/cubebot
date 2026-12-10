@@ -4,7 +4,37 @@ Read [ARCHITECTURE](ARCHITECTURE.md) and the relevant [decisions](docs/adr/READM
 
 ## Set up
 
-Install the tools and run the dev loop as the [README](README.md#develop) describes.
+You need Rust through rustup, Bun 1.4.0, Node 24.18.0, uv 0.11.26, just 1.55.1, ShellCheck, and a C compiler. The repository pins Rust 1.96.0 and Python 3.14.6.
+
+```sh
+just bootstrap   # install the locked dependencies and the complexity checker
+just check       # formatting, lint, complexity gate, tests and builds
+just smoke       # start the built services, check them, stop them
+```
+
+Run the API and the console in two terminals, then open <http://localhost:3000>:
+
+```sh
+just dev-api
+just dev-web
+```
+
+To run the whole platform from source as an installation would, use `just up` (and `just admin` to create the administrator); `just down` stops it and keeps your data. Building the `kvm` sandbox also needs `make`, `gcc`, `flex`, `bison`, `bc` and the libelf headers.
+
+`just integration` runs the database, HTTP and OpenID Connect tests against a throwaway PostgreSQL. The [operator and API reference](docs/reference.md) covers configuration, the local database and container builds.
+
+## Layout
+
+| Path                | What lives there                                                      |
+| ------------------- | --------------------------------------------------------------------- |
+| `apps/orchestrator` | The control plane: identity, PostgreSQL, HTTP API and agent lifecycle |
+| `apps/agent`        | The agent runtime, which runs its own tools inside its sandbox        |
+| `apps/sandbox`      | `cubebot-sandbox`, the in-house KVM virtual machine monitor           |
+| `apps/web`          | The console and installable app (TanStack Start)                      |
+| `modules/`          | Shared contracts, model providers and connectors                      |
+| `deploy/`           | The installer, Docker Compose files and the Helm chart                |
+| `site/`             | The public website                                                    |
+| `docs/adr/`         | Accepted product and architecture decisions                           |
 
 ## Before you open a change
 
