@@ -40,7 +40,15 @@ pub(super) async fn view(sandbox: &Sandbox, path: String) -> Outcome {
 
 /// Read as the tool user, so the image is only what bash could read.
 async fn bytes(sandbox: &Sandbox, path: &str) -> Result<Vec<u8>, String> {
-    let unreadable = || "does not exist or cannot be read.".to_owned();
+    let unreadable = || {
+        if path.starts_with('/') {
+            return "does not exist or cannot be read.".to_owned();
+        }
+        format!(
+            "does not exist or cannot be read. Relative paths start at the home directory, {}.",
+            sandbox.workspace.display()
+        )
+    };
     let mut cat = sandbox
         .command("cat")
         .args(["--", path])
