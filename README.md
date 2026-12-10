@@ -1,6 +1,21 @@
-# Cubebot
-
-**Persistent AI agents on infrastructure you control.**
+<p align="center">
+  <a href="https://cubebot.io"><img src="site/public/favicon.svg" alt="Cubebot" width="96"></a>
+</p>
+<h1 align="center">Cubebot</h1>
+<p align="center"><strong>Persistent AI agents on infrastructure you control.</strong></p>
+<p align="center">
+  <a href="https://github.com/vicotrbb/cubebot/releases/latest"><img src="https://img.shields.io/github/v/release/vicotrbb/cubebot?color=F26A1B" alt="Latest release"></a>
+  <a href="https://github.com/vicotrbb/cubebot/actions/workflows/ci.yml"><img src="https://github.com/vicotrbb/cubebot/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/vicotrbb/cubebot?color=F26A1B" alt="License"></a>
+  <a href="https://github.com/vicotrbb/cubebot/stargazers"><img src="https://img.shields.io/github/stars/vicotrbb/cubebot?style=flat&color=F26A1B" alt="GitHub stars"></a>
+</p>
+<p align="center">
+  <a href="https://cubebot.io">Website</a> ·
+  <a href="https://cubebot.io/docs/install/">Install guide</a> ·
+  <a href="https://cubebot.io/docs/features/">Feature tour</a> ·
+  <a href="https://cubebot.io/integrations/">Integrations</a> ·
+  <a href="https://cubebot.io/changelog/">Changelog</a>
+</p>
 
 Cubebot is a self-hosted platform for a team of AI agents that live with you. Each agent has its own name, memory, workspace and computer. You work with them in a web console and installable app that feels like a chat workspace. Agents keep what they learn across restarts and upgrades, and they only reach the tools, accounts and data you grant them.
 
@@ -9,17 +24,29 @@ Cubebot is a self-hosted platform for a team of AI agents that live with you. Ea
 </p>
 <p align="center"><sub>Tasks · Home · Chat · Desktop · Calendar · Skills · Platform</sub></p>
 
+## Why Cubebot
+
+Most agent tools hand you a session on someone else's servers. It forgets when it ends, and it runs where you cannot look. Cubebot is built the other way round.
+
+- **Agents are residents, not sessions.** Each one keeps a single conversation, memory and workspace for its whole life, and tidies that memory while it is idle.
+- **Every agent gets a real computer.** A KVM virtual machine booted by Cubebot's own monitor, or a container where KVM is missing, with a desktop you can watch and take over. The console always says which of the two an agent has.
+- **It runs on your hardware, with your keys.** One command installs it on a laptop, a server or a Kubernetes cluster. You pick the models, grant each account, approve what is sensitive and can read everything an agent did. The code is Apache-2.0.
+
 ## What you get
 
-- **Agents that last.** One permanent conversation, one memory and one workspace per agent, kept across restarts, upgrades and moves. Idle agents sleep, then "dream" to tidy their memory, and you can see what changed.
-- **A computer for every agent.** Each agent runs in its own sandbox, a KVM virtual machine or a container, with a terminal, a browser and a desktop you can watch live.
-- **Rooms, teams and tasks.** Talk to one agent, mention several in a room, or group them into teams with an org chart. Describe an outcome in Tasks and the orchestrator splits the work across the right agents.
-- **Calendar and routines.** Schedule recurring work, see every agent's runs on one calendar, and layer in your own calendars.
-- **Skills and a knowledge base.** Reusable procedures with revisions that any person or agent can publish, plus shared pages and files.
-- **Any model.** Anthropic, OpenAI, Google Gemini, xAI Grok, OpenRouter, MiniMax, or your own Ollama, vLLM or other OpenAI-compatible server, with a model per agent and spend tracked per agent. ChatGPT and SuperGrok plans can sign in instead of an API key.
+- **Agents that last.** One permanent conversation, one memory and one workspace per agent, kept across restarts, upgrades and moves. Idle agents sleep, then "dream" to tidy their memory and grow a personality, and you can see what changed. They leave themselves wakes to pick work back up later.
+- **A computer for every agent.** A terminal, a browser and a full desktop in the agent's own sandbox. Watch it live, take the mouse and keyboard, and hand it back.
+- **Rooms, teams and tasks.** Talk to one agent, mention several in a room and one leads the run, or group them into teams with an org chart. Describe an outcome in Tasks and the orchestrator splits the work across the right agents. Agents can ask to create agents, rooms and teams, and wait for your approval.
+- **Meetings and voice.** Video meetings with people and agents: they listen, answer when addressed, share their desktop and follow up from the transcript afterwards. Or call one agent from the console and talk.
+- **Apps.** Ask for a tool and an agent builds a real web app, served from its workspace, with live data from its connections. It opens in the console and on your phone.
+- **Calendar and routines.** Routines run on a schedule, on demand, from a webhook or on an account event such as new mail. Every run sits on one calendar beside your own Google, Microsoft 365 and CalDAV events.
+- **Skills and a knowledge base.** Reusable procedures with revisions that any person, agent or dream can write, plus a shared wiki and files.
+- **Any model.** Anthropic, OpenAI, Google Gemini, xAI Grok, OpenRouter, MiniMax, or your own Ollama, vLLM or other OpenAI-compatible server, with a model and reasoning effort per agent. ChatGPT and SuperGrok plans can sign in instead of an API key.
 - **Native connectors.** 45 of them, including GitHub, GitLab, Google, Microsoft 365, Slack, Notion, Linear, Devin, Jira, Home Assistant, Proxmox and Prometheus, plus any MCP server.
-- **Voice.** Call an agent from the console and talk.
-- **You stay in control.** Grants per agent and connection, approvals for sensitive actions, an encrypted vault, an audit log, single sign-on with OpenID Connect, and backups to S3.
+- **A console that tells you what needs you.** Questions, approvals and logins come first in Activity and as push notifications in the installable app. Every reply has a trace of each model and tool call with its time and cost.
+- **You stay in control.** Grants per agent and connection, approvals for sensitive actions, a vault whose passwords the model never sees, an audit log, roles and groups, two-factor sign-in, single sign-on with OpenID Connect, daily and monthly budgets per agent, a watchdog that reports odd behavior, and backups to S3.
+
+The [feature tour](https://cubebot.io/docs/features/) lists everything that runs today and what does not yet.
 
 ## Install
 
@@ -38,9 +65,17 @@ The installer asks four questions. Each has a sensible default, so pressing Ente
 | Install directory | `~/.cubebot` by default. Running the installer again updates it and keeps your settings.                                                                                                                       |
 | Administrator     | Create it now in the terminal, or let the first person who opens the console claim it. With a public domain, create it now.                                                                                    |
 
-Then open the address it prints, sign in, and add a model provider key under the gear beside your name, in **AI providers**. Create your first agent with the **+** beside **Agents**.
+### Your first five minutes
 
-Manage the installation with the `cubebot` command:
+1. Open the address the installer printed and sign in as the administrator.
+2. Open the gear beside your name, then **AI providers**. Paste a key and pick a model, or sign in with a ChatGPT plan.
+3. Press **+** beside **Agents** and choose **New agent**. Give it a name and instructions. It starts right away and sleeps while it has no work.
+4. Give it real work, for example: _"Find the three most popular open-source KVM monitors, compare them in a short table and save it as a file."_ Open **Desktop** to watch its computer while it works, or **Call** to talk to it.
+5. Connect an account under **Platform › Connections**, create a second agent, then describe a bigger outcome in **Tasks** and watch the orchestrator split it between them.
+
+### Manage the installation
+
+The installer leaves a `cubebot` command in the install directory:
 
 ```sh
 ~/.cubebot/cubebot up          # start
@@ -95,37 +130,22 @@ Agents run as containers by default. Set `sandbox.runtime: kvm` to give each age
 
 ## Develop
 
-You need Rust through rustup, Bun 1.4.0, Node 24.18.0, uv 0.11.26, just 1.55.1, ShellCheck, and a C compiler. The repository pins Rust 1.96.0 and Python 3.14.6.
-
 ```sh
 just bootstrap   # install the locked dependencies and the complexity checker
 just check       # formatting, lint, complexity gate, tests and builds
-just smoke       # start the built services, check them, stop them
+just dev-api     # the API; run `just dev-web` in a second terminal, then open http://localhost:3000
 ```
 
-Run the API and the console in two terminals, then open <http://localhost:3000>:
+[CONTRIBUTING.md](CONTRIBUTING.md) has the toolchain, the full development loop, the repository layout and the code rules.
 
-```sh
-just dev-api
-just dev-web
-```
+## Star history
 
-To run the whole platform from source as an installation would, use `just up` (and `just admin` to create the administrator); `just down` stops it and keeps your data. Building the `kvm` sandbox also needs `make`, `gcc`, `flex`, `bison`, `bc` and the libelf headers.
-
-`just integration` runs the database, HTTP and OpenID Connect tests against a throwaway PostgreSQL. The [operator and API reference](docs/reference.md) covers configuration, the local database and container builds.
-
-### Layout
-
-| Path                | What lives there                                                      |
-| ------------------- | --------------------------------------------------------------------- |
-| `apps/orchestrator` | The control plane: identity, PostgreSQL, HTTP API and agent lifecycle |
-| `apps/agent`        | The agent runtime, which runs its own tools inside its sandbox        |
-| `apps/sandbox`      | `cubebot-sandbox`, the in-house KVM virtual machine monitor           |
-| `apps/web`          | The console and installable app (TanStack Start)                      |
-| `modules/`          | Shared contracts, model providers and connectors                      |
-| `deploy/`           | The installer, Docker Compose files and the Helm chart                |
-| `site/`             | The public website                                                    |
-| `docs/adr/`         | Accepted product and architecture decisions                           |
+<a href="https://www.star-history.com/#vicotrbb/cubebot&type=date&legend=top-left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=vicotrbb/cubebot&type=Date&theme=dark">
+    <img src="https://api.star-history.com/svg?repos=vicotrbb/cubebot&type=Date" alt="Star history of vicotrbb/cubebot" width="640">
+  </picture>
+</a>
 
 ## Learn more
 
