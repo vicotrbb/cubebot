@@ -1,8 +1,8 @@
 export const repo = 'https://github.com/vicotrbb/cubebot'
 export const sponsor = 'https://github.com/sponsors/vicotrbb'
 export const install = 'curl -fsSL https://cubebot.io/install.sh | bash'
-export const version = 'v0.7.3'
-export const released = '2026-12-02'
+export const version = 'v0.8.0'
+export const released = '2026-12-09'
 
 export const docs = {
   manifesto: `${repo}/blob/main/MANIFESTO.md`,
@@ -158,6 +158,20 @@ export const next = [
 ] as const
 
 export const releases = [
+  {
+    tag: 'v0.8.0',
+    date: '2026-12-09',
+    title: 'Agents that finish real work',
+    items: [
+      'Before an agent finishes a turn that changed code, it runs its own checks, and any failing command fails the check; its coding state survives later turns and compactions, and edits survive small whitespace slips',
+      'A person approves connector sends, deletes and git pushes before they happen, right in the conversation',
+      'Runaway turns pause at hard ceilings, and the watchdog can pause an agent caught in a loop',
+      'Sandboxes ship current toolchains and bigger guests, and shell git reaches your repositories through a credential proxy',
+      'Fewer tokens per turn: rare and MCP tools load on demand on every provider, old tool output is cleared, and the prompt cache holds longer',
+      'Long tasks hold together: agents share files with each other on request, read their screenshots as images, and the task orchestrator retries a reply it cannot use, names agents by short labels and says truthfully why it stopped',
+      'Dependency updates, including kube 5',
+    ],
+  },
   {
     tag: 'v0.7.3',
     date: '2026-12-02',
