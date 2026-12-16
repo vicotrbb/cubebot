@@ -434,6 +434,27 @@ Accepted 2026-11-18, as the user specified it that day.
 
 **Validation scenarios.** Automated against PostgreSQL: a card with a bad check digit is refused; the runtime list carries the last four and never the number; the first fill asks, a resent call asks once, a second request for the same card waits; approval wakes the agent with the amount, card and domain, and cannot be given twice; a subdomain of the approved domain fills while another domain asks again; a card field on a login, or a login field on a card, is refused; the request, approval and fill are audited in order. Not yet validated: a real model completing a checkout with a virtual card, or a 3-D Secure handoff.
 
+## Apps send vault secrets through the runtime
+
+Accepted 2026-12-15. The user asked that apps agents build ([Apps agents build](console.md#apps-agents-build)) use vault secrets, injected so that the agent never has them, and chose brokered requests over environment variables on 2026-12-15.
+
+**Decision.** An app never holds a vault secret. It writes `{{vault:name}}` where the secret goes, and the agent runtime's own process sends the request for it.
+
+- **The request.** `cubebot.fetch(url, { method, headers, body })` in the kit, or `POST _cubebot/fetch` from a backend, hands the runtime a request whose address, headers or text body name secrets as `{{vault:name}}`. A request that names none is refused: the broker is not a general way out of the frame.
+- **The host is fixed first.** The runtime reads the host with every placeholder blanked, asks the orchestrator for the secrets for that host, and refuses when the host differs once they are filled in. In an address a secret is percent-encoded, so it can add no host, path or parameter. The address must be `https`. Redirects are not followed; the app gets the 3xx.
+- **A secret's site.** A vault item of kind `secret` may carry a site: the one host apps may send it to, with its subdomains (`stripe.com` covers `api.stripe.com`, never `stripe.com.evil.test`, a parent or a sibling). A person sets it in the vault; a secret without one is never released. An agent may set a site on a secret it saved itself with `vault_put`, which it already knows.
+- **Release.** `POST /api/runtime/vault/secrets` names the app, the host and the secrets. The orchestrator answers only for secrets the agent may use under the item's access policy ([A vault the desktop arbiter fills](#a-vault-the-desktop-arbiter-fills)) whose site covers the host, and records each as `vault.app_use` with the app, host and viewer. The agent's own item shadows an installation item of the same name. Logins and cards are never released this way.
+- **The answer.** The runtime strikes each secret, plain and percent-encoded, from the response's headers and body before the app reads them, and its own errors never carry the address. The request is at most 1 MiB and the answer 8 MiB.
+- **Where it runs.** In the agent runtime's process, like connector calls and the git proxy ([Shell git through a credential proxy](#shell-git-through-a-credential-proxy)): the tool user, which runs the app and every shell command, cannot read that process. The secret is held only for the request.
+
+Usage: a person saves `stripe-key` with the site `api.stripe.com`. The agent's dashboard calls `cubebot.fetch('https://api.stripe.com/v1/balance', { headers: { Authorization: 'Bearer {{vault:stripe-key}}' } })` and draws the balance. The same call to another host is refused with the reason and nothing is sent.
+
+**Rationale.** Apps run as the tool user inside the agent's sandbox, so anything given to the app's process, an environment variable or a file, is one shell command away from the model. Keeping the secret in the runtime and binding it to a host a person chose is the model the vault already uses for logins (typed only into their own site) and connectors already use for tokens. Alternatives considered: environment variables, which the agent can read from `/proc`; a per-app grant a person approves, which adds a step without closing more than the site binding does.
+
+**Known limits.** The agent can use a secret against its site as far as the secret allows, through an app or by calling the broker itself; the site binding and the vault's access policy are the control, not a per-app grant. A host that returns the secret transformed, such as hashed or Base64, is not struck, so a site should be a host trusted with the secret. Basic authentication through the address's user and password sends the secret Base64-encoded, which an echo would return unstruck. Streaming and WebSocket requests are not brokered.
+
+**Validation scenarios.** A request to the secret's site carries it and the answer that echoes it comes back struck; a request to another host, to a host a secret would complete, or over `http` is refused before anything is sent; a secret without a site, a login and a secret the agent has no access to are refused with a reason that holds no secret; a redirect is returned, not followed; each release is in the audit log.
+
 ## Encrypted credentials with a separate installation key
 
 Accepted 2026-10-23. Amended 2026-10-27: the agent sandbox, not a separate tool container, is the environment the key never reaches.

@@ -202,7 +202,11 @@ export function ItemDetail({ item }: { item: VaultItem }) {
       </span>
     )
   if (item.kind === 'secret')
-    return <span className="entry__detail">Secret</span>
+    return (
+      <span className="entry__detail">
+        {item.site ? `Secret, sent by apps to ${item.site}` : 'Secret'}
+      </span>
+    )
   const lapsed = expired(item.expires ?? '')
   return (
     <span className="entry__detail card-detail">
@@ -253,13 +257,12 @@ function InstallationItemForm({
       )
     if (access.mode === 'explicit_grants' && access.agents.length === 0)
       return setError('Choose at least one agent, or allow all agents.')
-    const login = kind === 'login'
     const body = {
       agent: null,
       kind,
       name: text('name'),
-      site: login ? text('site') : null,
-      username: login ? username : null,
+      site: kind === 'card' ? null : text('site').trim() || null,
+      username: kind === 'login' ? username : null,
       secret: secret || null,
       access,
       card,

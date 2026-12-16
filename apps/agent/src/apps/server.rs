@@ -22,7 +22,7 @@ use std::{
 use tokio::net::{TcpListener, TcpStream};
 use uuid::Uuid;
 
-type Body = BoxBody<Bytes, hyper::Error>;
+pub(super) type Body = BoxBody<Bytes, hyper::Error>;
 type Failure = Box<dyn std::error::Error + Send + Sync>;
 
 const KIT_CSS: &str = include_str!("../../../../modules/kit/kit.css");
@@ -78,6 +78,7 @@ async fn answer(apps: Arc<Apps>, request: Request<Incoming>) -> Result<Response<
         "_cubebot/kit.css" => kit(KIT_CSS, "text/css; charset=utf-8"),
         "_cubebot/kit.js" => kit(KIT_JS, "text/javascript; charset=utf-8"),
         "_cubebot/call" => call(&apps, &spec, request).await,
+        "_cubebot/fetch" => super::broker::fetch(&apps, &spec, request).await,
         _ => match (&spec.command, spec.port) {
             (Some(_), Some(port)) => proxy(port, rest, request).await,
             (Some(_), None) => plain(StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
@@ -115,7 +116,7 @@ fn plain(status: StatusCode, text: &'static str) -> Response<Body> {
     full(status, "text/plain; charset=utf-8", text)
 }
 
-fn json(status: StatusCode, value: serde_json::Value) -> Response<Body> {
+pub(super) fn json(status: StatusCode, value: serde_json::Value) -> Response<Body> {
     full(status, "application/json", value.to_string())
 }
 
@@ -136,19 +137,23 @@ struct Call {
     input: serde_json::Map<String, serde_json::Value>,
 }
 
-fn refusal(status: StatusCode, error: &str) -> Response<Body> {
+pub(super) fn refusal(status: StatusCode, error: &str) -> Response<Body> {
     json(status, serde_json::json!({ "ok": false, "error": error }))
+}
+
+pub(super) fn viewer(request: &Request<Incoming>) -> Option<Uuid> {
+    request
+        .headers()
+        .get(VIEWER_ID)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| Uuid::parse_str(value).ok())
 }
 
 async fn call(apps: &Apps, spec: &AppSpec, request: Request<Incoming>) -> Response<Body> {
     if request.method() != Method::POST {
         return refusal(StatusCode::METHOD_NOT_ALLOWED, "calls are POST requests");
     }
-    let viewer = request
-        .headers()
-        .get(VIEWER_ID)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| Uuid::parse_str(value).ok());
+    let viewer = viewer(&request);
     let Ok(body) = Limited::new(request.into_body(), CALL_LIMIT)
         .collect()
         .await

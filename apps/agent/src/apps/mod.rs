@@ -1,3 +1,4 @@
+mod broker;
 mod channel;
 mod server;
 mod supervisor;
@@ -25,6 +26,7 @@ pub struct Apps {
     reports: mpsc::Sender<AppReport>,
     unclaimed: Mutex<Option<mpsc::Receiver<AppReport>>>,
     client: Option<MemoryClient>,
+    http: Option<reqwest::Client>,
     connections: Connections,
     sandbox: Option<Sandbox>,
     supervised: tokio::sync::Mutex<HashMap<String, supervisor::Process>>,
@@ -38,6 +40,7 @@ impl Apps {
             reports,
             unclaimed: Mutex::new(Some(unclaimed)),
             connections: Connections::new(client.clone(), &[]),
+            http: broker::client(),
             client,
             sandbox,
             supervised: tokio::sync::Mutex::default(),

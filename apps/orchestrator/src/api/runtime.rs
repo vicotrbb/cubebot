@@ -13,9 +13,10 @@ use axum::{
     routing::{get, post},
 };
 use cubebot_protocol::runtime::{
-    ActionAsk, Bootstrap, Broadcast, Broadcasted, Collaborate, Collaborated, Dream, DreamEnd,
-    FileShare, Memory, MemoryChange, ProviderKey, REPORT_BYTES, RequestLogin, RoutineAnswer,
-    RoutineCall, RuntimeSession, SkillChange, SkillPackage, VaultFill, VaultItem, VaultPut,
+    ActionAsk, AppSecrets, Bootstrap, Broadcast, Broadcasted, Collaborate, Collaborated, Dream,
+    DreamEnd, FileShare, Memory, MemoryChange, ProviderKey, REPORT_BYTES, ReleasedSecrets,
+    RequestLogin, RoutineAnswer, RoutineCall, RuntimeSession, SkillChange, SkillPackage, VaultFill,
+    VaultItem, VaultPut,
 };
 use uuid::Uuid;
 
@@ -51,6 +52,7 @@ pub(super) fn router(identity: RuntimeIdentity) -> Router {
         )
         .route("/api/runtime/vault", get(vault).post(vault_put))
         .route("/api/runtime/vault/fills", post(vault_fill))
+        .route("/api/runtime/vault/secrets", post(app_secrets))
         .route(
             "/api/runtime/actions",
             post(action_gate).layer(DefaultBodyLimit::max(8 * 1024 * 1024)),
@@ -507,6 +509,18 @@ async fn vault_put(
     Ok(match saved.map_err(vault_unavailable)? {
         Ok(_) => StatusCode::NO_CONTENT.into_response(),
         Err(reason) => refused(reason),
+    })
+}
+async fn app_secrets(
+    State(identity): State<RuntimeIdentity>,
+    headers: HeaderMap,
+    Json(input): Json<AppSecrets>,
+) -> Result<Response, Failure> {
+    let actor = active(&identity, &headers).await?;
+    let released = vault_of(&identity)?.app_secrets(actor.agent, &input).await;
+    Ok(match released.map_err(vault_unavailable)? {
+        Ok(secrets) => Json(ReleasedSecrets { secrets }).into_response(),
+        Err(reason) => refused(&reason),
     })
 }
 /// The text never comes back.

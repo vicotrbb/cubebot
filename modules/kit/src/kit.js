@@ -55,6 +55,44 @@
     })
   }
 
+  // A request that carries vault secrets, written {{vault:name}}; the platform sends it, so the page never holds one.
+  function brokered(url, init) {
+    init = init || {}
+    var headers = {}
+    new Headers(init.headers || {}).forEach(function (value, name) {
+      headers[name] = value
+    })
+    return fetch(new URL('fetch', root), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        url: String(url),
+        method: init.method || 'GET',
+        headers: headers,
+        body: init.body == null ? null : String(init.body),
+      }),
+    }).then(function (response) {
+      if (!response.ok) return readError(response)
+      return response.json().then(function (answer) {
+        if (answer.ok === false) {
+          throw new Error(answer.error || 'The request failed')
+        }
+        var body =
+          answer.base64 == null
+            ? answer.body
+            : Uint8Array.from(atob(answer.base64), function (char) {
+                return char.charCodeAt(0)
+              })
+        // A Response of these statuses takes no body.
+        var empty = [204, 205, 304].indexOf(answer.status) !== -1
+        return new Response(empty ? null : body, {
+          status: answer.status,
+          headers: answer.headers,
+        })
+      })
+    })
+  }
+
   function settle(id, ok, error) {
     var entry = pending.get(id)
     if (!entry) return
@@ -100,6 +138,7 @@
   window.addEventListener('message', receive)
   window.cubebot = {
     call: call,
+    fetch: brokered,
     ask: ask,
     theme: function () {
       return current
