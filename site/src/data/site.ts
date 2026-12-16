@@ -1,8 +1,8 @@
 export const repo = 'https://github.com/vicotrbb/cubebot'
 export const sponsor = 'https://github.com/sponsors/vicotrbb'
 export const install = 'curl -fsSL https://cubebot.io/install.sh | bash'
-export const version = 'v0.8.0'
-export const released = '2026-12-09'
+export const version = 'v0.8.1'
+export const released = '2026-12-16'
 
 export const docs = {
   manifesto: `${repo}/blob/main/MANIFESTO.md`,
@@ -158,6 +158,18 @@ export const next = [
 ] as const
 
 export const releases = [
+  {
+    tag: 'v0.8.1',
+    date: '2026-12-16',
+    title: 'App secrets, OpenTelemetry and a faster chat',
+    items: [
+      'Apps use API keys from the vault without holding them: the platform sends the request and only to the site you set for the key',
+      'OpenTelemetry traces, metrics and logs pushed to your collector, with every agent run as a trace of its model and tool calls, plus a Prometheus endpoint; Cubebot stores none of it',
+      'A conversation you opened before shows at once when you come back, and still catches up on what changed',
+      'A button takes you back to the latest message after you scroll up',
+      'Agents show answers as charts, diagrams, tables and small widgets without being asked',
+    ],
+  },
   {
     tag: 'v0.8.0',
     date: '2026-12-09',
