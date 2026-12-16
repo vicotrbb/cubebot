@@ -194,14 +194,17 @@ impl Work {
         // A reply whose own model call paused the turn (a limit, the watchdog) is paid for and final, so it still settles it.
         let paused_reply = status == "waiting" && matches!(event, TurnEvent::Done { .. });
         let live = owned && (status == "running" || paused_reply);
+        // A resent or late done or error is evidence, not a second run to export.
+        let mut ended = false;
         if accepted {
             append(&mut tx, actor, turn, sequence, event, &payload, live).await?;
+            ended = live;
         } else if live {
             tracing::warn!(sequence, "refused an invalid turn event");
             failed(&mut tx, turn, "invalid_event").await?;
         }
         tx.commit().await?;
-        crate::operations::telemetry::runs::recorded(&self.pool, turn, sequence, event, accepted);
+        crate::operations::telemetry::runs::recorded(&self.pool, turn, sequence, event, ended);
         Ok(owned && matches!(status.as_str(), "running" | "cancelled" | "failed"))
     }
 

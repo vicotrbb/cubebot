@@ -238,6 +238,13 @@ fn clip(text: &str, most: usize) -> &str {
 }
 
 pub(crate) fn host(site: &str) -> String {
+    let host = named_host(site);
+    host.strip_prefix("www.")
+        .map_or(host.clone(), str::to_owned)
+}
+
+/// The host as written, `www.` kept.
+fn named_host(site: &str) -> String {
     let site = site.trim().to_ascii_lowercase();
     let site = site
         .split_once("://")
@@ -249,7 +256,7 @@ pub(crate) fn host(site: &str) -> String {
         .next()
         .unwrap_or_default()
         .trim_end_matches('.');
-    site.strip_prefix("www.").unwrap_or(site).to_owned()
+    site.to_owned()
 }
 
 /// Same host or one's subdomain: `amazon.com.br` serves `www.amazon.com.br`, never `amazon.com`.
@@ -262,7 +269,7 @@ pub(crate) fn same_site(saved: &str, wanted: &str) -> bool {
 
 /// A secret leaves for its own host or a subdomain of it, never for a parent or a sibling.
 fn serves(saved: &str, wanted: &str) -> bool {
-    let (saved, wanted) = (host(saved), host(wanted));
+    let (saved, wanted) = (named_host(saved), named_host(wanted));
     saved.contains('.') && (saved == wanted || wanted.ends_with(&format!(".{saved}")))
 }
 
@@ -279,7 +286,7 @@ pub fn problem(
         return Some("a name is 1 to 255 bytes");
     }
     let secret_site = matches!(kind, VaultKind::Secret)
-        && site.is_some_and(|site| text(site) && host(site).contains('.'));
+        && site.is_some_and(|site| text(site) && named_host(site).contains('.'));
     if login != (site.is_some_and(text) && username.is_some_and(text))
         || (!login && (username.is_some() || (site.is_some() && !secret_site)))
     {
@@ -656,7 +663,8 @@ impl Connections {
         Ok(site.flatten())
     }
 
-    /// Never log the returned text.
+    /// Never log the returned text. A secret with a site goes only to that site, through apps
+    /// (`app_secrets`): typed at the desktop, the agent could read it.
     #[tracing::instrument(skip_all, fields(agent = %agent.0, item = %item))]
     pub async fn vault_fill_text(
         &self,
@@ -669,7 +677,8 @@ impl Connections {
             "
             UPDATE vault_items
             SET last_used_at=clock_timestamp()
-            WHERE id=$2 AND (kind='card')=$3 AND (agent_id=$1
+            WHERE id=$2 AND (kind='card')=$3 AND NOT (kind='secret' AND site IS NOT NULL)
+                AND (agent_id=$1
                 OR (agent_id IS NULL AND (access->>'mode' = 'all_agents'
                     OR access->'agents' @> jsonb_build_array($1::uuid))))
             RETURNING username, ciphertext, name, site, kind
@@ -940,6 +949,8 @@ mod tests {
             assert!(!serves("stripe.com", host), "{host}");
         }
         assert!(!serves("api.stripe.com", "stripe.com"));
+        assert!(!serves("www.stripe.com", "stripe.com"));
+        assert!(!serves("www.stripe.com", "api.stripe.com"));
         assert!(!serves("api.stripe.com", "files.stripe.com"));
         assert!(!serves("com", "stripe.com"));
     }

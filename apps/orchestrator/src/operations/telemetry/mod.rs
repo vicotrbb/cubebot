@@ -122,7 +122,13 @@ fn sampler() -> Sampler {
         Ok("traceidratio" | "parentbased_traceidratio") => Sampler::TraceIdRatioBased(ratio),
         _ => Sampler::AlwaysOn,
     };
-    Sampler::ParentBased(Box::new(Roots(chosen)))
+    // A caller's traceparent joins its trace, but anyone can send one: its sampled flag must
+    // neither hide a request nor force one past the ratio.
+    let roots = Roots(chosen);
+    let sampler = Sampler::parent_based(roots.clone())
+        .with_remote_parent_sampled(roots.clone())
+        .with_remote_parent_not_sampled(roots);
+    Sampler::ParentBased(Box::new(sampler))
 }
 
 fn meters(
@@ -319,5 +325,27 @@ mod tests {
         assert!(sampled("GET /api/agents", SpanKind::Server));
         assert!(sampled("invoke_agent Ada", SpanKind::Internal));
         assert!(!sampled("recover_interrupted", SpanKind::Internal));
+    }
+
+    #[test]
+    fn a_callers_sampled_flag_neither_hides_nor_forces_a_request() {
+        use opentelemetry::trace::{SpanContext, SpanId, TraceFlags, TraceState};
+        let decided = |flags: TraceFlags, sampler: Sampler| {
+            let trace = TraceId::from_bytes([7; 16]);
+            let span = SpanId::from_bytes([1; 8]);
+            let caller = SpanContext::new(trace, span, flags, true, TraceState::default());
+            let parent = opentelemetry::Context::new().with_remote_span_context(caller);
+            let roots = Roots(sampler);
+            let sampler = Sampler::parent_based(roots.clone())
+                .with_remote_parent_sampled(roots.clone())
+                .with_remote_parent_not_sampled(roots);
+            let name = "GET /api/agents";
+            sampler
+                .should_sample(Some(&parent), trace, name, &SpanKind::Server, &[], &[])
+                .decision
+        };
+        let kept = SamplingDecision::RecordAndSample;
+        assert_eq!(decided(TraceFlags::default(), Sampler::AlwaysOn), kept);
+        assert_ne!(decided(TraceFlags::SAMPLED, Sampler::AlwaysOff), kept);
     }
 }

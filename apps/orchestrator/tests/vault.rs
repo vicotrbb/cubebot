@@ -661,13 +661,21 @@ async fn an_app_gets_a_secret_only_for_its_site() {
         access: None,
         card: None,
     };
+    let mut saved = Vec::new();
     for item in [
         save(VaultKind::Secret, "stripe", Some("stripe.com")),
         save(VaultKind::Secret, "unsited", None),
         save(VaultKind::Login, "github", Some("github.com")),
     ] {
-        vault.create_vault_item(admin.id, &item).await.unwrap();
+        saved.push(vault.create_vault_item(admin.id, &item).await.unwrap().id);
     }
+    // Typed at the desktop the agent could read it, so a secret with a site is never typed.
+    let typed = |item| {
+        let field = (cubebot_protocol::runtime::VaultField::Secret, None, None);
+        vault.vault_fill_text(AgentId(agent), None, item, field)
+    };
+    assert_eq!(typed(saved[0]).await.unwrap(), None);
+    assert_eq!(typed(saved[1]).await.unwrap().as_deref(), Some(PASSWORD));
     let bare = save(VaultKind::Secret, "bare", Some("localhost"));
     assert!(vault.create_vault_item(admin.id, &bare).await.is_err());
 

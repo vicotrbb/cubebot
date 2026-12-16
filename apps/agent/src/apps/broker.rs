@@ -8,7 +8,11 @@ use super::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use cubebot_protocol::{apps::AppSpec, runtime::AppSecrets};
 use http_body_util::{BodyExt, Limited};
-use hyper::{Method, Request, Response, StatusCode, body::Incoming, header::CONTENT_TYPE};
+use hyper::{
+    Method, Request, Response, StatusCode,
+    body::Incoming,
+    header::{CONTENT_ENCODING, CONTENT_TYPE, HOST},
+};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Value, json as value};
 use std::{collections::BTreeMap, time::Duration};
@@ -19,6 +23,9 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 const OPEN: &str = "{{vault:";
 const CLOSE: &str = "}}";
 const STRUCK: &[u8] = b"[redacted]";
+/// The client writes the first two itself. A compressed or partial answer would carry an echoed
+/// secret past the strike.
+const WITHHELD: [&str; 4] = ["host", "content-length", "accept-encoding", "range"];
 
 /// A name and its secret.
 type Secrets = [(String, String)];
@@ -88,9 +95,12 @@ fn target(url: &str) -> Result<reqwest::Url, &'static str> {
     Ok(url)
 }
 
+/// Longest first: a short secret the agent saved itself must not break up a longer one's match.
 fn struck(bytes: &[u8], secrets: &Secrets) -> Vec<u8> {
     let mut out = bytes.to_vec();
-    for (_, secret) in secrets {
+    let mut longest: Vec<_> = secrets.iter().collect();
+    longest.sort_by_key(|(_, secret)| std::cmp::Reverse(secret.len()));
+    for (_, secret) in longest {
         let encoded = utf8_percent_encode(secret, NON_ALPHANUMERIC).to_string();
         for form in [secret.as_bytes(), encoded.as_bytes()] {
             out = replaced(&out, form);
@@ -122,8 +132,14 @@ pub(super) async fn fetch(
     if request.method() != Method::POST {
         return refusal(StatusCode::METHOD_NOT_ALLOWED, "fetches are POST requests");
     }
-    // A page open in the agent's browser can post plain text to this port unasked, and so spend a
-    // secret at its site; JSON needs a preflight this server never grants.
+    // A page open in the agent's browser must not spend a secret at its site. Under its own name
+    // it can post only plain text unasked, since JSON needs a preflight this server never grants;
+    // rebound to this address it still names itself in Host. The orchestrator sends localhost.
+    let host = request.headers().get(HOST);
+    let host = host.and_then(|host| host.to_str().ok()).unwrap_or_default();
+    if !matches!(host.split(':').next(), Some("localhost" | "127.0.0.1")) {
+        return refusal(StatusCode::FORBIDDEN, "fetches come from this machine");
+    }
     let kind = request.headers().get(CONTENT_TYPE);
     let kind = kind.and_then(|kind| kind.to_str().ok()).unwrap_or_default();
     if !kind
@@ -212,8 +228,7 @@ async fn carry(
         .map_err(|_| "method is not an HTTP method")?;
     let mut request = http.request(method, url);
     for (name, value) in &fetch.headers {
-        // The client writes these two itself.
-        if !name.eq_ignore_ascii_case("host") && !name.eq_ignore_ascii_case("content-length") {
+        if !WITHHELD.iter().any(|held| name.eq_ignore_ascii_case(held)) {
             request = request.header(name, filled(value, secrets, false));
         }
     }
@@ -230,6 +245,10 @@ async fn carry(
 }
 
 async fn answered(mut response: reqwest::Response, secrets: &Secrets) -> Result<Value, String> {
+    let encoded = response.headers().get(CONTENT_ENCODING);
+    if encoded.is_some_and(|encoding| encoding != "identity") {
+        return Err("the host answered compressed, which cannot be checked for the secret".into());
+    }
     let status = response.status().as_u16();
     let headers: serde_json::Map<String, Value> = response
         .headers()
@@ -319,6 +338,10 @@ mod tests {
             struck(echoed, &secrets()),
             b"key [redacted] and [redacted]\xff"
         );
+        // A one-letter secret named first would otherwise cut the long one into unstruck pieces.
+        let mut both = vec![("mine".to_owned(), "l".to_owned())];
+        both.extend(secrets());
+        assert_eq!(struck(b"sk_live/9+z=", &both), b"[redacted]");
     }
 
     #[tokio::test]
@@ -338,7 +361,7 @@ mod tests {
         let request = fetch(value!({
             "url": format!("http://127.0.0.1:{port}/echo?k={{{{vault:stripe}}}}"),
             "method": "post",
-            "headers": {"Authorization": "Bearer {{vault:stripe}}", "Host": "evil.test"},
+            "headers": {"Authorization": "Bearer {{vault:stripe}}", "Host": "evil.test", "Accept-Encoding": "gzip", "Range": "bytes=0-9"},
             "body": "token={{vault:stripe}}",
         }));
         let answer = carry(&client().unwrap(), &request, "127.0.0.1", &secrets())

@@ -8,10 +8,20 @@ export function useFollowEnd() {
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const [away, setAway] = useState(false)
+  const measure = useCallback(() => {
+    const element = scroller.current
+    if (!element) return 0
+    const below =
+      element.scrollHeight - element.scrollTop - element.clientHeight
+    setAway(below > AWAY)
+    return below
+  }, [])
   const follow = useCallback(() => {
     const element = scroller.current
     if (element && pinned.current) element.scrollTop = element.scrollHeight
-  }, [])
+    // A reply that arrives while reading earlier messages can push the end out of reach.
+    measure()
+  }, [measure])
   useEffect(() => {
     const element = scroller.current
     if (!element) return
@@ -30,12 +40,7 @@ export function useFollowEnd() {
     }
   }, [follow])
   const onScroll = () => {
-    const element = scroller.current
-    if (!element) return
-    const below =
-      element.scrollHeight - element.scrollTop - element.clientHeight
-    pinned.current = below < 80
-    setAway(below > AWAY)
+    pinned.current = measure() < 80
   }
   const toEnd = () => {
     pinned.current = true

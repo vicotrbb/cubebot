@@ -94,7 +94,7 @@ const PHRASES: Record<string, (detail: Detail) => string> = {
       ? `filled the card ${FILLED[text(detail.field)] ?? 'field'} for ${text(detail.amount)} on ${text(detail.page)}, from`
       : `filled the ${FILLED[text(detail.field)] ?? 'password'} of`,
   'vault.app_use': (detail) =>
-    `sent to ${text(detail.host)}, from the app ${text(detail.app)}, the secret`,
+    `released for ${text(detail.host)}, to the app ${text(detail.app)}, the secret`,
   'vault.card_request': (detail) =>
     `asked to pay ${text(detail.amount)} on ${text(detail.domain)} with`,
   'vault.card_approve': (detail) =>

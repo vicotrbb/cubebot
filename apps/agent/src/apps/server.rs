@@ -337,8 +337,13 @@ mod tests {
         body: &str,
     ) -> (u16, String) {
         let mut stream = TcpStream::connect(address).await.unwrap();
+        // `rebound:` stands for a page whose name was pointed at this address.
+        let (host, headers) = match headers.strip_prefix("rebound:") {
+            Some(headers) => ("evil.test:7400", headers),
+            None => ("localhost", headers),
+        };
         let request = format!(
-            "{head} HTTP/1.1\r\nhost: app\r\n{headers}connection: close\r\ncontent-length: {}\r\n\r\n{body}",
+            "{head} HTTP/1.1\r\nhost: {host}\r\n{headers}connection: close\r\ncontent-length: {}\r\n\r\n{body}",
             body.len()
         );
         stream.write_all(request.as_bytes()).await.unwrap();
@@ -430,6 +435,9 @@ mod tests {
             405
         );
         let json = "content-type: application/json; charset=utf-8\r\n";
+        let rebound = format!("rebound:{json}");
+        let (status, _) = exchange(address, "POST /app/_cubebot/fetch", &rebound, fetch).await;
+        assert_eq!(status, 403);
         let (status, body) = exchange(address, "POST /app/_cubebot/fetch", json, fetch).await;
         assert_eq!(status, 200);
         assert!(body.contains("no orchestrator to ask"), "{body}");
