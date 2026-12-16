@@ -10,7 +10,7 @@ The [manifesto](../../MANIFESTO.md) defines the project intent. These documents 
 | [Rooms and delegation](rooms.md) | room routing and mentions, agent messaging and delegation, steering, cancellation, failure containment and completion |
 | [Memory, skills and files](memory.md) | agent memory, retrieval, compaction, dreaming and human correction, skills, durable and shared-file storage, retention |
 | [Console](console.md) | the TanStack Start frontend, the conversation-first workspace, online operation with local drafts, notifications, calls, the calendar, meetings, apps agents build |
-| [Packaging and operations](packaging.md) | the installation namespace, PostgreSQL deployment, qualification targets, backup, restore, maintenance and upgrades |
+| [Packaging and operations](packaging.md) | the installation namespace, PostgreSQL deployment, qualification targets, backup, restore, maintenance and upgrades, OpenTelemetry export |
 
 Each section states the decision as it stands today, with its rationale, open details and the scenarios that would validate it. Where a later decision replaced part of an earlier one, the later one wins and the section's **What changed** says what was replaced.
 

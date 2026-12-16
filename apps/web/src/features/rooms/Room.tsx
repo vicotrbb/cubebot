@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ok, type RoomMessage } from '../../api/client'
 import type { AgentSummary, RoomSummary, Session } from '../../api/types'
+import { recall, remember } from '../../app/opened'
 import { markRead, useAgents } from '../../app/queries'
 import { followHistory } from '../../app/stream'
 import { Cube } from '../../components/Cube'
 import { PersonAvatar } from '../../components/PersonAvatar'
 import { Alert, Empty, Skeleton } from '../../components/primitives'
+import { ToLatest } from '../chat/ToLatest'
 import { useFollowEnd } from '../chat/useFollowEnd'
 import { Attachments } from '../chat/Attachments'
 import { Composer } from '../chat/Composer'
@@ -105,13 +107,13 @@ export function RoomView({
   /** History only: the room takes no new messages. */
   closed?: boolean
 }) {
-  const [messages, setMessages] = useState<RoomMessage[]>([])
-  const [loaded, setLoaded] = useState(false)
+  const [messages, setMessages] = useState<RoomMessage[]>(
+    () => recall(roomId) ?? [],
+  )
+  const [loaded, setLoaded] = useState(() => recall(roomId) !== undefined)
   const [readError, setReadError] = useState('')
   const [shown, setShown] = useState(PAGE)
-  const scroller = useRef<HTMLDivElement>(null)
-  const pinned = useRef(true)
-  useFollowEnd(scroller, pinned)
+  const { scroller, away, onScroll, toEnd, follow, unpin } = useFollowEnd()
   const agents = useAgents()
   const agentOf = (id: string) => agents.data?.find((agent) => agent.id === id)
   const mentionables: Mentionable[] = [
@@ -125,7 +127,8 @@ export function RoomView({
   const known = useRef(messages)
   useEffect(() => {
     known.current = messages
-  }, [messages])
+    if (loaded) remember(roomId, messages)
+  }, [roomId, loaded, messages])
   useEffect(
     () =>
       followHistory({
@@ -157,10 +160,7 @@ export function RoomView({
   useEffect(() => {
     if (loaded && last > 0) void markRead('rooms', roomId, last)
   }, [roomId, loaded, last])
-  useEffect(() => {
-    const element = scroller.current
-    if (element && pinned.current) element.scrollTop = element.scrollHeight
-  }, [loaded, messages])
+  useEffect(follow, [follow, loaded, messages])
   const run = runs(messages)
   const rows = task
     ? rounds(run.top)
@@ -174,14 +174,10 @@ export function RoomView({
         <div
           ref={scroller}
           className="transcript"
+          data-scroll-restoration-id={`room-${roomId}`}
           tabIndex={0}
           aria-label="Room messages"
-          onScroll={(event) => {
-            const element = event.currentTarget
-            pinned.current =
-              element.scrollHeight - element.scrollTop - element.clientHeight <
-              80
-          }}
+          onScroll={onScroll}
         >
           {!loaded && <Skeleton lines={4} width="60%" />}
           {loaded && messages.length === 0 && (
@@ -192,7 +188,7 @@ export function RoomView({
               type="button"
               className="btn btn--sm transcript__earlier"
               onClick={() => {
-                pinned.current = false
+                unpin()
                 setShown((count) => count + PAGE)
               }}
             >
@@ -260,6 +256,7 @@ export function RoomView({
                 ))}
               </article>
             ))}
+          <ToLatest away={away} onClick={toEnd} />
         </div>
         <Alert>{readError}</Alert>
         {closed ? (

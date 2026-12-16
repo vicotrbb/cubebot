@@ -505,6 +505,23 @@ impl MemoryClient {
         }
     }
 
+    /// The vault secrets an app's request carries, or the refusal the app reads. Never log them.
+    #[tracing::instrument(skip_all)]
+    pub async fn app_secrets(
+        &self,
+        request: &runtime::AppSecrets,
+    ) -> Result<Result<Vec<String>, String>, Error> {
+        match self.post("vault/secrets", request).await? {
+            Ok(response) if response.status().is_success() => {
+                let released: runtime::ReleasedSecrets =
+                    transport::decode(response, 64 * 1024).await?;
+                Ok(Ok(released.secrets))
+            }
+            Ok(_) => Err(Error::Unavailable(None)),
+            Err(reason) => Ok(Err(reason)),
+        }
+    }
+
     /// Never log `request`.
     #[tracing::instrument(skip_all)]
     pub async fn vault_put(

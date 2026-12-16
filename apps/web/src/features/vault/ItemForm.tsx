@@ -143,20 +143,41 @@ export function SecretField({
   existing: VaultItem | undefined
 }) {
   return (
-    <Field
-      label={kind === 'login' ? 'Password' : 'Secret'}
-      hint={
-        existing ? 'Leave empty to keep the current one' : 'Never shown again'
-      }
-    >
-      <input
-        name="secret"
-        type="password"
-        required={!existing}
-        maxLength={4096}
-        autoComplete="new-password"
-      />
-    </Field>
+    <>
+      <Field
+        label={kind === 'login' ? 'Password' : 'Secret'}
+        hint={
+          existing ? 'Leave empty to keep the current one' : 'Never shown again'
+        }
+      >
+        <input
+          name="secret"
+          type="password"
+          required={!existing}
+          maxLength={4096}
+          autoComplete="new-password"
+        />
+      </Field>
+      {kind === 'secret' && (
+        <>
+          <Field label="Apps send it to" hint="Optional">
+            <input
+              name="site"
+              maxLength={255}
+              placeholder="api.example.com"
+              autoComplete="off"
+              pattern=".*[^.\s]\.[^.\s].*"
+              title="A host name, such as api.example.com"
+              defaultValue={existing?.site ?? ''}
+            />
+          </Field>
+          <p className="small muted">
+            An agent’s apps can send this secret to that host and its
+            subdomains, and nowhere else. The agent never reads it.
+          </p>
+        </>
+      )}
+    </>
   )
 }
 
@@ -308,7 +329,6 @@ function itemBody(
   const [secret, username] = [text('secret'), text('username')]
   if (!TYPABLE.test(secret) || !TYPABLE.test(username)) return null
   const installation = !existing && text('scope') === 'installation'
-  const login = kind === 'login'
   const access =
     text('access') === 'all'
       ? { mode: 'all_agents' as const }
@@ -317,8 +337,8 @@ function itemBody(
     agent: existing || installation ? null : agent,
     kind,
     name: text('name'),
-    site: login ? text('site') : null,
-    username: login ? username : null,
+    site: kind === 'card' ? null : text('site').trim() || null,
+    username: kind === 'login' ? username : null,
     secret: secret || null,
     access: installation ? access : null,
     card: null as CardInput | null,

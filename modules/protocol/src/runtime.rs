@@ -496,6 +496,24 @@ pub struct VaultFill {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<Uuid>,
 }
+/// `POST /api/runtime/vault/secrets`: the vault secrets an app's request to `host` carries
+/// (docs/adr/identity.md#apps-send-vault-secrets-through-the-runtime). A refusal is 409 with the
+/// reason the app reads.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AppSecrets {
+    pub app: String,
+    pub host: String,
+    pub names: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viewer: Option<Uuid>,
+}
+/// The answer, in the order of `names`. Never log it.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReleasedSecrets {
+    pub secrets: Vec<String>,
+}
 /// `POST /api/runtime/actions`: a send or destructive connector call, or a push (`git_push`), that
 /// waits for a person. 200 when an approval for this exact call is unused, 202 when a person was
 /// asked; a refusal is 409 with the reason the model reads.

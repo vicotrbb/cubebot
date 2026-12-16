@@ -25,7 +25,7 @@ pub fn definitions(desktop: bool) -> Vec<cubebot_providers::Tool> {
     let mut tools = vec![
         tool(
             "vault_list",
-            "List the logins, secrets and payment cards in your vault: id, kind, name, site and username, and a card's last four digits, never a secret or card number. Fill one with vault_fill instead of asking a person for it.",
+            "List the logins, secrets and payment cards in your vault: id, kind, name, site and username, and a card's last four digits, never a secret or card number. Fill one with vault_fill instead of asking a person for it. A secret with a site can be used by your apps without anyone reading it: the app calls cubebot.fetch(url, { headers }) with {{vault:name}} where the secret goes, and the platform sends it to that site only. Such a secret cannot be typed with vault_fill.",
             json!({}),
         ),
         tool(
@@ -34,7 +34,7 @@ pub fn definitions(desktop: bool) -> Vec<cubebot_providers::Tool> {
             json!({
                 "kind":{"type":"string","enum":["login","secret"],"description":"login has a site, a username and the password as secret."},
                 "name":text("A short name, such as GitHub."),
-                "site":nullable("A login's domain, such as github.com; null for a secret."),
+                "site":nullable("A login's domain, such as github.com. For a secret, the one host your apps may send it to, such as api.example.com, or null."),
                 "username":nullable("A login's username; null for a secret."),
                 "secret":text("The password or secret value."),
             }),

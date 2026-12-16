@@ -16,7 +16,10 @@ export function FillPicker({
   const [status, setStatus] = useState('')
   useEffect(() => {
     void agentVault(agent.id)
-      .then(setItems)
+      // A secret with a site goes to that site through apps and is never typed.
+      .then((items) =>
+        setItems(items.filter((item) => item.kind !== 'secret' || !item.site)),
+      )
       .catch(() => setItems([]))
   }, [agent.id])
   if (!holding || items.length === 0) return null

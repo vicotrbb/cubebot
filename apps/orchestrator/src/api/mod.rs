@@ -57,13 +57,43 @@ async fn request_span(
     request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
-    use tracing::Instrument;
+    use crate::operations::telemetry;
+    use tracing::{Instrument, field::Empty};
     let route = request
         .extensions()
         .get::<axum::extract::MatchedPath>()
-        .map_or("unmatched", |path| path.as_str());
-    let span = tracing::info_span!("http.request", method = %request.method(), route);
-    next.run(request).instrument(span).await
+        .map_or("unmatched", |path| path.as_str())
+        .to_owned();
+    // Probes arrive every few seconds and would be most of what is exported.
+    if route.starts_with("/api/health") {
+        return next.run(request).await;
+    }
+    // A client can send any token as a method; the metric keeps the standard ones apart.
+    const METHODS: [&str; 7] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+    let sent = request.method().as_str();
+    let method = METHODS
+        .into_iter()
+        .find(|known| *known == sent)
+        .unwrap_or("_OTHER");
+    let span = tracing::info_span!(
+        "http.request",
+        otel.name = format!("{method} {route}"),
+        otel.kind = "server",
+        otel.status_code = Empty,
+        http.request.method = method,
+        http.route = route,
+        http.response.status_code = Empty,
+    );
+    telemetry::continue_trace(&span, request.headers());
+    let started = std::time::Instant::now();
+    let response = next.run(request).instrument(span.clone()).await;
+    let status = response.status();
+    span.record("http.response.status_code", i64::from(status.as_u16()));
+    if status.is_server_error() {
+        span.record("otel.status_code", "ERROR");
+    }
+    telemetry::http_served(method, &route, status.as_u16(), started.elapsed());
+    response
 }
 
 /// Process liveness only.

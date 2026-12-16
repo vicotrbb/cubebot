@@ -181,6 +181,30 @@ externalDatabase:
   # A Secret in this namespace whose database_url key is the PostgreSQL connection URL.
   existingSecret: ''
 
+# OpenTelemetry (deploy/README.md, Telemetry). Cubebot keeps none of it: the orchestrator pushes
+# traces, logs and metrics to your collector, serves metrics for Prometheus, or both.
+telemetry:
+  otlp:
+    # Your collector's OTLP/HTTP address, such as http://otel-collector.observability:4318.
+    # Nothing is pushed while it is empty.
+    endpoint: ''
+    # A Secret in this namespace whose headers key holds the request headers a hosted backend
+    # needs, as name=value pairs separated by commas, such as Authorization=Bearer%20<token>.
+    existingSecret: ''
+    # The share of request and agent-run traces kept, from 0 to 1; all of them when empty.
+    sampleRatio: ''
+  # More resource attributes beside the pod's, such as deployment.environment.name=production.
+  resourceAttributes: ''
+  prometheus:
+    # Serves /metrics on port 9464 of the orchestrator-metrics Service.
+    enabled: false
+    # A ServiceMonitor for the Prometheus Operator, which must be installed.
+    serviceMonitor:
+      enabled: false
+      interval: 30s
+      # Labels your Prometheus selects ServiceMonitors by, such as release: kube-prometheus-stack.
+      labels: {}
+
 orchestrator:
   # Speech models run in this process, so memory grows with calls.
   resources:

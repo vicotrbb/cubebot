@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT id, ciphertext, site\n                FROM vault_items\n                WHERE kind='secret' AND name=$2 AND (agent_id=$1\n                    OR (agent_id IS NULL AND (access->>'mode' = 'all_agents'\n                        OR access->'agents' @> jsonb_build_array($1::uuid))))\n                ORDER BY agent_id IS NULL\n                LIMIT 1\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "ciphertext",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 2,
+        "name": "site",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "0d6130f8b2503ee81aa6fa72378b4e9f2d552f81a8529c4bfb8bb80711d2c91c"
+}

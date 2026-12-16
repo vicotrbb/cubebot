@@ -7,18 +7,20 @@ import {
   type Turn,
   type TurnEvent,
 } from '../../api/client'
+import { recall, remember } from '../../app/opened'
 import { markRead } from '../../app/queries'
 import { followHistory } from '../../app/stream'
 
 export function useConversation(id: string) {
-  const [turns, setTurns] = useState<Turn[]>([])
+  const [turns, setTurns] = useState<Turn[]>(() => recall(id) ?? [])
   const [streaming, setStreaming] = useState<Record<string, string>>({})
-  const [loaded, setLoaded] = useState(false)
+  const [loaded, setLoaded] = useState(() => recall(id) !== undefined)
   const [readError, setReadError] = useState('')
   const known = useRef(turns)
   useEffect(() => {
     known.current = turns
-  }, [turns])
+    if (loaded) remember(id, turns)
+  }, [id, loaded, turns])
   useEffect(
     () =>
       followHistory({

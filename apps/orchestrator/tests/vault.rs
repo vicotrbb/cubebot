@@ -181,6 +181,14 @@ async fn a_fill_types_the_secret_without_it_reaching_the_ledger_or_records() {
     for secret in [PASSWORD, MADE] {
         assert!(!ledger.contains(secret), "{ledger}");
     }
+    let exported = exported_run(&f.pool, agent).await;
+    for span in ["execute_tool vault_list", "execute_tool vault_put", "chat "] {
+        assert!(exported.contains(span), "{span} in {exported}");
+    }
+    assert!(exported.contains("invoke_agent ") && exported.contains("Filled and saved."));
+    for secret in [PASSWORD, MADE] {
+        assert!(!exported.contains(secret), "{exported}");
+    }
     let records: Vec<String> = sqlx::query_scalar!(
         r#"
         SELECT to_jsonb(s)::text AS "record!"
@@ -264,6 +272,27 @@ async fn concurrent_saves_of_one_new_name_keep_one_item() {
     .unwrap();
     assert_eq!(items, 1);
     f.task.abort();
+}
+
+/// The run's telemetry as the collector would get it, read from the ledger like the export.
+async fn exported_run(pool: &sqlx::PgPool, agent: Uuid) -> String {
+    use cubebot_orchestrator::operations::telemetry::runs;
+    use opentelemetry::trace::TracerProvider;
+    use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
+    let (turn, last): (Uuid, i64) = sqlx::query_as(
+        "SELECT e.turn_id, max(e.sequence) FROM turn_events e JOIN chat_turns t ON t.id=e.turn_id WHERE t.conversation_id=$1 GROUP BY e.turn_id",
+    )
+    .bind(agent)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let run = runs::read(pool, turn, last).await.unwrap().unwrap();
+    let exporter = InMemorySpanExporter::default();
+    let provider = SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    runs::emit(&provider.tracer("test"), &run);
+    format!("{:?}", exporter.get_finished_spans().unwrap())
 }
 
 async fn settled(
@@ -610,6 +639,123 @@ async fn a_card_is_typed_only_after_a_person_approves_that_payment() {
             "vault.card_request",
             "vault.fill"
         ]
+    );
+    f.task.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn an_app_gets_a_secret_only_for_its_site() {
+    use cubebot_orchestrator::connections::{Connections, SaveVaultItem};
+    use cubebot_protocol::runtime::{AppSecrets, VaultKind};
+    let f = fixture().await;
+    let (_, _, admin, agent) = native_chat_setup(&f, "Build the dashboard").await;
+    let vault = Connections::new(f.pool.clone(), Credentials::new([7; 32]));
+    let save = |kind, name: &str, site: Option<&str>| SaveVaultItem {
+        agent: None,
+        kind,
+        name: name.into(),
+        site: site.map(str::to_owned),
+        username: matches!(kind, VaultKind::Login).then(|| "octocat".into()),
+        secret: Some(PASSWORD.into()),
+        access: None,
+        card: None,
+    };
+    let mut saved = Vec::new();
+    for item in [
+        save(VaultKind::Secret, "stripe", Some("stripe.com")),
+        save(VaultKind::Secret, "unsited", None),
+        save(VaultKind::Login, "github", Some("github.com")),
+    ] {
+        saved.push(vault.create_vault_item(admin.id, &item).await.unwrap().id);
+    }
+    // Typed at the desktop the agent could read it, so a secret with a site is never typed.
+    let typed = |item| {
+        let field = (cubebot_protocol::runtime::VaultField::Secret, None, None);
+        vault.vault_fill_text(AgentId(agent), None, item, field)
+    };
+    assert_eq!(typed(saved[0]).await.unwrap(), None);
+    assert_eq!(typed(saved[1]).await.unwrap().as_deref(), Some(PASSWORD));
+    let bare = save(VaultKind::Secret, "bare", Some("localhost"));
+    assert!(vault.create_vault_item(admin.id, &bare).await.is_err());
+
+    let ask = |name: &str, host: &str| AppSecrets {
+        app: "budget".into(),
+        host: host.into(),
+        names: vec![name.into()],
+        viewer: Some(admin.id),
+    };
+    let released = vault
+        .app_secrets(AgentId(agent), &ask("stripe", "api.stripe.com"))
+        .await
+        .unwrap();
+    assert_eq!(released, Ok(vec![PASSWORD.to_owned()]));
+    for (name, host) in [
+        ("stripe", "evil.test"),
+        ("stripe", "stripe.com.evil.test"),
+        ("unsited", "api.stripe.com"),
+        ("github", "github.com"),
+        ("missing", "api.stripe.com"),
+    ] {
+        let refused = vault.app_secrets(AgentId(agent), &ask(name, host)).await;
+        let reason = refused.unwrap().unwrap_err();
+        assert!(!reason.contains(PASSWORD), "{reason}");
+    }
+    let used: Vec<Value> =
+        sqlx::query_scalar("SELECT detail FROM audit_log WHERE kind='vault.app_use'")
+            .fetch_all(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(used.len(), 1, "only the release is recorded");
+    assert_eq!(used[0]["host"], "api.stripe.com");
+    assert_eq!(used[0]["app"], "budget");
+    assert!(!used[0].to_string().contains(PASSWORD));
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn the_runtime_releases_an_agents_own_sited_secret_to_its_host_only() {
+    use axum::{body::Body, http::Request};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let f = fixture().await;
+    let auth = f.auth.clone().with_credentials(Credentials::new([7; 32]));
+    let token = auth
+        .bootstrap("projected-token", Uuid::new_v4())
+        .await
+        .unwrap()
+        .token;
+    let runtime = cubebot_orchestrator::api::runtime_router(auth);
+    let post = |path: &str, body: Value| {
+        let request = Request::builder()
+            .method("POST")
+            .uri(path)
+            .header("authorization", format!("Bearer {token}"))
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let runtime = runtime.clone();
+        async move {
+            let response = runtime.oneshot(request).await.unwrap();
+            let status = response.status().as_u16();
+            let body = response.into_body().collect().await.unwrap().to_bytes();
+            (status, String::from_utf8_lossy(&body).into_owned())
+        }
+    };
+    let put = json!({"kind":"secret","name":"weather","site":"api.weather.test","username":null,"secret":MADE});
+    assert_eq!(post("/api/runtime/vault", put).await.0, 204);
+    let ask = |host: &str| json!({"app":"sky","host":host,"names":["weather"]});
+    let (status, released) = post("/api/runtime/vault/secrets", ask("api.weather.test")).await;
+    assert_eq!(status, 200, "{released}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&released).unwrap(),
+        json!({"secrets":[MADE]})
+    );
+    let (status, refused) = post("/api/runtime/vault/secrets", ask("weather.test")).await;
+    assert_eq!(status, 409);
+    assert!(
+        refused.contains("not allowed") && !refused.contains(MADE),
+        "{refused}"
     );
     f.task.abort();
 }

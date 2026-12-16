@@ -22,7 +22,7 @@ use std::{
 use tokio::net::{TcpListener, TcpStream};
 use uuid::Uuid;
 
-type Body = BoxBody<Bytes, hyper::Error>;
+pub(super) type Body = BoxBody<Bytes, hyper::Error>;
 type Failure = Box<dyn std::error::Error + Send + Sync>;
 
 const KIT_CSS: &str = include_str!("../../../../modules/kit/kit.css");
@@ -78,6 +78,7 @@ async fn answer(apps: Arc<Apps>, request: Request<Incoming>) -> Result<Response<
         "_cubebot/kit.css" => kit(KIT_CSS, "text/css; charset=utf-8"),
         "_cubebot/kit.js" => kit(KIT_JS, "text/javascript; charset=utf-8"),
         "_cubebot/call" => call(&apps, &spec, request).await,
+        "_cubebot/fetch" => super::broker::fetch(&apps, &spec, request).await,
         _ => match (&spec.command, spec.port) {
             (Some(_), Some(port)) => proxy(port, rest, request).await,
             (Some(_), None) => plain(StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
@@ -115,7 +116,7 @@ fn plain(status: StatusCode, text: &'static str) -> Response<Body> {
     full(status, "text/plain; charset=utf-8", text)
 }
 
-fn json(status: StatusCode, value: serde_json::Value) -> Response<Body> {
+pub(super) fn json(status: StatusCode, value: serde_json::Value) -> Response<Body> {
     full(status, "application/json", value.to_string())
 }
 
@@ -136,19 +137,23 @@ struct Call {
     input: serde_json::Map<String, serde_json::Value>,
 }
 
-fn refusal(status: StatusCode, error: &str) -> Response<Body> {
+pub(super) fn refusal(status: StatusCode, error: &str) -> Response<Body> {
     json(status, serde_json::json!({ "ok": false, "error": error }))
+}
+
+pub(super) fn viewer(request: &Request<Incoming>) -> Option<Uuid> {
+    request
+        .headers()
+        .get(VIEWER_ID)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| Uuid::parse_str(value).ok())
 }
 
 async fn call(apps: &Apps, spec: &AppSpec, request: Request<Incoming>) -> Response<Body> {
     if request.method() != Method::POST {
         return refusal(StatusCode::METHOD_NOT_ALLOWED, "calls are POST requests");
     }
-    let viewer = request
-        .headers()
-        .get(VIEWER_ID)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| Uuid::parse_str(value).ok());
+    let viewer = viewer(&request);
     let Ok(body) = Limited::new(request.into_body(), CALL_LIMIT)
         .collect()
         .await
@@ -332,8 +337,13 @@ mod tests {
         body: &str,
     ) -> (u16, String) {
         let mut stream = TcpStream::connect(address).await.unwrap();
+        // `rebound:` stands for a page whose name was pointed at this address.
+        let (host, headers) = match headers.strip_prefix("rebound:") {
+            Some(headers) => ("evil.test:7400", headers),
+            None => ("localhost", headers),
+        };
         let request = format!(
-            "{head} HTTP/1.1\r\nhost: app\r\n{headers}connection: close\r\ncontent-length: {}\r\n\r\n{body}",
+            "{head} HTTP/1.1\r\nhost: {host}\r\n{headers}connection: close\r\ncontent-length: {}\r\n\r\n{body}",
             body.len()
         );
         stream.write_all(request.as_bytes()).await.unwrap();
@@ -408,6 +418,37 @@ mod tests {
                 ok: false,
             }
         );
+        std::fs::remove_dir_all(sandbox.workspace()).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_fetch_a_web_page_could_forge_is_refused() {
+        let (_apps, sandbox, address) = serving(vec![spec("app", Desired::Running, &[])]).await;
+        let fetch = r#"{"url":"https://api.stripe.com/v1/refunds","headers":{"authorization":"Bearer {{vault:stripe}}"}}"#;
+        for forged in ["", "content-type: text/plain\r\n"] {
+            let (status, body) = exchange(address, "POST /app/_cubebot/fetch", forged, fetch).await;
+            assert_eq!(status, 415, "{forged}");
+            assert!(body.contains("application/json"));
+        }
+        assert_eq!(
+            send(address, "OPTIONS /app/_cubebot/fetch", "").await.0,
+            405
+        );
+        let json = "content-type: application/json; charset=utf-8\r\n";
+        let rebound = format!("rebound:{json}");
+        let (status, _) = exchange(address, "POST /app/_cubebot/fetch", &rebound, fetch).await;
+        assert_eq!(status, 403);
+        let (status, body) = exchange(address, "POST /app/_cubebot/fetch", json, fetch).await;
+        assert_eq!(status, 200);
+        assert!(body.contains("no orchestrator to ask"), "{body}");
+        let (_, body) = exchange(
+            address,
+            "POST /app/_cubebot/fetch",
+            json,
+            r#"{"url":"https://a.co/"}"#,
+        )
+        .await;
+        assert!(body.contains("name a vault secret"), "{body}");
         std::fs::remove_dir_all(sandbox.workspace()).unwrap();
     }
 

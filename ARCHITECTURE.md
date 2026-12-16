@@ -182,7 +182,7 @@ Use PostgreSQL-backed scheduling and inbox/outbox records instead of adding Redi
 
 Backups never pause work ([Backups without pauses](docs/adr/packaging.md#backups-without-pauses)): one worker sends a `pg_dump` snapshot, new shared-file blobs and each agent's workspace, streamed by the agent through the orchestrator, to an S3-compatible bucket, then writes and verifies a manifest. The credential key stays out of every backup. Restore runs only into a fresh installation, at the orchestrator's first start. Upgrades use coordinated maintenance with verified writer quiescence.
 
-Emit structured logs, metrics, and trace correlation through existing Rust instrumentation. Propose optional OpenTelemetry export and a Prometheus-compatible metrics endpoint; neither requires a bundled observability stack. Keep user-facing progress and audit records durable in PostgreSQL. Do not expose hidden model reasoning or raw credential material in diagnostic views.
+Emit structured logs, metrics, and trace correlation through existing Rust instrumentation. The orchestrator exports traces, metrics and logs over OTLP, with each agent run as a trace of its model and tool calls, and serves a Prometheus metrics endpoint ([OpenTelemetry export](docs/adr/packaging.md#opentelemetry-export)); both are off until configured, Cubebot stores none of it, and neither requires a bundled observability stack. Keep user-facing progress and audit records durable in PostgreSQL. Do not expose hidden model reasoning or raw credential material in diagnostic views.
 
 ## Consequential proposals to review
 

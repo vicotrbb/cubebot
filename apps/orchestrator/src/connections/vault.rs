@@ -10,7 +10,7 @@ use crate::{
 };
 use cubebot_protocol::{
     desktop::typable,
-    runtime::{VaultField, VaultItem, VaultKind, VaultPut},
+    runtime::{AppSecrets, VaultField, VaultItem, VaultKind, VaultPut},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -150,6 +150,8 @@ pub struct VaultImported {
 }
 
 pub const MOST_IMPORTED: usize = 5000;
+/// The most secrets one app request names; each is a read, an audit record and a decryption.
+const APP_SECRETS: usize = 16;
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct VaultSummary {
@@ -236,6 +238,13 @@ fn clip(text: &str, most: usize) -> &str {
 }
 
 pub(crate) fn host(site: &str) -> String {
+    let host = named_host(site);
+    host.strip_prefix("www.")
+        .map_or(host.clone(), str::to_owned)
+}
+
+/// The host as written, `www.` kept.
+fn named_host(site: &str) -> String {
     let site = site.trim().to_ascii_lowercase();
     let site = site
         .split_once("://")
@@ -247,7 +256,7 @@ pub(crate) fn host(site: &str) -> String {
         .next()
         .unwrap_or_default()
         .trim_end_matches('.');
-    site.strip_prefix("www.").unwrap_or(site).to_owned()
+    site.to_owned()
 }
 
 /// Same host or one's subdomain: `amazon.com.br` serves `www.amazon.com.br`, never `amazon.com`.
@@ -256,6 +265,12 @@ pub(crate) fn same_site(saved: &str, wanted: &str) -> bool {
     let under =
         |child: &str, parent: &str| parent.contains('.') && child.ends_with(&format!(".{parent}"));
     !saved.is_empty() && (saved == wanted || under(&wanted, &saved) || under(&saved, &wanted))
+}
+
+/// A secret leaves for its own host or a subdomain of it, never for a parent or a sibling.
+fn serves(saved: &str, wanted: &str) -> bool {
+    let (saved, wanted) = (named_host(saved), named_host(wanted));
+    saved.contains('.') && (saved == wanted || wanted.ends_with(&format!(".{saved}")))
 }
 
 pub fn problem(
@@ -270,10 +285,14 @@ pub fn problem(
     if !text(name) || name.contains('\0') {
         return Some("a name is 1 to 255 bytes");
     }
+    let secret_site = matches!(kind, VaultKind::Secret)
+        && site.is_some_and(|site| text(site) && named_host(site).contains('.'));
     if login != (site.is_some_and(text) && username.is_some_and(text))
-        || (!login && (site.is_some() || username.is_some()))
+        || (!login && (username.is_some() || (site.is_some() && !secret_site)))
     {
-        return Some("a login has a site and a username of 1 to 255 bytes; a secret has neither");
+        return Some(
+            "a login has a site and a username of 1 to 255 bytes; a secret has no username, and its site, when it has one, is the host apps may send it to, such as api.example.com",
+        );
     }
     if secret.is_some_and(|secret| secret.is_empty() || secret.len() > 4096) {
         return Some("a secret is 1 to 4096 bytes");
@@ -644,7 +663,8 @@ impl Connections {
         Ok(site.flatten())
     }
 
-    /// Never log the returned text.
+    /// Never log the returned text. A secret with a site goes only to that site, through apps
+    /// (`app_secrets`): typed at the desktop, the agent could read it.
     #[tracing::instrument(skip_all, fields(agent = %agent.0, item = %item))]
     pub async fn vault_fill_text(
         &self,
@@ -657,7 +677,8 @@ impl Connections {
             "
             UPDATE vault_items
             SET last_used_at=clock_timestamp()
-            WHERE id=$2 AND (kind='card')=$3 AND (agent_id=$1
+            WHERE id=$2 AND (kind='card')=$3 AND NOT (kind='secret' AND site IS NOT NULL)
+                AND (agent_id=$1
                 OR (agent_id IS NULL AND (access->>'mode' = 'all_agents'
                     OR access->'agents' @> jsonb_build_array($1::uuid))))
             RETURNING username, ciphertext, name, site, kind
@@ -697,6 +718,71 @@ impl Connections {
         let card: CardDetails = serde_json::from_str(&secret)
             .map_err(|_| IdentityError::CredentialUnavailable(None))?;
         Ok(card.field(field))
+    }
+
+    /// The secrets an app's request to `input.host` may carry, or why not. Never log them.
+    #[tracing::instrument(skip_all, fields(agent = %agent.0, app = %input.app, host = %input.host))]
+    pub async fn app_secrets(
+        &self,
+        agent: AgentId,
+        input: &AppSecrets,
+    ) -> Result<Result<Vec<String>, String>, IdentityError> {
+        if input.names.len() > APP_SECRETS {
+            return Ok(Err(format!(
+                "a request carries at most {APP_SECRETS} vault secrets"
+            )));
+        }
+        let mut secrets = Vec::with_capacity(input.names.len());
+        for name in &input.names {
+            // The agent's own item shadows an installation item of the same name.
+            let row = sqlx::query!(
+                "
+                SELECT id, ciphertext, site
+                FROM vault_items
+                WHERE kind='secret' AND name=$2 AND (agent_id=$1
+                    OR (agent_id IS NULL AND (access->>'mode' = 'all_agents'
+                        OR access->'agents' @> jsonb_build_array($1::uuid))))
+                ORDER BY agent_id IS NULL
+                LIMIT 1
+                ",
+                agent.0,
+                name,
+            )
+            .fetch_optional(&self.pool)
+            .await?;
+            let Some(row) = row else {
+                return Ok(Err(format!(
+                    "no secret named {name} is in a vault you may use; vault_list shows them"
+                )));
+            };
+            let Some(site) = row.site.filter(|site| serves(site, &input.host)) else {
+                return Ok(Err(format!(
+                    "the secret {name} is not allowed to go to this host; a person sets the secret's site in the vault"
+                )));
+            };
+            // The viewer is the runtime's word, as for app.call, so it is detail and not the actor.
+            let detail = json!({"app": input.app, "name": name, "site": site, "host": input.host, "viewer": input.viewer});
+            let event = Event::by_agent(agent.0, "vault.app_use");
+            let mut tx = self.pool.begin().await?;
+            sqlx::query!(
+                "UPDATE vault_items SET last_used_at=clock_timestamp() WHERE id=$1",
+                row.id
+            )
+            .execute(&mut *tx)
+            .await?;
+            record(&mut *tx, &event.on(row.id).detail(detail)).await?;
+            let context = sealing_context(&mut *tx, "vault", row.id).await?;
+            tx.commit().await?;
+            let secret = self
+                .credentials
+                .decrypt(&row.ciphertext, &context)
+                .map_err(|error| IdentityError::CredentialUnavailable(Some(error.into())))?;
+            // Only the UTF-8 position survives; FromUtf8Error would keep the decrypted bytes.
+            secrets.push(String::from_utf8(secret).map_err(|error| {
+                IdentityError::CredentialUnavailable(Some(error.utf8_error().into()))
+            })?);
+        }
+        Ok(Ok(secrets))
     }
 
     #[tracing::instrument(skip_all, fields(agent = %agent.0))]
@@ -850,6 +936,26 @@ mod tests {
     }
 
     #[test]
+    fn a_secret_goes_to_its_host_and_subdomains_only() {
+        for host in [
+            "stripe.com",
+            "api.stripe.com",
+            "API.Stripe.com",
+            "www.stripe.com",
+        ] {
+            assert!(serves("https://stripe.com/", host), "{host}");
+        }
+        for host in ["evilstripe.com", "stripe.com.evil.io", "com", ""] {
+            assert!(!serves("stripe.com", host), "{host}");
+        }
+        assert!(!serves("api.stripe.com", "stripe.com"));
+        assert!(!serves("www.stripe.com", "stripe.com"));
+        assert!(!serves("www.stripe.com", "api.stripe.com"));
+        assert!(!serves("api.stripe.com", "files.stripe.com"));
+        assert!(!serves("com", "stripe.com"));
+    }
+
+    #[test]
     fn items_the_desktop_cannot_fill_are_refused() {
         let login = |username: &str, secret: &str| {
             problem(
@@ -869,6 +975,18 @@ mod tests {
         assert!(login("octocat", "tab\there").is_some());
         assert!(login("octo\ncat", "secret").is_some());
         assert!(problem(VaultKind::Secret, "key", Some("x"), None, Some("s")).is_some());
+        let sited = |site| problem(VaultKind::Secret, "key", Some(site), None, Some("s"));
+        assert_eq!(sited("api.stripe.com"), None);
+        assert!(
+            problem(
+                VaultKind::Secret,
+                "key",
+                Some("a.co"),
+                Some("me"),
+                Some("s")
+            )
+            .is_some()
+        );
         assert!(problem(VaultKind::Login, "key", Some("x"), None, Some("s")).is_some());
         assert_eq!(
             problem(VaultKind::Secret, "API key", None, None, Some("abc")),
