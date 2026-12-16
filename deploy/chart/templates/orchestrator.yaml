@@ -66,6 +66,10 @@ spec:
               containerPort: 8080
             - name: control
               containerPort: 8443
+            {{- if .Values.telemetry.prometheus.enabled }}
+            - name: metrics
+              containerPort: 9464
+            {{- end }}
           env:
             - name: CUBEBOT_BIND_ADDR
               value: 0.0.0.0:8080
@@ -178,6 +182,39 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.uid
+            {{- with .Values.telemetry }}
+            {{- if or .otlp.endpoint .prometheus.enabled }}
+            - name: CUBEBOT_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: {{ printf "k8s.namespace.name=$(CUBEBOT_POD_NAMESPACE),k8s.pod.name=$(CUBEBOT_POD_NAME),k8s.pod.uid=$(CUBEBOT_POD_UID),k8s.node.name=$(CUBEBOT_NODE_NAME),k8s.deployment.name=orchestrator%s" (empty .resourceAttributes | ternary "" (printf ",%s" .resourceAttributes)) | quote }}
+            {{- end }}
+            {{- if .otlp.endpoint }}
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .otlp.endpoint | quote }}
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: http/protobuf
+            {{- with .otlp.existingSecret }}
+            - name: OTEL_EXPORTER_OTLP_HEADERS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: headers
+            {{- end }}
+            {{- if ne (toString .otlp.sampleRatio) "" }}
+            - name: OTEL_TRACES_SAMPLER
+              value: parentbased_traceidratio
+            - name: OTEL_TRACES_SAMPLER_ARG
+              value: {{ .otlp.sampleRatio | quote }}
+            {{- end }}
+            {{- end }}
+            {{- if .prometheus.enabled }}
+            - name: CUBEBOT_METRICS_BIND_ADDR
+              value: 0.0.0.0:9464
+            {{- end }}
+            {{- end }}
           # Migrations and proof that the previous orchestrator stopped run before it serves.
           startupProbe:
             httpGet:
@@ -311,3 +348,40 @@ spec:
     - name: control
       port: 8443
       targetPort: control
+{{- if .Values.telemetry.prometheus.enabled }}
+---
+# Prometheus scrapes the orchestrator here; the port serves nothing else.
+apiVersion: v1
+kind: Service
+metadata:
+  name: orchestrator-metrics
+  labels:
+    {{- include "cubebot.labels" . | nindent 4 }}
+    app: orchestrator-metrics
+spec:
+  selector:
+    app: orchestrator
+  ports:
+    - name: metrics
+      port: 9464
+      targetPort: metrics
+{{- if .Values.telemetry.prometheus.serviceMonitor.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: orchestrator
+  labels:
+    {{- include "cubebot.labels" . | nindent 4 }}
+    {{- with .Values.telemetry.prometheus.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      app: orchestrator-metrics
+  endpoints:
+    - port: metrics
+      interval: {{ .Values.telemetry.prometheus.serviceMonitor.interval }}
+{{- end }}
+{{- end }}

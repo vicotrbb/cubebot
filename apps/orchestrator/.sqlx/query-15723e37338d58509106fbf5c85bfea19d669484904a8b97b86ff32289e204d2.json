@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT a.id AS agent, a.name, t.message, t.provider, t.model,\n            (extract(epoch FROM COALESCE(t.claimed_at, t.created_at)) * 1000000)::bigint AS \"started!\"\n        FROM chat_turns t\n        JOIN conversations c ON c.id=t.conversation_id\n        JOIN agents a ON a.id=c.agent_id\n        WHERE t.id=$1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "agent",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "message",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "provider",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "model",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "started!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "15723e37338d58509106fbf5c85bfea19d669484904a8b97b86ff32289e204d2"
+}

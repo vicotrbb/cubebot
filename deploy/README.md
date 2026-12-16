@@ -82,6 +82,17 @@ The orchestrator and the web console meet the `restricted` Pod Security profile:
 
 The chart no longer takes `controlOrigin` or `controlCA`; drop them from your values. Upgrade to a 0.7 chart first and let every running agent drain and restart once onto the control port, keeping its workspace: later charts no longer let agents started before reach the orchestrator through the ingress, and `sandbox.networkPolicy.ingressController` is gone. The orchestrator, the web console and PostgreSQL each restart once.
 
+### Telemetry
+
+Cubebot exports OpenTelemetry and keeps none of it ([OpenTelemetry export](../docs/adr/packaging.md#opentelemetry-export)). Everything is off until you set it.
+
+- **Push to a collector.** Set `telemetry.otlp.endpoint` to your collector's OTLP/HTTP address, such as `http://otel-collector.observability:4318`. The orchestrator sends traces (API requests, and each agent run with its model and tool calls), its logs with their trace ids, and metrics. The chart labels them with the pod, node, namespace and deployment; add your own with `telemetry.resourceAttributes`. For a hosted backend, put its headers in a Secret's `headers` key (`Authorization=Bearer%20<token>`) and name it in `telemetry.otlp.existingSecret`. `telemetry.otlp.sampleRatio` keeps a share of traces. Only OTLP over HTTP is spoken, not gRPC, so use the collector's 4318 port.
+- **Scrape with Prometheus.** `telemetry.prometheus.enabled` serves `/metrics` on port 9464 of the `orchestrator-metrics` Service; `telemetry.prometheus.serviceMonitor.enabled` adds a ServiceMonitor for the Prometheus Operator, with `labels` for the ones your Prometheus selects by. The orchestrator's NetworkPolicy opens that port to the cluster.
+- **Conversations leave with the traces.** Agent-run spans carry the person's message, the reply and each tool's arguments and output. Send them only to a backend you would trust with the conversations themselves. Vault secrets are never in them.
+- **Docker Compose.** Put the same standard variables in `~/.cubebot/.env`: `OTEL_EXPORTER_OTLP_ENDPOINT`, and when needed `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_RESOURCE_ATTRIBUTES`, `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG`. `CUBEBOT_METRICS_BIND_ADDR=0.0.0.0:9464` serves `/metrics` to containers on the installation's network.
+
+The metrics are `http.server.request.duration`, the `gen_ai.client.inference.usage.*` token counters by provider, model and agent, `cubebot.usage.cost`, `cubebot.tool.duration` and `cubebot.agent.run.duration`; Prometheus shows them with underscores and unit suffixes, such as `gen_ai_client_inference_usage_input_tokens_total`.
+
 ### Operations
 
 - **A node that dies with the orchestrator.** A new orchestrator starts only after Kubernetes proves the old one stopped, so a pod on an unreachable node stays `Terminating` and the new one waits. Once you are sure the node is gone (powered off or deleted), `kubectl -n cubebot delete pod <old orchestrator pod> --force --grace-period=0`; a force delete while the old one still runs breaks the one-orchestrator guarantee.

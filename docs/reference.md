@@ -182,6 +182,14 @@ Each agent has one memory pool in `memories`, with every revision in `memory_rev
 - Agents: `GET /api/runtime/files` (`parent`, `shared`), `POST /api/runtime/files`, `GET /api/runtime/files/{file}/content` and `POST /api/runtime/files/{file}/shares` (one share), behind the tools `files_list`, `files_put` (a workspace file read as the tool user, the call id as `request_id`), `files_get` (written as the tool user, replacing the file only once complete) and `files_share`.
 - The console's Files page lists your files and what is shared with you, uploads by picking or dropping files, downloads, renames, moves by dragging onto a folder or breadcrumb, deletes, and edits shares.
 
+### Telemetry
+
+[OpenTelemetry export](adr/packaging.md#opentelemetry-export); operators start from [deploy/README.md](../deploy/README.md#telemetry).
+
+- **Settings.** The standard `OTEL_EXPORTER_OTLP_ENDPOINT` (or `OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_ENDPOINT`), `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_TIMEOUT`, `OTEL_SERVICE_NAME` (`cubebot-orchestrator`), `OTEL_RESOURCE_ATTRIBUTES`, `OTEL_TRACES_SAMPLER` (`always_on`, `always_off`, `traceidratio` and their `parentbased_` forms) with `OTEL_TRACES_SAMPLER_ARG`, `OTEL_{TRACES,METRICS,LOGS}_EXPORTER=none`, `OTEL_SDK_DISABLED=true` and the SDK's batch and interval variables. `CUBEBOT_METRICS_BIND_ADDR` (such as `0.0.0.0:9464`) serves `/metrics`. An empty variable is unset; `OTEL_EXPORTER_OTLP_PROTOCOL=grpc` stops the start.
+- **Code.** `apps/orchestrator/src/operations/telemetry`: `mod.rs` builds the exporters, the log bridge, the sampler that starts a trace only at a request or an agent run, and the metrics listener; `runs.rs` turns a finished run's `turn_events` into the `invoke_agent`, `chat` and `execute_tool` spans and the token, cost and duration metrics. The request span is `api::traced`.
+- **Trying it.** Run a collector with a `debug` exporter (`otel/opentelemetry-collector`, OTLP/HTTP on 4318), start the orchestrator with `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318`, and make a request.
+
 ### Backups
 
 [Backups without pauses](adr/packaging.md#backups-without-pauses) and [Cubebot-coordinated backup and restore workflows](adr/packaging.md#cubebot-coordinated-backup-and-restore-workflows); operators start from [deploy/README.md](../deploy/README.md#backup-and-restore).

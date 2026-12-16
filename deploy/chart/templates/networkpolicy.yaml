@@ -71,6 +71,11 @@ spec:
     - ports:
         - protocol: TCP
           port: 8080
+        {{- if .Values.telemetry.prometheus.enabled }}
+        # Prometheus, wherever it runs.
+        - protocol: TCP
+          port: 9464
+        {{- end }}
     - from:
         - podSelector:
             matchExpressions:

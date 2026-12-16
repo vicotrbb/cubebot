@@ -6,16 +6,8 @@ use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
-    let log_directives = match std::env::var("RUST_LOG") {
-        Ok(value) => value,
-        Err(std::env::VarError::NotPresent) => "info".to_owned(),
-        Err(error) => return Err(error.into()),
-    };
-    let filter = EnvFilter::try_new(log_directives)?;
-    tracing_subscriber::fmt()
-        .json()
-        .with_env_filter(filter)
-        .try_init()?;
+    let telemetry = cubebot_orchestrator::operations::telemetry::init(log_filter()?)?;
+    telemetry.serve_metrics().await?;
 
     let address: SocketAddr = match std::env::var("CUBEBOT_BIND_ADDR") {
         Ok(value) => value.parse()?,
@@ -26,7 +18,18 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let address = listener.local_addr()?;
     let listening = listening(listener)?;
     let control = control_listener().await?;
-    run(listening, control, address).await
+    let ran = run(listening, control, address).await;
+    telemetry.shutdown().await;
+    ran
+}
+
+fn log_filter() -> Result<EnvFilter, Box<dyn Error + Send + Sync>> {
+    let directives = match std::env::var("RUST_LOG") {
+        Ok(value) => value,
+        Err(std::env::VarError::NotPresent) => "info".to_owned(),
+        Err(error) => return Err(error.into()),
+    };
+    Ok(EnvFilter::try_new(directives)?)
 }
 
 struct Failure {

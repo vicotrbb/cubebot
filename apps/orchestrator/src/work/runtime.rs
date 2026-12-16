@@ -86,7 +86,8 @@ impl Work {
         sqlx::query!(
             "
             UPDATE chat_turns
-            SET status='running', attempt_id=$2, error=NULL, provider=$3, model=$4
+            SET status='running', attempt_id=$2, error=NULL, provider=$3, model=$4,
+                claimed_at=clock_timestamp()
             WHERE id=$1
             ",
             turn,
@@ -200,6 +201,7 @@ impl Work {
             failed(&mut tx, turn, "invalid_event").await?;
         }
         tx.commit().await?;
+        crate::operations::telemetry::runs::recorded(&self.pool, turn, sequence, event, accepted);
         Ok(owned && matches!(status.as_str(), "running" | "cancelled" | "failed"))
     }
 

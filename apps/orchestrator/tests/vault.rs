@@ -181,6 +181,14 @@ async fn a_fill_types_the_secret_without_it_reaching_the_ledger_or_records() {
     for secret in [PASSWORD, MADE] {
         assert!(!ledger.contains(secret), "{ledger}");
     }
+    let exported = exported_run(&f.pool, agent).await;
+    for span in ["execute_tool vault_list", "execute_tool vault_put", "chat "] {
+        assert!(exported.contains(span), "{span} in {exported}");
+    }
+    assert!(exported.contains("invoke_agent ") && exported.contains("Filled and saved."));
+    for secret in [PASSWORD, MADE] {
+        assert!(!exported.contains(secret), "{exported}");
+    }
     let records: Vec<String> = sqlx::query_scalar!(
         r#"
         SELECT to_jsonb(s)::text AS "record!"
@@ -264,6 +272,27 @@ async fn concurrent_saves_of_one_new_name_keep_one_item() {
     .unwrap();
     assert_eq!(items, 1);
     f.task.abort();
+}
+
+/// The run's telemetry as the collector would get it, read from the ledger like the export.
+async fn exported_run(pool: &sqlx::PgPool, agent: Uuid) -> String {
+    use cubebot_orchestrator::operations::telemetry::runs;
+    use opentelemetry::trace::TracerProvider;
+    use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
+    let (turn, last): (Uuid, i64) = sqlx::query_as(
+        "SELECT e.turn_id, max(e.sequence) FROM turn_events e JOIN chat_turns t ON t.id=e.turn_id WHERE t.conversation_id=$1 GROUP BY e.turn_id",
+    )
+    .bind(agent)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let run = runs::read(pool, turn, last).await.unwrap().unwrap();
+    let exporter = InMemorySpanExporter::default();
+    let provider = SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    runs::emit(&provider.tracer("test"), &run);
+    format!("{:?}", exporter.get_finished_spans().unwrap())
 }
 
 async fn settled(
