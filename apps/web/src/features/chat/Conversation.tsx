@@ -7,12 +7,13 @@ import {
   Repeat,
   Video,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, failure, ok, type Turn } from '../../api/client'
 import type { AgentSummary } from '../../api/types'
 import { Cube, moodOf } from '../../components/Cube'
 import { PersonAvatar } from '../../components/PersonAvatar'
 import { Alert, Skeleton } from '../../components/primitives'
+import { ToLatest } from './ToLatest'
 import { useFollowEnd } from './useFollowEnd'
 import { CallMessage } from '../call/CallMessage'
 import { MeetingMessage } from '../meetings/MeetingMessage'
@@ -49,27 +50,20 @@ export function Conversation({
 } & ReturnType<typeof useConversation>) {
   const id = agent.id
   const [shown, setShown] = useState(PAGE)
-  const scroller = useRef<HTMLDivElement>(null)
-  const pinned = useRef(true)
-  useFollowEnd(scroller, pinned)
+  const { scroller, away, onScroll, toEnd, follow, unpin } = useFollowEnd()
   const visible = turns.slice(Math.max(0, turns.length - shown))
   const last = turns.at(-1)
-  useEffect(() => {
-    const element = scroller.current
-    if (element && pinned.current) element.scrollTop = element.scrollHeight
-  }, [turns.length, streaming, last?.status, loaded])
+  useEffect(follow, [follow, turns.length, streaming, last?.status, loaded])
   return (
     <section className="conversation" aria-label="Conversation">
       <div
         ref={scroller}
         className="transcript"
+        // The router carries a scroller's position to the next page's element of the same name; a transcript shown from memory would open where the last one stood.
+        data-scroll-restoration-id={`conversation-${id}`}
         tabIndex={0}
         aria-label="Message history"
-        onScroll={(event) => {
-          const element = event.currentTarget
-          pinned.current =
-            element.scrollHeight - element.scrollTop - element.clientHeight < 80
-        }}
+        onScroll={onScroll}
       >
         {!loaded && (
           <div
@@ -95,7 +89,7 @@ export function Conversation({
             type="button"
             className="btn btn--sm transcript__earlier"
             onClick={() => {
-              pinned.current = false
+              unpin()
               setShown((count) => count + PAGE)
             }}
           >
@@ -151,6 +145,7 @@ export function Conversation({
             />
           ),
         )}
+        <ToLatest away={away} onClick={toEnd} />
       </div>
       <Alert>{readError}</Alert>
       {canSend ? (

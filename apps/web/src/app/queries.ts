@@ -7,6 +7,7 @@ import {
 import type { components } from '../api/schema'
 import type { Client } from 'openapi-fetch'
 import { agents as listAgents, api, ApiError, ok } from '../api/client'
+import { forgetOpened } from './opened'
 import { forgetPush } from './push'
 import type { paths } from '../api/schema'
 import type {
@@ -239,6 +240,7 @@ export async function signOut() {
   } finally {
     queryClient.setQueryData(keys.session, null)
     queryClient.clear()
+    forgetOpened()
   }
 }
 

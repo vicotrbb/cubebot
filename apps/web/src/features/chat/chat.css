@@ -23,6 +23,39 @@
   align-self: center;
   margin: 4px 0 12px;
 }
+/* A zero-height row stuck to the bottom edge, so showing the button never moves the messages. */
+.transcript__latest {
+  position: sticky;
+  bottom: 8px;
+  z-index: 1;
+  height: 0;
+  /* Cancels the transcript's gap, which this empty row would otherwise add under the last message. */
+  margin-top: -4px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  visibility: hidden;
+  opacity: 0;
+  translate: 0 6px;
+  transition:
+    opacity var(--quick) var(--settle),
+    translate var(--quick) var(--settle),
+    visibility 0s var(--quick);
+}
+.transcript__latest[data-away='true'] {
+  visibility: visible;
+  opacity: 1;
+  translate: 0;
+  transition-delay: 0s;
+}
+.transcript__latest .btn {
+  flex: none;
+  border-radius: 999px;
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 -2px 0 var(--edge),
+    var(--lift);
+}
 
 .exchange {
   display: grid;
