@@ -417,6 +417,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_fetch_a_web_page_could_forge_is_refused() {
+        let (_apps, sandbox, address) = serving(vec![spec("app", Desired::Running, &[])]).await;
+        let fetch = r#"{"url":"https://api.stripe.com/v1/refunds","headers":{"authorization":"Bearer {{vault:stripe}}"}}"#;
+        for forged in ["", "content-type: text/plain\r\n"] {
+            let (status, body) = exchange(address, "POST /app/_cubebot/fetch", forged, fetch).await;
+            assert_eq!(status, 415, "{forged}");
+            assert!(body.contains("application/json"));
+        }
+        assert_eq!(
+            send(address, "OPTIONS /app/_cubebot/fetch", "").await.0,
+            405
+        );
+        let json = "content-type: application/json; charset=utf-8\r\n";
+        let (status, body) = exchange(address, "POST /app/_cubebot/fetch", json, fetch).await;
+        assert_eq!(status, 200);
+        assert!(body.contains("no orchestrator to ask"), "{body}");
+        let (_, body) = exchange(
+            address,
+            "POST /app/_cubebot/fetch",
+            json,
+            r#"{"url":"https://a.co/"}"#,
+        )
+        .await;
+        assert!(body.contains("name a vault secret"), "{body}");
+        std::fs::remove_dir_all(sandbox.workspace()).unwrap();
+    }
+
+    #[tokio::test]
     async fn stopped_apps_answer_503() {
         let (apps, sandbox, address) = serving(vec![spec("app", Desired::Stopped, &[])]).await;
         assert_eq!(

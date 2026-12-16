@@ -54,7 +54,7 @@ const balance = await response.json()
 - `vault_list` shows the secrets you may use, with each one's site. A secret without a site cannot be sent; ask the person to add the site in the vault, and never ask them for the key itself.
 - The address must be `https`. Redirects are not followed: you get the 3xx and decide.
 - For Basic authentication put the secret in the address, `https://user:{{vault:name}}@api.example.com/`.
-- A backend calls the same thing with `POST http://127.0.0.1:7400/{slug}/_cubebot/fetch` and a JSON body `{ "url", "method", "headers", "body" }`. The answer is `{ "ok": true, "status", "headers", "body" }`, with `base64` instead of `body` when it is not text, or `{ "ok": false, "error" }`.
+- A backend calls the same thing with `POST http://127.0.0.1:7400/{slug}/_cubebot/fetch`, the header `content-type: application/json` and a JSON body `{ "url", "method", "headers", "body" }`. The answer is `{ "ok": true, "status", "headers", "body" }`, with `base64` instead of `body` when it is not text, or `{ "ok": false, "error" }`.
 - The request is at most 1 MiB and the answer 8 MiB. Never copy a key into a file, an environment variable or the app's code.
 
 Other kit functions:

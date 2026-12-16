@@ -31,7 +31,9 @@ use std::{
     time::Duration,
 };
 use tracing_opentelemetry::OpenTelemetrySpanExt;
-use tracing_subscriber::{EnvFilter, Layer, filter::filter_fn, layer::SubscriberExt};
+use tracing_subscriber::{
+    EnvFilter, Layer, filter::filter_fn, layer::SubscriberExt, util::SubscriberInitExt,
+};
 
 type Failure = Box<dyn Error + Send + Sync>;
 
@@ -182,12 +184,13 @@ pub fn init(filter: EnvFilter) -> Result<Telemetry, Failure> {
     let logs = logger
         .as_ref()
         .map(|provider| OpenTelemetryTracingBridge::new(provider).with_filter(filter_fn(own)));
-    let subscriber = tracing_subscriber::registry()
+    // try_init also routes the `log` crate's records here, which libraries such as rustls use.
+    tracing_subscriber::registry()
         .with(filter)
         .with(tracing_subscriber::fmt::layer().json())
         .with(spans)
-        .with(logs);
-    tracing::subscriber::set_global_default(subscriber)?;
+        .with(logs)
+        .try_init()?;
     if let Some(provider) = &tracer {
         global::set_tracer_provider(provider.clone());
         global::set_text_map_propagator(TraceContextPropagator::new());

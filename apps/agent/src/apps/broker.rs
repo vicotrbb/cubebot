@@ -8,7 +8,7 @@ use super::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use cubebot_protocol::{apps::AppSpec, runtime::AppSecrets};
 use http_body_util::{BodyExt, Limited};
-use hyper::{Method, Request, Response, StatusCode, body::Incoming};
+use hyper::{Method, Request, Response, StatusCode, body::Incoming, header::CONTENT_TYPE};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Value, json as value};
 use std::{collections::BTreeMap, time::Duration};
@@ -121,6 +121,20 @@ pub(super) async fn fetch(
 ) -> Response<Body> {
     if request.method() != Method::POST {
         return refusal(StatusCode::METHOD_NOT_ALLOWED, "fetches are POST requests");
+    }
+    // A page open in the agent's browser can post plain text to this port unasked, and so spend a
+    // secret at its site; JSON needs a preflight this server never grants.
+    let kind = request.headers().get(CONTENT_TYPE);
+    let kind = kind.and_then(|kind| kind.to_str().ok()).unwrap_or_default();
+    if !kind
+        .trim_start()
+        .to_ascii_lowercase()
+        .starts_with("application/json")
+    {
+        return refusal(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "send the request with content-type application/json",
+        );
     }
     let viewer = viewer(&request);
     let Ok(body) = Limited::new(request.into_body(), REQUEST_LIMIT)
