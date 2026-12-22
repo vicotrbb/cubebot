@@ -69,7 +69,7 @@ impl Work {
         after: i64,
     ) -> Result<BroadcastFeed, IdentityError> {
         let mut tx = self.pool.begin().await?;
-        crate::identity::administrator(&mut *tx, actor.id).await?;
+        crate::identity::overseer(&mut *tx, actor.id).await?;
         let mut messages: Vec<BroadcastMessage> = sqlx::query_as!(
             Row,
             r#"
@@ -94,7 +94,7 @@ impl Work {
         .into_iter()
         .map(BroadcastMessage::from)
         .collect();
-        attach(&mut tx, &mut messages).await?;
+        attach(&mut tx, actor, &mut messages).await?;
         let read_sequence = sqlx::query_scalar!(
             "
             SELECT sequence
@@ -115,7 +115,7 @@ impl Work {
     }
 
     pub async fn broadcast_sequence(&self, actor: &Actor) -> Result<Option<i64>, IdentityError> {
-        if !actor.administrator {
+        if !actor.administrator && actor.role != crate::identity::Role::Auditor {
             return Ok(None);
         }
         Ok(
@@ -146,7 +146,7 @@ impl Work {
                 id
             }
         };
-        let message = one(&mut tx, id).await?;
+        let message = one(&mut tx, actor, id).await?;
         tx.commit().await?;
         Ok(message)
     }
@@ -199,7 +199,7 @@ impl Work {
         sequence: i64,
     ) -> Result<super::ReadCursor, IdentityError> {
         let mut tx = self.pool.begin().await?;
-        crate::identity::administrator(&mut *tx, actor.id).await?;
+        crate::identity::overseer(&mut *tx, actor.id).await?;
         let cursor =
             super::cursors::store(&mut tx, actor, "broadcast", Uuid::nil(), sequence).await?;
         tx.commit().await?;
@@ -364,6 +364,7 @@ async fn deliver(
 
 async fn one(
     tx: &mut Transaction<'_, Postgres>,
+    actor: &Actor,
     id: Uuid,
 ) -> Result<BroadcastMessage, IdentityError> {
     let row = sqlx::query_as!(
@@ -381,13 +382,15 @@ async fn one(
     .fetch_one(&mut **tx)
     .await?;
     let mut messages = [BroadcastMessage::from(row)];
-    attach(tx, &mut messages).await?;
+    attach(tx, actor, &mut messages).await?;
     let [message] = messages;
     Ok(message)
 }
 
+/// Every agent answers in its own conversation, so its reply shows only to those who may read it.
 async fn attach(
     tx: &mut Transaction<'_, Postgres>,
+    actor: &Actor,
     messages: &mut [BroadcastMessage],
 ) -> Result<(), IdentityError> {
     let ids: Vec<Uuid> = messages.iter().map(|message| message.id).collect();
@@ -399,9 +402,11 @@ async fn attach(
         FROM chat_turns t
         JOIN agents a ON a.id=t.conversation_id
         WHERE t.broadcast_id=ANY($1)
+          AND EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=$2 AND p.scope_kind='conversation' AND p.scope_id=t.conversation_id AND p.capability='conversation.read')
         ORDER BY a.name, t.sequence
         "#,
         &ids,
+        actor.id,
     )
     .fetch_all(&mut **tx)
     .await?;

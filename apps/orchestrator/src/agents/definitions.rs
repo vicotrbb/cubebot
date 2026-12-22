@@ -97,13 +97,13 @@ pub enum Accessory {
 }
 
 /// What the caller may know about an agent: everyone holding any capability on it sees it,
-/// with their own capabilities; administrators see every agent with every capability.
+/// with their own capabilities, and administrators see every agent, without capabilities on others'.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct Agent {
     pub id: AgentId,
     pub name: String,
     pub title: String,
-    /// `None` without `agent_manage`.
+    /// `None` without `agent_manage`; auditors read them too.
     pub instructions: Option<String>,
     pub revision: i64,
     pub instructions_revision: i64,
@@ -132,6 +132,9 @@ pub struct Agent {
     /// The caller owns the agent or was given Manage on it, which being an administrator is not:
     /// their own accounts, MCP servers and vault items may serve it.
     pub manages: bool,
+    /// The caller sees its status, usage and cost, and starts, stops or retires it: they manage it
+    /// or are an administrator, who otherwise sees nothing it says or keeps.
+    pub operates: bool,
     #[schema(value_type = Avatar)]
     pub avatar: sqlx::types::Json<Avatar>,
     /// `None` inherits the installation's speech settings.
@@ -267,7 +270,7 @@ impl Agents {
             Agent,
             r#"
         SELECT g.id AS "id: AgentId", g.name, g.title,
-               CASE WHEN 'agent_manage' = ANY(c.names) THEN g.instructions END AS instructions,
+               CASE WHEN a.role = 'auditor' OR 'agent_manage' = ANY(c.names) THEN g.instructions END AS instructions,
                g.revision, g.instructions_revision, g.desired_state,
                g.idle_policy AS "idle_policy: IdlePolicy", g.restart_generation,
                g.idle_delay_seconds, g.dreaming_model, g.task_lanes, g.broadcast, g.knowledge_base, g.creates,
@@ -308,6 +311,7 @@ impl Agents {
                    ELSE 'idle'
                END AS "activity!",
                c.names AS "capabilities!",
+               (a.role = 'administrator' OR 'agent_manage' = ANY(c.names)) AS "operates!",
                personal_usable(a.id, g.id) AS "manages!",
                g.avatar AS "avatar: sqlx::types::Json<Avatar>",
                g.stt_provider AS "stt_provider: crate::speech::Provider",
@@ -330,14 +334,14 @@ impl Agents {
                    WHERE h.agent_id = g.id
                      AND h.status = 'pending'
                ) AS "pending_login!",
-               (SELECT count(*) FROM creation_requests q WHERE q.agent_id = g.id AND q.status = 'pending')
+               CASE WHEN cardinality(c.names) > 0 THEN (SELECT count(*) FROM creation_requests q WHERE q.agent_id = g.id AND q.status = 'pending')
                    + (SELECT count(*) FROM card_fills f JOIN vault_items v ON v.id = f.item_id
                        WHERE f.agent_id = g.id AND f.status = 'pending' AND (NOT v.personal OR v.created_by = a.id))
                    + (SELECT count(*) FROM connection_actions x WHERE x.agent_id = g.id AND x.status = 'pending')
-                   AS "pending_creations!",
+                   ELSE 0 END AS "pending_creations!",
                CASE WHEN 'conversation_read' = ANY(c.names) THEN tool.name END AS "current_tool?",
                CASE WHEN 'conversation_read' = ANY(c.names) THEN tool.target END AS "current_target?",
-               COALESCE((SELECT max(t.sequence) FROM chat_turns t WHERE t.conversation_id = g.id AND t.room_message_id IS NULL AND NOT t.quiet AND NOT (t.meeting_summary AND COALESCE(t.response, '') = '')), 0)
+               COALESCE((SELECT max(t.sequence) FROM chat_turns t WHERE t.conversation_id = g.id AND t.room_message_id IS NULL AND cardinality(c.names) > 0 AND NOT t.quiet AND NOT (t.meeting_summary AND COALESCE(t.response, '') = '')), 0)
                    AS "last_sequence!",
                COALESCE((
                    SELECT r.sequence
@@ -349,19 +353,11 @@ impl Agents {
         FROM agents g
         JOIN human_accounts a ON a.id = $1 AND a.active
         CROSS JOIN LATERAL (
-            SELECT CASE
-                WHEN a.role = 'administrator' THEN ARRAY[
-                    'agent_manage', 'conversation_read', 'conversation_send', 'memory_read',
-                    'memory_edit', 'workspace_read', 'workspace_write', 'browser_view',
-                    'browser_control']
-                ELSE COALESCE((
-                    SELECT array_agg(DISTINCT replace(p.capability, '.', '_'))
-                    FROM effective_human_grants p
-                    WHERE p.actor_id = a.id
-                      AND p.scope_id = g.id
-                      AND p.scope_kind IN ('agent', 'conversation')
-                ), '{}')
-            END AS names
+            SELECT COALESCE(array_agg(DISTINCT replace(p.capability, '.', '_')), '{}') AS names
+            FROM effective_human_grants p
+            WHERE p.actor_id = a.id
+              AND p.scope_id = g.id
+              AND p.scope_kind IN ('agent', 'conversation')
         ) c
         LEFT JOIN LATERAL (
             -- The latest step of the running turn: a result means the tool has finished.
@@ -380,7 +376,7 @@ impl Agents {
         ) tool ON true
         WHERE ($2::uuid IS NULL OR g.id > $2)
           AND ($3::uuid IS NULL OR g.id = $3)
-          AND cardinality(c.names) > 0
+          AND (a.role = 'administrator' OR cardinality(c.names) > 0)
         ORDER BY g.id
         LIMIT $4
         "#,

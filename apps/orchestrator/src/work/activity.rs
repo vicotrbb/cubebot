@@ -8,7 +8,7 @@ use uuid::Uuid;
 pub struct ActivityItem {
     /// `watchdog`, `approval_pending`, `attention`, `login_pending`, `turn_waiting`, `turn_failed`,
     /// `invitation_pending`, `connection_paused`, `dream_published_skill`, `agent_published_skill`,
-    /// `recording_ready` or `recording_failed`.
+    /// `sign_in_reset`, `recording_ready` or `recording_failed`.
     pub kind: String,
     pub agent: Option<Uuid>,
     pub room: Option<Uuid>,
@@ -16,6 +16,8 @@ pub struct ActivityItem {
     pub task: Option<Uuid>,
     pub turn: Option<Uuid>,
     pub meeting: Option<Uuid>,
+    /// The card payment an `approval_pending` item asks the caller to approve or decline.
+    pub card: Option<Uuid>,
     /// RFC 3339.
     pub at: String,
     pub text: String,
@@ -41,16 +43,16 @@ impl Work {
             r#"
             SELECT i.kind AS "kind!", i.agent AS "agent?", i.room AS "room?",
                    (SELECT k.id FROM tasks k WHERE k.room_id=i.room) AS "task?", i.turn AS "turn?",
-                   (to_jsonb(i.at) #>> '{}') AS "at!", i.text AS "text!", i.meeting AS "meeting?",
+                   (to_jsonb(i.at) #>> '{}') AS "at!", i.text AS "text!", i.meeting AS "meeting?", i.card AS "card?",
                    i.at > COALESCE(a.activity_read_at, '-infinity') AS "unread!"
             FROM human_accounts a
             CROSS JOIN LATERAL (
                 SELECT 'login_pending' AS kind, g.id AS agent, NULL::uuid AS room, h.turn_id AS turn,
-                       h.created_at AS at, format('Asks you to log in on %s', h.site) AS text, NULL::uuid AS meeting
+                       h.created_at AS at, format('Asks you to log in on %s', h.site) AS text, NULL::uuid AS meeting, NULL::uuid AS card
                 FROM login_handoffs h
                 JOIN agents g ON g.id=h.agent_id
                 WHERE h.status='pending'
-                  AND (a.role='administrator' OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_id=g.id AND p.scope_kind IN ('agent','conversation')))
+                  AND EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_id=g.id AND p.scope_kind IN ('agent','conversation'))
                 UNION ALL
                 SELECT CASE t.status WHEN 'waiting' THEN 'turn_waiting' WHEN 'failed' THEN 'turn_failed' ELSE 'attention' END,
                        g.id, m.room_id, t.id, t.status_at,
@@ -59,52 +61,53 @@ impl Work {
                            WHEN t.error='budget_exhausted' THEN 'Spent its budget; work is paused'
                            WHEN t.status='waiting' THEN 'Stopped and waits for you to retry'
                            ELSE format('Failed: %s', left(COALESCE(t.error, ''), 200))
-                       END, NULL
+                       END, NULL, NULL
                 FROM chat_turns t
                 JOIN agents g ON g.id=t.conversation_id
                 LEFT JOIN room_messages m ON m.id=t.room_message_id
                 LEFT JOIN tasks k ON k.room_id=m.room_id
                 WHERE (t.status IN ('waiting','failed') OR (t.attention IS NOT NULL AND t.attention_settled_at IS NULL AND t.status<>'cancelled'))
-                  AND (a.role='administrator' OR k.created_by=a.id OR (k.id IS NULL AND EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='conversation' AND p.scope_id=g.id AND p.capability='conversation.read')
+                  AND (k.created_by=a.id OR (k.id IS NULL AND EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='conversation' AND p.scope_id=g.id AND p.capability='conversation.read')
                       AND (m.room_id IS NULL OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='room' AND p.scope_id=m.room_id AND p.capability='conversation.read'))))
                 UNION ALL
                 SELECT 'approval_pending', g.id, NULL, q.turn_id, q.created_at,
                        CASE WHEN q.kind='change' THEN format('Asks to change the agent %s', q.input->>'agent')
-                            ELSE format('Asks to create the %s %s', q.kind, q.input->>'name') END, NULL
+                            ELSE format('Asks to create the %s %s', q.kind, q.input->>'name') END, NULL, NULL
                 FROM creation_requests q
                 JOIN agents g ON g.id=q.agent_id
                 WHERE q.status='pending'
-                  AND (a.role='administrator' OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='conversation' AND p.scope_id=g.id AND p.capability='conversation.send'))
+                  AND EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='conversation' AND p.scope_id=g.id AND p.capability='conversation.send')
                 UNION ALL
                 SELECT 'approval_pending', g.id, NULL, f.turn_id, f.created_at,
-                       format('Asks to pay %s with the card %s on %s', f.amount, f.card_name, f.domain), NULL
+                       format('Asks to pay %s with the card %s on %s', f.amount, f.card_name, f.domain), NULL, f.id
                 FROM card_fills f
                 JOIN agents g ON g.id=f.agent_id
                 JOIN vault_items v ON v.id=f.item_id
                 WHERE f.status='pending'
                   AND (CASE WHEN v.personal THEN v.created_by=a.id
-                       ELSE a.role='administrator' OR (v.agent_id IS NOT NULL AND EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='agent' AND p.scope_id=g.id AND p.capability='browser.control')) END)
+                       WHEN v.agent_id IS NULL THEN a.role='administrator'
+                       ELSE EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='agent' AND p.scope_id=g.id AND p.capability='browser.control') END)
                 UNION ALL
                 SELECT 'approval_pending', g.id, NULL, x.turn_id, x.created_at,
                        CASE WHEN x.tool='git_push' THEN format('Asks to push to %s', x.input->>'repo')
-                            ELSE format('Asks to run %s on %s', x.tool, c.slug) END, NULL
+                            ELSE format('Asks to run %s on %s', x.tool, c.slug) END, NULL, NULL
                 FROM connection_actions x
                 JOIN agents g ON g.id=x.agent_id
                 JOIN connections c ON c.id=x.connection_id
                 WHERE x.status='pending'
-                  AND (a.role='administrator' OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='conversation' AND p.scope_id=g.id AND p.capability='conversation.send'))
+                  AND EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='conversation' AND p.scope_id=g.id AND p.capability='conversation.send')
                 UNION ALL
-                SELECT 'watchdog', f.agent_id, NULL, f.turn_id, f.opened_at, f.summary, NULL
+                SELECT 'watchdog', f.agent_id, NULL, f.turn_id, f.opened_at, f.summary, NULL, NULL
                 FROM watchdog_findings f
                 WHERE a.role='administrator' AND f.dismissed_at IS NULL AND f.severity IN ('high','medium')
                 UNION ALL
-                SELECT 'invitation_pending', NULL, NULL, NULL, v.created_at, format('Invitation for %s is pending', v.login), NULL
+                SELECT 'invitation_pending', NULL, NULL, NULL, v.created_at, format('Invitation for %s is pending', v.login), NULL, NULL
                 FROM invitations v
                 WHERE a.role='administrator' AND v.accepted_by IS NULL AND v.revoked_by IS NULL AND v.expires_at > clock_timestamp()
                 UNION ALL
                 SELECT 'connection_paused', NULL, NULL, NULL, c.paused_at,
                        format('Your %s stopped working for %s: only agents you manage can use it', c.what,
-                           (SELECT string_agg(g.name, ', ' ORDER BY g.name) FROM agents g WHERE g.id=ANY(c.paused))), NULL
+                           (SELECT string_agg(g.name, ', ' ORDER BY g.name) FROM agents g WHERE g.id=ANY(c.paused))), NULL, NULL
                 FROM (
                     SELECT 'account '||slug AS what, created_by, paused, paused_at FROM connections WHERE personal
                     UNION ALL SELECT 'MCP server '||name, created_by, paused, paused_at FROM mcp_servers WHERE personal
@@ -114,23 +117,30 @@ impl Work {
                 UNION ALL
                 SELECT CASE WHEN r.turn_id IS NULL THEN 'dream_published_skill' ELSE 'agent_published_skill' END,
                        g.id, NULL, r.turn_id, r.created_at,
-                       format('%s skill %s', CASE WHEN r.revision=1 THEN 'Published' ELSE 'Improved' END, s.name), NULL
+                       format('%s skill %s', CASE WHEN r.revision=1 THEN 'Published' ELSE 'Improved' END, s.name), NULL, NULL
                 FROM skill_revisions r
                 LEFT JOIN dream_runs d ON d.id=r.dream_run_id
                 LEFT JOIN chat_turns t ON t.id=r.turn_id
                 JOIN agents g ON g.id=COALESCE(d.agent_id, t.conversation_id)
                 JOIN skills s ON s.id=r.skill_id
                 WHERE r.created_at > COALESCE(a.activity_read_at, '-infinity')
-                  AND (a.role='administrator' OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='agent' AND p.scope_id=g.id AND p.capability IN ('memory.read','agent.manage')))
+                  AND EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='agent' AND p.scope_id=g.id AND p.capability IN ('memory.read','agent.manage'))
                 UNION ALL
                 SELECT CASE r.state WHEN 'ready' THEN 'recording_ready' ELSE 'recording_failed' END,
                        NULL, NULL, NULL, r.finished_at,
                        format(CASE r.state WHEN 'ready' THEN 'The recording of %s is ready' ELSE 'The recording of %s could not be processed' END, m.title),
-                       m.id
+                       m.id, NULL
                 FROM meeting_recordings r
                 JOIN meetings m ON m.id=r.meeting_id
                 WHERE r.finished_at > COALESCE(a.activity_read_at, '-infinity')
                   AND (m.owner_id=a.id OR r.started_by=a.id OR (r.state='ready' AND EXISTS(SELECT 1 FROM file_shares s WHERE s.file_id=r.file_id AND s.account_id=a.id)))
+                UNION ALL
+                SELECT 'sign_in_reset', NULL, NULL, NULL, l.at,
+                       format(CASE l.kind WHEN 'account.password_reset' THEN '%s made a link to reset your password' ELSE '%s turned off your two-factor sign-in' END, by.login), NULL, NULL
+                FROM audit_log l
+                JOIN human_accounts by ON by.id=l.actor_id
+                WHERE l.kind IN ('account.password_reset','account.two_factor_reset') AND l.detail->>'id'=a.id::text
+                  AND l.at > clock_timestamp() - interval '30 days'
             ) i
             WHERE a.id=$1 AND a.active
             ORDER BY i.at DESC
@@ -169,7 +179,7 @@ impl Work {
                   AND u.status='complete' AND u.response <> ''
             ) n
             WHERE g.desired_state<>'retired'
-              AND (a.role='administrator' OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='conversation' AND p.scope_id=g.id AND p.capability='conversation.read'))
+              AND EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='conversation' AND p.scope_id=g.id AND p.capability='conversation.read')
             ORDER BY t.status_at DESC
             "#,
             actor.id,

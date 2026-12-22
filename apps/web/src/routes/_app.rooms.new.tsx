@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { api, failure, ok } from '../api/client'
-import { keys, useAgents, useSession, useStanding } from '../app/queries'
+import { keys, useAgents, useStanding } from '../app/queries'
 import { AddMember, MemberList } from '../components/MemberPicker'
 import { memberKey, without, type MemberOption } from '../components/members'
 import { Alert, Field } from '../components/primitives'
@@ -16,7 +16,6 @@ export const Route = createFileRoute('/_app/rooms/new')({ component: NewRoom })
 
 function NewRoom() {
   const agents = useAgents()
-  const administrator = Boolean(useSession().data?.administrator)
   const shares = useStanding().data?.solo === false
   const { people, grants } = usePeopleCandidates(shares)
   const navigate = useNavigate()
@@ -90,7 +89,7 @@ function NewRoom() {
             />
             <AddMember
               options={without(
-                [...addableAgents(agents.data ?? [], administrator), ...people],
+                [...addableAgents(agents.data ?? []), ...people],
                 members,
               )}
               busy={busy}

@@ -2,7 +2,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { Hash, LayoutGrid, UsersRound } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  notRetired,
+  reachable,
   useAgents,
   useRooms,
   useSession,
@@ -62,7 +62,7 @@ export function CommandPalette({
       void navigate({ to })
     }
     const all: Hit[] = [
-      ...notRetired(agents.data).map((agent) => ({
+      ...reachable(agents.data).map((agent) => ({
         key: `a:${agent.id}`,
         label: agent.name,
         hint: 'Agent',

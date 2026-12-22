@@ -35,6 +35,15 @@ import { docs } from '../../data/site'
     <li>No API response, journal entry or audit record ever carries a secret.</li>
   </ul>
 
+  <h2 id="administrators">What administrators can read</h2>
+  <ul>
+    <li>Administrators see every agent's and room's name, owner, status and cost. They can stop or retire any agent.</li>
+    <li>They cannot read its chats, memory, files, desktop or instructions unless it is theirs or its owner shared it, and they cannot share it with themselves.</li>
+    <li>Auditors read everything and change nothing. Only the installation owner appoints them.</li>
+    <li>This is a rule of the console and API, not encryption. Whoever runs the server can reach the database and the backups, and telemetry, if you turn it on, includes messages.</li>
+    <li>An administrator can reset someone's password. The person is told in Activity.</li>
+  </ul>
+
   <h2 id="runtimes">What each runtime isolates</h2>
   <div class="table">
     <table>

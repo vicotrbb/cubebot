@@ -13,8 +13,8 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { failure } from '../../api/client'
-import { can, type AgentSummary, type Session } from '../../api/types'
-import { useAgent, useSession } from '../../app/queries'
+import { can, type AgentSummary } from '../../api/types'
+import { useAgent } from '../../app/queries'
 import {
   Alert,
   confirmAction,
@@ -66,11 +66,10 @@ type Screen = ReturnType<typeof useFullScreen>
 
 export function AppView({ slug }: { slug: string }) {
   const apps = useApps()
-  const session = useSession()
   const screen = useFullScreen()
   const app = apps.data?.find((item) => item.slug === slug)
   const { agent } = useAgent(app?.agent_id ?? '')
-  if (apps.isPending || !session.data)
+  if (apps.isPending)
     return (
       <div className="app-view" aria-busy="true">
         <div className="app-view__head">
@@ -97,24 +96,22 @@ export function AppView({ slug }: { slug: string }) {
         It may have been removed, or you no longer have access to its agent.
       </Empty>
     )
-  return <Opened app={app} agent={agent} me={session.data} screen={screen} />
+  return <Opened app={app} agent={agent} screen={screen} />
 }
 
 function Opened({
   app,
   agent,
-  me,
   screen,
 }: {
   app: App
   agent: AgentSummary | undefined
-  me: Session
   screen: Screen
 }) {
   const [error, setError] = useState('')
   const [sent, setSent] = useState(0)
   const actions = useAppActions()
-  const canSend = agent ? can(agent, 'conversation_send', me) : me.administrator
+  const canSend = Boolean(agent && can(agent, 'conversation_send'))
   const ask = useCallback(
     async (text: string) => {
       await sendToAgent(app.agent_id, text, app.slug)
@@ -134,7 +131,6 @@ function Opened({
       <Head
         app={app}
         agent={agent}
-        me={me}
         screen={screen}
         canSend={canSend}
         onDesired={setDesired}
@@ -166,7 +162,6 @@ function Opened({
 function Head({
   app,
   agent,
-  me,
   screen,
   canSend,
   onDesired,
@@ -174,7 +169,6 @@ function Head({
 }: {
   app: App
   agent: AgentSummary | undefined
-  me: Session
   screen: Screen
   canSend: boolean
   onDesired: (desired: 'running' | 'stopped') => void
@@ -229,7 +223,7 @@ function Head({
         )}
         <More
           app={app}
-          canManage={agent ? can(agent, 'agent_manage', me) : me.administrator}
+          canManage={Boolean(agent && can(agent, 'agent_manage'))}
           screen={screen}
           onError={onError}
         />

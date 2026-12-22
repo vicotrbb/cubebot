@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, follows_id)\n            VALUES ($1, $2, gen_random_uuid(), $3, $4)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c96eccdff3da55e543e00338b7e044e3ba0b184eee4a882757107e54a3cdfac1"
+}

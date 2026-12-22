@@ -168,17 +168,14 @@ impl Agents {
             JOIN human_accounts a ON a.id = $1 AND a.active
             WHERE r.agent_id = $2
               AND r.revision > $3
-              AND (
-                a.role = 'administrator'
-                OR EXISTS(
-                    SELECT 1
-                    FROM effective_human_grants p
-                    WHERE p.actor_id = a.id
-                      AND p.scope_kind = 'agent'
-                      AND p.scope_id = r.agent_id
-                      AND p.capability = 'agent.manage'
-                )
-              )
+              AND (a.role = 'auditor' OR EXISTS(
+                SELECT 1
+                FROM effective_human_grants p
+                WHERE p.actor_id = a.id
+                  AND p.scope_kind = 'agent'
+                  AND p.scope_id = r.agent_id
+                  AND p.capability = 'agent.manage'
+              ))
             ORDER BY r.revision
             LIMIT 100
             "#,

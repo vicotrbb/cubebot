@@ -790,15 +790,17 @@ async fn sender_allowed(
     turn: Uuid,
 ) -> Result<bool, Error> {
     // Agent-originated work, including the agent's own routines and broadcasts, carries its root
-    // person's authority, checked when it was sent.
+    // person's authority, checked when it was sent. An administrator's broadcast reaches any agent.
+    // What reports on an earlier request, such as an approval or a login, is judged as that request.
     Ok(sqlx::query_scalar!(
         r#"
         SELECT EXISTS(
             SELECT 1
             FROM chat_turns t
+            JOIN chat_turns f ON f.id=COALESCE(t.follows_id, t.id)
             JOIN human_accounts a ON a.id=t.actor_id AND a.active
             WHERE t.id=$1
-                AND (t.parent_turn_id IS NOT NULL OR EXISTS(SELECT 1 FROM routines r WHERE r.id=t.routine_id AND r.managed_by='agent') OR EXISTS(SELECT 1 FROM broadcasts b WHERE b.id=t.broadcast_id AND b.agent_id IS NOT NULL) OR a.role='administrator' OR EXISTS(SELECT 1 FROM effective_human_grants g WHERE g.actor_id=a.id AND g.capability='conversation.send' AND ((g.scope_kind='conversation' AND g.scope_id=t.conversation_id) OR (g.scope_kind='room' AND g.scope_id=(SELECT room_id FROM room_messages m WHERE m.id=t.room_message_id)))))
+                AND (f.parent_turn_id IS NOT NULL OR EXISTS(SELECT 1 FROM routines r WHERE r.id=f.routine_id AND r.managed_by='agent') OR EXISTS(SELECT 1 FROM broadcasts b WHERE b.id=f.broadcast_id AND b.agent_id IS NOT NULL) OR (a.role='administrator' AND f.broadcast_id IS NOT NULL) OR EXISTS(SELECT 1 FROM effective_human_grants g WHERE g.actor_id=a.id AND g.capability='conversation.send' AND ((g.scope_kind='conversation' AND g.scope_id=t.conversation_id) OR (g.scope_kind='room' AND g.scope_id=(SELECT room_id FROM room_messages m WHERE m.id=f.room_message_id) AND sits_in_room(t.conversation_id, g.scope_id)))))
         ) AS "allowed!"
         "#,
         turn,

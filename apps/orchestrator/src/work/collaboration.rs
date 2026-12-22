@@ -83,7 +83,7 @@ impl Work {
         let mut tx = self.pool.begin().await?;
         access::lock_actor(&mut tx, actor).await?;
         let agent = access::conversation(&mut tx, actor, conversation, "conversation.send").await?;
-        super::tasks::guard(&mut tx, actor, turn).await?;
+        super::tasks::guard(&mut tx, actor, turn, "conversation.send").await?;
         let previous = sqlx::query!(
             "
             SELECT id, turn_id, message
@@ -231,7 +231,7 @@ pub(super) async fn continue_task(
         JOIN agents a ON a.id=t.conversation_id
         JOIN room_messages d ON d.id=t.room_message_id
         JOIN room_messages m ON m.id=$1 AND m.room_id=d.room_id
-        WHERE t.id=$2 AND t.status IN ('queued','running','delegated')
+        WHERE t.id=$2 AND t.status IN ('queued','running','delegated') AND sits_in_room(t.conversation_id, m.room_id)
         FOR UPDATE OF t
         ",
         message,
@@ -313,7 +313,7 @@ async fn create(
         SELECT a.id
         FROM agents a
         WHERE a.name=$2 AND a.id<>$1 AND a.desired_state<>'retired'
-            AND EXISTS(SELECT 1 FROM room_members m JOIN room_members n ON n.room_id=m.room_id JOIN rooms r ON r.id=m.room_id WHERE m.agent_id=$1 AND n.agent_id=a.id AND NOT r.task)
+            AND EXISTS(SELECT 1 FROM room_members m JOIN room_members n ON n.room_id=m.room_id JOIN rooms r ON r.id=m.room_id WHERE m.agent_id=$1 AND n.agent_id=a.id AND NOT r.task AND NOT r.archived AND sits_in_room(m.agent_id, r.id) AND sits_in_room(n.agent_id, r.id))
         ",
         actor.agent.0,
         &input.agent,
@@ -482,7 +482,7 @@ pub(super) async fn with_peers(
         JOIN room_members n ON n.room_id=m.room_id AND n.agent_id<>m.agent_id
         JOIN agents a ON a.id=n.agent_id AND a.desired_state<>'retired'
         JOIN rooms r ON r.id=m.room_id AND NOT r.task AND NOT r.archived
-        WHERE m.agent_id=$1
+        WHERE m.agent_id=$1 AND sits_in_room(m.agent_id, r.id) AND sits_in_room(n.agent_id, r.id)
         GROUP BY a.name
         ORDER BY a.name
         "#,

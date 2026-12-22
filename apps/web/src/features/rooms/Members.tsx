@@ -4,7 +4,7 @@ import { AtSign } from 'lucide-react'
 import { useState } from 'react'
 import { admin } from '../../api/admin'
 import { api, failure, ok, type Room } from '../../api/client'
-import type { AgentSummary } from '../../api/types'
+import { can, type AgentSummary } from '../../api/types'
 import { keys } from '../../app/queries'
 import { CardSelect, type CardOption } from '../../components/CardSelect'
 import { Cube } from '../../components/Cube'
@@ -29,8 +29,8 @@ export function usePeopleCandidates(enabled: boolean, room?: string) {
   const access = useResourceAccess(room ?? '', enabled && Boolean(room))
   return {
     people: (directory.data?.people ?? [])
-      // Administrators and auditors reach every room through their role.
-      .filter((person) => person.role === 'member' || person.role === 'guest')
+      // Auditors read every room through their role.
+      .filter((person) => person.role !== 'auditor')
       .map((person): MemberOption => ({
         kind: 'person',
         id: person.id,
@@ -40,15 +40,9 @@ export function usePeopleCandidates(enabled: boolean, room?: string) {
   }
 }
 
-/** Members add to a room only agents they can chat with; administrators any. */
-export function addableAgents(agents: AgentSummary[], administrator: boolean) {
-  return agentOptions(
-    administrator
-      ? agents
-      : agents.filter((agent) =>
-          agent.capabilities.includes('conversation_send'),
-        ),
-  )
+/** People add to a room only agents they can chat with. */
+export function addableAgents(agents: AgentSummary[]) {
+  return agentOptions(agents.filter((agent) => can(agent, 'conversation_send')))
 }
 
 export async function settlePeople(
@@ -86,24 +80,22 @@ function roomMembers(room: Room, agents: AgentSummary[]) {
 export function Members({
   room,
   agents,
-  administrator,
   onSaved,
 }: {
   room: Room
   agents: AgentSummary[]
-  administrator: boolean
   onSaved: (room: Room) => void
 }) {
   const client = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const agentsEditable = room.manage && !room.team && !room.archived
-  const peopleEditable = (administrator || room.manage) && !room.archived
+  const peopleEditable = room.manage && !room.archived
   const { people, grants } = usePeopleCandidates(peopleEditable, room.id)
   const members = roomMembers(room, agents)
   const options = without(
     [
-      ...(agentsEditable ? addableAgents(agents, administrator) : []),
+      ...(agentsEditable ? addableAgents(agents) : []),
       ...(peopleEditable ? people : []),
     ],
     members,
@@ -202,7 +194,8 @@ export function Members({
       <Alert>{error}</Alert>
       <p className="small faint">
         Agents in a room can delegate to and message each other. People here can
-        read and write in it; administrators reach every room.
+        read and write in it. Administrators see only its name and cost, unless
+        they are added.
       </p>
     </div>
   )

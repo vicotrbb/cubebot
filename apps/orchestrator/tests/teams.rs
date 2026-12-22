@@ -1,6 +1,9 @@
 use crate::{rooms::agent, support};
 use cubebot_orchestrator::{
-    identity::{Identity, IdentityError},
+    identity::{
+        Identity, IdentityError,
+        members::{Owned, Transfer},
+    },
     work::{CreateTeam, RoomMembers, SaveMember, SaveTeam, SendMessage, UpdateTeam, Work},
 };
 use uuid::Uuid;
@@ -286,4 +289,146 @@ async fn an_administrator_deletes_a_room_but_not_a_live_team_room() {
         work.delete_room(&admin, Uuid::new_v4()).await,
         Err(IdentityError::NotFound)
     ));
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn a_room_changing_hands_does_not_outlive_the_share_its_seats_came_from() {
+    let pool = support::database().await;
+    let identity = Identity::new(pool.clone());
+    identity
+        .bootstrap("admin", "administrator password")
+        .await
+        .unwrap();
+    let mut people = Vec::new();
+    for login in ["admin", "carol", "daniel"] {
+        if login != "admin" {
+            let session = identity
+                .login("admin", "administrator password")
+                .await
+                .unwrap();
+            let admin = identity.authenticate(&session.token).await.unwrap();
+            identity
+                .create_account(
+                    &admin,
+                    login,
+                    "administrator password",
+                    false,
+                    Uuid::new_v4(),
+                )
+                .await
+                .unwrap();
+        }
+        let session = identity
+            .login(login, "administrator password")
+            .await
+            .unwrap();
+        people.push(identity.authenticate(&session.token).await.unwrap());
+    }
+    let [admin, carol, dan] = &people[..] else {
+        unreachable!()
+    };
+    let dot = agent(&pool, carol, "Dot").await;
+    let share = async |person: Uuid| {
+        sqlx::query("INSERT INTO access_grants (account_id, scope_kind, scope_id, capability) VALUES ($1, 'agent', $2, 'agent.manage'), ($1, 'conversation', $2, 'conversation.send')")
+            .bind(person)
+            .bind(dot)
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    let withdraw = async || {
+        sqlx::query("UPDATE access_grants SET revoked_at=clock_timestamp() WHERE account_id=$1 AND scope_id=$2")
+            .bind(admin.id)
+            .bind(dot)
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    let sits = async |room: Uuid| -> bool {
+        sqlx::query_scalar("SELECT sits_in_room($1, $2)")
+            .bind(dot)
+            .bind(room)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let hand = async |from, kind, id, to: Uuid| {
+        let request_id = Uuid::new_v4();
+        let given = Transfer {
+            request_id,
+            kind,
+            id,
+            to,
+        };
+        identity.transfer(from, &given).await.unwrap();
+    };
+    let work = Work::new(pool.clone());
+    let open = async |by, name: &str| {
+        let create = cubebot_orchestrator::work::CreateRoom {
+            request_id: Uuid::new_v4(),
+            name: name.into(),
+            agents: vec![dot],
+        };
+        work.create_room(by, &create).await.unwrap().id
+    };
+    // A new owner does not answer for a seat they never gave, shared with them already or later.
+    share(admin.id).await;
+    let room = open(admin, "Launch").await;
+    assert!(sits(room).await);
+    hand(admin, Owned::Room, room, dan.id).await;
+    share(dan.id).await;
+    assert!(!sits(room).await);
+    // A seat the agent's own owner gave stays.
+    let hers = open(carol, "Hers").await;
+    hand(carol, Owned::Room, hers, dan.id).await;
+    assert!(sits(hers).await);
+    // Dot runs a team under another, so it sits in both rooms.
+    let make = async |by, name: &str, parent, members| {
+        let create = CreateTeam {
+            request_id: Uuid::new_v4(),
+            team: save(name, parent, members),
+        };
+        work.create_team(by, &create).await.unwrap()
+    };
+    let (boss, other) = (
+        agent(&pool, admin, "Boss").await,
+        agent(&pool, admin, "Other").await,
+    );
+    let top = make(admin, "Top", None, vec![member(boss, "Lead", None)]).await;
+    let roster = |lead, second| {
+        save(
+            "Ops",
+            Some((top.id, boss)),
+            vec![
+                member(lead, "Lead", None),
+                member(second, "Second", Some(lead)),
+            ],
+        )
+    };
+    let create = CreateTeam {
+        request_id: Uuid::new_v4(),
+        team: roster(dot, other),
+    };
+    let ops = work.create_team(admin, &create).await.unwrap();
+    assert!(sits(top.room).await && sits(ops.room).await);
+    // Given to Dot's owner, neither the rooms nor saving the team below keep Dot past its share.
+    hand(admin, Owned::Team, top.id, carol.id).await;
+    hand(admin, Owned::Room, ops.room, carol.id).await;
+    assert!(sits(top.room).await && sits(ops.room).await, "still shared");
+    withdraw().await;
+    assert!(!sits(top.room).await && !sits(ops.room).await);
+    let mut revision = ops.revision;
+    for (lead, second) in [(other, dot), (dot, other)] {
+        let input = UpdateTeam {
+            expected_revision: revision,
+            team: roster(lead, second),
+        };
+        revision = work
+            .update_team(admin, ops.id, &input)
+            .await
+            .unwrap()
+            .revision;
+        assert!(!sits(top.room).await && !sits(ops.room).await);
+    }
 }

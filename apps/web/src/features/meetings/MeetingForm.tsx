@@ -35,7 +35,7 @@ export function useInviteOptions() {
     enabled: administrator,
   })
   const sendable = notRetired(agents.data).filter(
-    (agent) => session && can(agent, 'conversation_send', session),
+    (agent) => session && can(agent, 'conversation_send'),
   )
   return {
     agents: agentOptions(sendable),

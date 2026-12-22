@@ -96,14 +96,16 @@ impl Command {
         Ok((transaction, replay))
     }
 
-    /// Changing an agent takes agent.manage; creating one, the member policy unless administrator.
+    /// Changing an agent takes agent.manage, running it that or an administrator; creating one, the member policy unless administrator.
     async fn authorize(
         &self,
         transaction: &mut Transaction<'_, Postgres>,
         admin: bool,
     ) -> Result<(), IdentityError> {
         match self.resource {
-            Some(id) => lock_agent(transaction, self.actor, id).await,
+            Some(id) => {
+                lock_agent(transaction, self.actor, id, self.kind == "agent.lifecycle").await
+            }
             None if admin => Ok(()),
             None => {
                 crate::identity::members::may_create(
@@ -162,10 +164,14 @@ impl Command {
         )
         .execute(&mut *transaction)
         .await?;
-        let detail = match &self.body["input"] {
+        let mut detail = match &self.body["input"] {
             input @ serde_json::Value::Object(_) => input.clone(),
             input => serde_json::json!({ "input": input }),
         };
+        // Administrators read the audit log; the agent's own history keeps its instructions.
+        if let Some(fields) = detail.as_object_mut() {
+            fields.remove("instructions");
+        }
         let event = crate::identity::audit::Event::by(self.actor, self.kind)
             .on(receipt.id)
             .detail(detail);
@@ -175,59 +181,32 @@ impl Command {
     }
 }
 
+/// Starting, stopping and retiring are open to administrators; changing an agent is not.
 async fn lock_agent(
     transaction: &mut Transaction<'_, Postgres>,
     actor: Uuid,
     id: AgentId,
+    operate: bool,
 ) -> Result<(), IdentityError> {
-    let found = sqlx::query_scalar!(
-        "
-        SELECT g.id
-        FROM agents g
-        JOIN human_accounts a ON a.id = $1 AND a.active
-        WHERE g.id = $2
-          AND (
-            a.role = 'administrator'
-            OR EXISTS(
-                SELECT 1
-                FROM effective_human_grants p
-                WHERE p.actor_id = a.id
-                  AND p.scope_kind = 'agent'
-                  AND p.scope_id = g.id
-                  AND p.capability = 'agent.manage'
-            )
-          )
-        FOR UPDATE OF g
-        ",
-        actor,
-        id.0,
-    )
-    .fetch_optional(&mut **transaction)
-    .await?;
-    found.ok_or(IdentityError::NotFound)?;
-    // The locking SELECT may have waited after evaluating its grant snapshot.
+    sqlx::query_scalar!("SELECT id FROM agents WHERE id = $1 FOR UPDATE", id.0)
+        .fetch_optional(&mut **transaction)
+        .await?
+        .ok_or(IdentityError::NotFound)?;
+    // Asked after the lock, which may have waited out a change to who may.
     let allowed = sqlx::query_scalar!(
         r#"
-        SELECT EXISTS(
+        SELECT CASE WHEN $3 THEN may_operate($1, $2) ELSE EXISTS(
             SELECT 1
-            FROM human_accounts a
-            WHERE a.id = $1
-              AND a.active
-              AND (
-                a.role = 'administrator'
-                OR EXISTS(
-                    SELECT 1
-                    FROM effective_human_grants p
-                    WHERE p.actor_id = a.id
-                      AND p.scope_kind = 'agent'
-                      AND p.scope_id = $2
-                      AND p.capability = 'agent.manage'
-                )
-              )
-        ) AS "allowed!"
+            FROM effective_human_grants p
+            WHERE p.actor_id = $1
+              AND p.scope_kind = 'agent'
+              AND p.scope_id = $2
+              AND p.capability = 'agent.manage'
+        ) END AS "allowed!"
         "#,
         actor,
         id.0,
+        operate,
     )
     .fetch_one(&mut **transaction)
     .await?;

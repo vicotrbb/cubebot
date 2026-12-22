@@ -57,9 +57,8 @@ test('grantsOn tells a room from an agent with the same id', () => {
 })
 
 test('levelsWithin offers only levels the sharer holds in full', () => {
-  const ids = (held: Set<string> | null, target: Target = agent) =>
+  const ids = (held: Set<string>, target: Target = agent) =>
     levelsWithin(target, held).map((level) => level.id)
-  expect(ids(null)).toEqual(['none', 'view', 'chat', 'manage'])
   const chatting = new Set([
     'conversation_read',
     'conversation_send',

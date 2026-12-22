@@ -54,7 +54,7 @@ export function AgentReply({
         </div>
         <Answer item={item} />
         <Notes notes={run.notes(item.turn)} />
-        <DeliveryActions item={item} agent={agent} session={session} />
+        <DeliveryActions item={item} agent={agent} />
         {parts.length > 0 && (
           <RunParts
             turn={item.turn}
@@ -81,7 +81,11 @@ function Answer({ item }: { item: Delivery }) {
       <Markdown text={item.response ?? item.partial ?? ''} />
       <Attachments turn={item.turn} items={item.attachments} />
       {item.status === 'failed' && item.error && (
-        <p className="small run__error">{item.error.replaceAll('_', ' ')}</p>
+        <p className="small run__error">
+          {item.error === 'sender_access_revoked'
+            ? 'Did not answer: this agent is not shared with whoever runs this room, or with whoever wrote. Once its owner shares it, take it out of the room, or of its team, and add it again.'
+            : item.error.replaceAll('_', ' ')}
+        </p>
       )}
     </>
   )
@@ -151,7 +155,7 @@ function Part({
         <Asked text={handoff.message} />
         <Answer item={item} />
         <Notes notes={run.notes(item.turn)} />
-        <DeliveryActions item={item} agent={agent} session={session} />
+        <DeliveryActions item={item} agent={agent} />
         {nested && (
           <RunParts
             turn={item.turn}
@@ -216,16 +220,14 @@ function Face({ id, agents }: { id: string; agents: AgentSummary[] }) {
 function DeliveryActions({
   item,
   agent,
-  session,
 }: {
   item: Delivery
   agent: AgentSummary | undefined
-  session: Session
 }) {
   const open = ['queued', 'running', 'delegated', 'waiting'].includes(
     item.status,
   )
-  if (!agent || !open || !can(agent, 'conversation_send', session)) return null
+  if (!agent || !open || !can(agent, 'conversation_send')) return null
   const turn = { id: item.turn, status: item.status }
   return (
     <div className="msg__actions">

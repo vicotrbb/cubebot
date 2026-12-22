@@ -54,9 +54,7 @@ export function TeamPage({ teamId }: { teamId: string }) {
     id: person.id,
     name: person.name,
   }))
-  // Members change only the teams they own; administrators any.
-  const changeable =
-    Boolean(session.data?.administrator) || team.owner === session.data?.id
+  const changeable = team.owner === session.data?.id
   return (
     <div className="page team-page">
       <header className="page__head">
@@ -257,7 +255,7 @@ function DeleteTeam({ team, teams }: { team: Team; teams: Team[] }) {
         onClick={async () => {
           const yes = await confirmAction({
             title: `Delete ${team.name}?`,
-            body: 'Its members leave the team and its room is archived. The room’s history stays for administrators; tasks keep their record of the team.',
+            body: 'Its members leave the team and its room is archived. The room’s history stays for administrators and auditors who could read it; tasks keep their record of the team.',
             action: 'Delete team',
           })
           if (!yes) return

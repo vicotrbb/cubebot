@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rooms SET created_by = $3 WHERE id = $1 AND NOT task AND (created_by = $2 OR ($4 AND created_by IN (SELECT id FROM human_accounts WHERE NOT active))) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "58a1efde3dac36a8ddf82ede9d9784c9df86863535a4a201d2df36b63719089c"
+}

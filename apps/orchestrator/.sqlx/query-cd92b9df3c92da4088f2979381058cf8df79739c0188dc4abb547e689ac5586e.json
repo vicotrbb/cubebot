@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO room_members (room_id, agent_id, added_by)\n        SELECT $1, unnest($2::uuid[]), $3\n        ON CONFLICT DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cd92b9df3c92da4088f2979381058cf8df79739c0188dc4abb547e689ac5586e"
+}

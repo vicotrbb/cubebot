@@ -123,7 +123,6 @@ pub struct AccessSource {
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct AccessExplanation {
     pub allowed: bool,
-    pub administrator: bool,
     /// They own the resource.
     pub owner: bool,
     /// They are an auditor, who reads everything.
@@ -258,7 +257,6 @@ impl Identity {
         let rows = sqlx::query!(
             r#"
             SELECT
-                a.role = 'administrator' AS "administrator!",
                 g.id AS "id?: GrantId",
                 g.team_id AS "group_id?: GroupId",
                 g.source AS "source?"
@@ -278,10 +276,9 @@ impl Identity {
         )
         .fetch_all(&self.pool)
         .await?;
-        let administrator = rows
-            .first()
-            .ok_or(IdentityError::Unauthorized)?
-            .administrator;
+        if rows.is_empty() {
+            return Err(IdentityError::Unauthorized);
+        }
         let derived = |source: &str| rows.iter().any(|row| row.source.as_deref() == Some(source));
         let (owner, auditor) = (derived("owner"), derived("auditor"));
         let grants = rows
@@ -294,8 +291,7 @@ impl Identity {
             })
             .collect::<Vec<_>>();
         Ok(AccessExplanation {
-            allowed: administrator || owner || auditor || !grants.is_empty(),
-            administrator,
+            allowed: owner || auditor || !grants.is_empty(),
             owner,
             auditor,
             grants,
@@ -312,6 +308,19 @@ impl Identity {
             return Err(IdentityError::Forbidden);
         }
         Ok(())
+    }
+
+    /// For an agent's status, usage and running, which administrators have on every agent.
+    pub async fn operates(&self, actor: &Actor, agent: Uuid) -> Result<(), IdentityError> {
+        sqlx::query_scalar!(
+            r#"SELECT may_operate($1, $2) AS "allowed!""#,
+            actor.id,
+            agent
+        )
+        .fetch_one(&self.pool)
+        .await?
+        .then_some(())
+        .ok_or(IdentityError::Forbidden)
     }
 }
 
@@ -363,8 +372,8 @@ impl Identity {
     }
 }
 
-/// Administrators share anything. Otherwise the actor must manage the resource (agent.manage
-/// on the agent behind it, or room.manage on the room) and, when granting, hold the capability
+/// The actor must manage the resource (agent.manage on the agent behind it, or room.manage on the
+/// room), which being an administrator does not give, and, when granting, hold the capability
 /// they hand out, so nobody passes on more than they have.
 async fn may_share(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -386,12 +395,11 @@ async fn may_share(
         SELECT EXISTS(
             SELECT 1 FROM human_accounts a, target t
             WHERE a.id = $1 AND a.active AND (
-                a.role = 'administrator'
-                OR (a.role = 'member'
+                a.role IN ('administrator', 'member')
                     AND EXISTS(SELECT 1 FROM effective_human_grants p
                         WHERE p.actor_id = a.id AND p.scope_kind = t.kind AND p.scope_id = t.id AND p.capability = t.capability)
                     AND ($4::text IS NULL OR EXISTS(SELECT 1 FROM effective_human_grants p
-                        WHERE p.actor_id = a.id AND p.scope_kind = $2 AND p.scope_id = $3 AND p.capability = $4))))
+                        WHERE p.actor_id = a.id AND p.scope_kind = $2 AND p.scope_id = $3 AND p.capability = $4)))
         ) AS "allowed!"
         "#,
         actor,

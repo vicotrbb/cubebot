@@ -1,0 +1,61 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT t.id AS turn, t.conversation_id AS agent, CASE WHEN r.task OR NOT v.shown THEN NULL ELSE m.room_id END AS \"room?\", t.status,\n                CASE WHEN v.shown THEN t.error END AS error,\n                CASE WHEN r.task THEN 'On a task' WHEN NOT v.shown THEN 'In a private conversation'\n                    ELSE left(COALESCE(m.message, t.message), 160) END AS \"message!\",\n                (to_jsonb(t.status_at) #>> '{}') AS \"since!\"\n            FROM chat_turns t\n            LEFT JOIN room_messages m ON m.id=t.room_message_id\n            LEFT JOIN rooms r ON r.id=m.room_id\n            CROSS JOIN LATERAL (\n                SELECT t.conversation_id=ANY($4) AND (m.room_id IS NULL OR r.task OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=$3 AND p.scope_kind='room' AND p.scope_id=m.room_id AND p.capability='conversation.read')) AS shown\n            ) v\n            WHERE t.conversation_id=ANY($1) AND t.status IN ('queued','running','delegated','waiting') AND (v.shown OR $2)\n            ORDER BY t.status_at\n            LIMIT 50\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "turn",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "agent",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "room?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "error",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "message!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "since!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Bool",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "3665f8157b42dcc925b8e480aaf3833f9c7ab118f4298a2ad8c62d130a5ca9ec"
+}

@@ -2,7 +2,7 @@
 use crate::support;
 
 use cubebot_orchestrator::{
-    agents::{AgentId, Agents, CreateAgent},
+    agents::{Agents, CreateAgent},
     connections::Credentials,
     identity::{
         Actor, Identity, IdentityError, Role,
@@ -269,8 +269,15 @@ async fn only_the_installation_owner_governs_administrators() {
             .await,
         Err(IdentityError::Forbidden)
     ));
+    // An auditor reads everything, so making one is the owner's call too.
+    assert!(matches!(
+        identity
+            .change_role(&admin, &change(ada.id, Role::Auditor, 1))
+            .await,
+        Err(IdentityError::Forbidden)
+    ));
     identity
-        .change_role(&admin, &change(ada.id, Role::Auditor, 1))
+        .change_role(&people.owner, &change(ada.id, Role::Auditor, 1))
         .await
         .unwrap();
     assert!(matches!(
@@ -348,19 +355,31 @@ async fn ownership_moves_with_a_transfer() {
     let scope = Scope::Agent { id: first.id };
     assert!(allowed(identity, &bob, scope, Capability::AgentManage).await);
     assert!(!allowed(identity, &ada, scope, Capability::AgentManage).await);
+    // What someone still here owns is theirs to hand on, not an administrator's.
+    assert!(matches!(
+        transfer(&people.owner, second.id).await,
+        Err(IdentityError::NotFound)
+    ));
+    let all = || TransferAll {
+        request_id: Uuid::new_v4(),
+        from: ada.id,
+        to: bob.id,
+    };
+    assert!(identity.transfer_all(&people.owner, &all()).await.is_err());
     identity
-        .transfer_all(
-            &people.owner,
-            &TransferAll {
-                request_id: Uuid::new_v4(),
-                from: ada.id,
-                to: bob.id,
-            },
-        )
+        .suspend(&people.owner, ada.id, 1, Uuid::new_v4())
         .await
         .unwrap();
-    assert!(agents.get(&bob, AgentId(second.id)).await.is_ok());
-    assert!(agents.list(&ada, None).await.unwrap().is_empty());
+    identity.transfer_all(&people.owner, &all()).await.unwrap();
+    assert!(
+        allowed(
+            identity,
+            &bob,
+            Scope::Agent { id: second.id },
+            Capability::AgentManage
+        )
+        .await
+    );
 }
 
 fn base32_decode(text: &str) -> Vec<u8> {
@@ -631,7 +650,11 @@ async fn the_agent_limit_holds_across_transfers_and_retries() {
         identity.transfer(&ada, &hand).await,
         Err(IdentityError::Forbidden)
     ));
-    // Administrators move agents regardless, such as when someone leaves.
+    // Administrators move them past the limit when someone leaves.
+    identity
+        .suspend(&people.owner, ada.id, 1, Uuid::new_v4())
+        .await
+        .unwrap();
     identity.transfer(&people.owner, &hand).await.unwrap();
 }
 

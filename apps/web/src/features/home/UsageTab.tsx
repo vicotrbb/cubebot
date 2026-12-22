@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, failure, ok } from '../../api/client'
-import { can, type AgentSummary, type Session } from '../../api/types'
+import { can, type AgentSummary } from '../../api/types'
 import { Alert, Field, Skeleton, Status } from '../../components/primitives'
 import { AgentModel } from '../agent/AgentModel'
 import { DayBars } from './DayBars'
@@ -9,13 +9,7 @@ import { cacheShare, count, money, modelCost } from './format'
 import { BudgetMeter } from './BudgetMeter'
 import './home.css'
 
-export function UsageTab({
-  agent,
-  session,
-}: {
-  agent: AgentSummary
-  session: Session
-}) {
+export function UsageTab({ agent }: { agent: AgentSummary }) {
   const usage = useQuery({
     queryKey: ['agent-usage', agent.id],
     queryFn: () =>
@@ -43,7 +37,7 @@ export function UsageTab({
     data.turns > 0 ? Math.round((data.failed_turns / data.turns) * 100) : 0
   return (
     <>
-      {can(agent, 'agent_manage', session) && <AgentModel agent={agent} />}
+      {can(agent, 'agent_manage') && <AgentModel agent={agent} />}
       <section className="panel__section usage">
         <h2>Budgets</h2>
         <div className="usage__limits">
@@ -70,7 +64,7 @@ export function UsageTab({
             budget. Raising it, or a new day or month, resumes them.
           </p>
         )}
-        {can(agent, 'agent_manage', session) && (
+        {agent.operates && (
           <BudgetForm
             agent={agent.id}
             daily={data.daily_budget_usd ?? null}

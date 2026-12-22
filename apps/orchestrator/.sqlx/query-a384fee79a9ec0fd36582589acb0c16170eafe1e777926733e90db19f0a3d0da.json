@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, follows_id)\n        SELECT $1, $2, gen_random_uuid(), $3, COALESCE(t.follows_id, t.id) FROM chat_turns t WHERE t.id=$4\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a384fee79a9ec0fd36582589acb0c16170eafe1e777926733e90db19f0a3d0da"
+}

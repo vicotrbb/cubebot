@@ -81,6 +81,13 @@ fn configured(backups: Option<Extension<Backups>>) -> Result<Backups, IdentityEr
         .ok_or(IdentityError::NotFound)
 }
 
+/// Whoever sets where backups go, or holds their key, can read everything in them.
+async fn owner(api: &Api, headers: &HeaderMap) -> Result<uuid::Uuid, IdentityError> {
+    let actor = super::identity::administrator(&api.identity, headers).await?;
+    api.identity.require_owner(actor).await?;
+    Ok(actor)
+}
+
 async fn view(api: &Api, backups: &Backups, saved: Saved) -> Result<BackupView, IdentityError> {
     let (deployment, deployment_secret) = Fields::deployment();
     let key = sqlx::query!(
@@ -135,7 +142,7 @@ async fn backup(
     ))
 }
 
-/// Administrators only. Values the deployment sets are kept whatever is sent. 409 when
+/// The installation owner only: a backup holds everything. Values the deployment sets are kept whatever is sent. 409 when
 /// `revision` is not the current one.
 #[utoipa::path(put, path = "/api/installation/backup", request_body = SaveBackup, responses((status = 200, body = BackupView), (status = 400), (status = 409)))]
 async fn save_backup(
@@ -144,7 +151,7 @@ async fn save_backup(
     backups: Option<Extension<Backups>>,
     Json(input): Json<SaveBackup>,
 ) -> Result<impl IntoResponse, IdentityError> {
-    let actor = super::identity::administrator(&api.identity, &headers).await?;
+    let actor = owner(&api, &headers).await?;
     let backups = configured(backups)?;
     let saved = settings::save(&api.pool, backups.credentials(), &input).await?;
     let detail = serde_json::json!({
@@ -180,7 +187,7 @@ async fn back_up_now(
     Ok(StatusCode::ACCEPTED)
 }
 
-/// Administrators only, once per installation: the credential key, base64 encoded, as
+/// The installation owner only, once per installation: the credential key, base64 encoded, as
 /// `cubebot key` prints it. 409 once it was downloaded; 404 without a key.
 #[utoipa::path(post, path = "/api/installation/backup/key", responses((status = 200, content_type = "text/plain", body = String), (status = 404), (status = 409)))]
 async fn download_key(
@@ -188,7 +195,7 @@ async fn download_key(
     headers: HeaderMap,
     backups: Option<Extension<Backups>>,
 ) -> Result<impl IntoResponse, IdentityError> {
-    let actor = super::identity::administrator(&api.identity, &headers).await?;
+    let actor = owner(&api, &headers).await?;
     let key = configured(backups)?
         .credential_key()
         .ok_or(IdentityError::NotFound)?;

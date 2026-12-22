@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE team_members m SET added_by = $2\n        FROM teams t, agents g\n        WHERE t.id = m.team_id AND g.id = m.agent_id AND m.added_by = t.created_by AND g.created_by = t.created_by\n          AND (t.id = $1 OR t.created_by = $1)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6816c992045435bc605890e5295c8ea3c5bbdd515737889999b504f1a0b64cc9"
+}

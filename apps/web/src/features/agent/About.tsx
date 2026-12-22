@@ -7,7 +7,7 @@ import {
   type DefinitionRevision,
   type LifecycleAction,
 } from '../../api/admin'
-import type { AgentSummary } from '../../api/types'
+import { can, type AgentSummary } from '../../api/types'
 import { keys, useInstallation } from '../../app/queries'
 import { moodOf, type Avatar } from '../../components/Cube'
 import {
@@ -17,6 +17,7 @@ import {
   Status,
   Switch,
 } from '../../components/primitives'
+import { Markdown } from '../chat/Markdown'
 import { useDescribedModel, useModelListing } from './AgentModel'
 import { AvatarBuilder } from './AvatarBuilder'
 import { Personality } from './Personality'
@@ -25,6 +26,17 @@ import './about.css'
 export function About({ agent }: { agent: AgentSummary }) {
   const client = useQueryClient()
   const refresh = () => client.invalidateQueries({ queryKey: keys.agents })
+  if (!can(agent, 'agent_manage'))
+    return (
+      <section className="panel__section">
+        <h2>Instructions</h2>
+        <p className="panel__lead">
+          The agent reads these at the start of every turn. Only people who
+          manage it change them.
+        </p>
+        <Markdown text={agent.instructions ?? ''} />
+      </section>
+    )
   return (
     <>
       <Identity agent={agent} onSaved={refresh} />

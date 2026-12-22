@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO team_members (team_id, agent_id, title, role, reports_to, added_by) VALUES ($1, $2, $3, $4, $5, COALESCE($6, (SELECT created_by FROM teams WHERE id=$1)))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d1b4ac0008c4fa4259cc8044c2dcbf1ca1bf2f57ac014fbe3c5fcd6204f65783"
+}

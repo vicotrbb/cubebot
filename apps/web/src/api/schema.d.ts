@@ -94,7 +94,7 @@ export interface paths {
       cookie?: never
     }
     get?: never
-    /** Needs `agent.manage`. Room to spend requeues the work the old limit paused. */
+    /** Needs `agent.manage`, or to be an administrator. Room to spend requeues the work the old limit paused. */
     put: operations['set_agent_budget']
     post?: never
     delete?: never
@@ -328,7 +328,7 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Needs `conversation.read` on the agent. */
+    /** Needs `conversation.read` on the agent, or to be an administrator. */
     get: operations['agent_usage']
     put?: never
     post?: never
@@ -465,7 +465,8 @@ export interface paths {
     }
     /**
      * The shared connections and the caller's own with whether this agent may use each, and the names
-     *     of other people's it was given; needs `agent.manage` on the agent.
+     *     of other people's it was given; for those who manage the agent, and
+     *     administrators.
      */
     get: operations['agent_connections']
     put?: never
@@ -627,7 +628,8 @@ export interface paths {
     }
     /**
      * The shared servers and the caller's own with whether this agent may use each, and the names of
-     *     other people's it was given; needs `agent.manage` on the agent.
+     *     other people's it was given; for those who manage the agent, and
+     *     administrators.
      */
     get: operations['agent_mcp_servers']
     put?: never
@@ -896,7 +898,7 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** The installation audit log, newest first; administrators only. */
+    /** The installation audit log, newest first; administrators and auditors. Administrators get no private text. */
     get: operations['audit_log']
     put?: never
     post?: never
@@ -1755,7 +1757,7 @@ export interface paths {
     }
     get?: never
     put?: never
-    /** Gives a group's members a role; only the installation owner maps a group to administrators. */
+    /** Gives a group's members a role; only the installation owner maps a group to administrators or auditors. */
     post: operations['group_role']
     delete?: never
     options?: never
@@ -2354,7 +2356,7 @@ export interface paths {
     /** Administrators only. */
     get: operations['backup']
     /**
-     * Administrators only. Values the deployment sets are kept whatever is sent. 409 when
+     * The installation owner only: a backup holds everything. Values the deployment sets are kept whatever is sent. 409 when
      *     `revision` is not the current one.
      */
     put: operations['save_backup']
@@ -2375,7 +2377,7 @@ export interface paths {
     get?: never
     put?: never
     /**
-     * Administrators only, once per installation: the credential key, base64 encoded, as
+     * The installation owner only, once per installation: the credential key, base64 encoded, as
      *     `cubebot key` prints it. 409 once it was downloaded; 404 without a key.
      */
     post: operations['download_key']
@@ -3152,7 +3154,7 @@ export interface paths {
     }
     get: operations['list_rooms']
     put?: never
-    /** Administrators create rooms; `request_id` makes a retry return the same room. */
+    /** Whom the member policy lets; `request_id` makes a retry return the same room. */
     post: operations['create_room']
     delete?: never
     options?: never
@@ -3205,7 +3207,7 @@ export interface paths {
       cookie?: never
     }
     get?: never
-    /** Replaces the member set; administrators and `room.manage` holders only. */
+    /** Replaces the member set; `room.manage` holders only. */
     put: operations['set_members']
     post?: never
     delete?: never
@@ -3364,7 +3366,7 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** The caller's tasks, or every task for an administrator, most recently active first. */
+    /** The caller's tasks, or every task for an auditor, most recently active first. */
     get: operations['list_tasks']
     put?: never
     /**
@@ -3436,10 +3438,10 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Administrators see every team; others the teams whose room they can read. */
+    /** The teams whose room the caller can read; an auditor reads every one. */
     get: operations['list_teams']
     put?: never
-    /** Administrators only; also creates the team's room. `request_id` makes a retry return the same team. */
+    /** Whom the member policy lets; also creates the team's room. `request_id` makes a retry return the same team. */
     post: operations['create_team']
     delete?: never
     options?: never
@@ -3455,7 +3457,7 @@ export interface paths {
       cookie?: never
     }
     get?: never
-    /** Replaces the team's text, place and roster; administrators only. */
+    /** Replaces the team's text, place and roster; its owner only. */
     put: operations['update_team']
     post?: never
     /** Deletes a team with no team under it and archives its room; administrators only. */
@@ -3526,7 +3528,7 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Open and recently dismissed findings, mutes and posture checks; administrators only. */
+    /** Open and recently dismissed findings, mutes and posture checks; administrators and auditors. */
     get: operations['watchdog']
     put?: never
     post?: never
@@ -3602,7 +3604,6 @@ export interface components {
       token: string
     }
     AccessExplanation: {
-      administrator: boolean
       allowed: boolean
       /** @description They are an auditor, who reads everything. */
       auditor: boolean
@@ -3679,9 +3680,14 @@ export interface components {
       /** @description RFC 3339. */
       at: string
       /**
+       * Format: uuid
+       * @description The card payment an `approval_pending` item asks the caller to approve or decline.
+       */
+      card?: string | null
+      /**
        * @description `watchdog`, `approval_pending`, `attention`, `login_pending`, `turn_waiting`, `turn_failed`,
        *     `invitation_pending`, `connection_paused`, `dream_published_skill`, `agent_published_skill`,
-       *     `recording_ready` or `recording_failed`.
+       *     `sign_in_reset`, `recording_ready` or `recording_failed`.
        */
       kind: string
       /** Format: uuid */
@@ -3701,7 +3707,7 @@ export interface components {
     }
     /**
      * @description What the caller may know about an agent: everyone holding any capability on it sees it,
-     *     with their own capabilities; administrators see every agent with every capability.
+     *     with their own capabilities, and administrators see every agent, without capabilities on others'.
      */
     Agent: {
       /**
@@ -3739,7 +3745,7 @@ export interface components {
        */
       idle_delay_seconds: number
       idle_policy: components['schemas']['IdlePolicy']
-      /** @description `None` without `agent_manage`. */
+      /** @description `None` without `agent_manage`; auditors read them too. */
       instructions?: string | null
       /** Format: int64 */
       instructions_revision: number
@@ -3756,6 +3762,11 @@ export interface components {
        */
       manages: boolean
       name: string
+      /**
+       * @description The caller sees its status, usage and cost, and starts, stops or retires it: they manage it
+       *     or are an administrator, who otherwise sees nothing it says or keeps.
+       */
+      operates: boolean
       /**
        * Format: int64
        * @description Its requests to create agents, rooms or teams that wait for a person.
@@ -5560,6 +5571,13 @@ export interface components {
       id: string
       /** @description `agent`, `room`, `team`, `connection`, `mcp_server` or `vault_item`. */
       kind: string
+      /** Format: double */
+      month_cost_usd?: number | null
+      /**
+       * Format: int64
+       * @description An agent's use this calendar month, or what answering in a room or a team's room took.
+       */
+      month_tokens?: number | null
       name: string
       /** Format: uuid */
       owner: string
@@ -5570,11 +5588,18 @@ export interface components {
       personal: boolean
       /**
        * Format: int64
+       * @description What stopping an agent or closing a team must name.
+       */
+      revision?: number | null
+      /**
+       * Format: int64
        * @description Grants that share it with people or groups.
        */
       shares: number
       /** @description A connection's connector, such as `google`; an MCP server's transport; a vault item's kind. */
       sort?: string | null
+      /** @description An agent's `running` or `stopped`; whether a room's or team's agents are `working` or `idle`. */
+      status?: string | null
     }
     /** @description One person's agents' model spend over the period asked for. */
     OwnerSpend: {

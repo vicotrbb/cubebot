@@ -6,7 +6,7 @@ import {
   useNavigate,
 } from '@tanstack/react-router'
 import { ChevronDown, ChevronLeft, Monitor, PanelRight, X } from 'lucide-react'
-import { can, type AgentSummary, type Session } from '../api/types'
+import { can, type AgentSummary } from '../api/types'
 import { useAgent, useSession, useStanding } from '../app/queries'
 import { Cube, moodOf } from '../components/Cube'
 import { Empty, Menu, Skeleton } from '../components/primitives'
@@ -42,7 +42,8 @@ function AgentScreenFor({ agentId }: { agentId: string }) {
   const navigate = useNavigate()
   const children = useChildMatches()
   const panelOpen = children.length > 0
-  const conversation = useConversation(agentId)
+  const readable = !!agent && can(agent, 'conversation_read')
+  const conversation = useConversation(agentId, readable)
   if (isPending || !session.data)
     return (
       <div className="page__body">
@@ -58,7 +59,6 @@ function AgentScreenFor({ agentId }: { agentId: string }) {
   const me = session.data
   const tabs = tabsFor(agent, me, solo)
   const firstTab = tabs[0]
-  const readable = can(agent, 'conversation_read', me) || me.administrator
   return (
     <AgentProvider
       value={{
@@ -72,12 +72,11 @@ function AgentScreenFor({ agentId }: { agentId: string }) {
       <div className="agent-screen" data-panel={panelOpen}>
         <AgentHeader
           agent={agent}
-          me={me}
           phone={phone}
           firstTab={wide ? undefined : firstTab}
           panelOpen={panelOpen}
         />
-        {can(agent, 'browser_view', me) && (
+        {can(agent, 'browser_view') && (
           <LoginBanner
             agent={agent}
             takeLabel={phone ? 'Open desktop' : 'Take control'}
@@ -90,7 +89,7 @@ function AgentScreenFor({ agentId }: { agentId: string }) {
             }
           />
         )}
-        {can(agent, 'conversation_send', me) && (
+        {can(agent, 'conversation_send') && (
           <CreationRequests
             agent={agent}
             shownTurns={conversation.turns.flatMap((turn) =>
@@ -104,7 +103,7 @@ function AgentScreenFor({ agentId }: { agentId: string }) {
               agent={agent}
               accountId={me.id}
               you={me.login}
-              canSend={can(agent, 'conversation_send', me)}
+              canSend={can(agent, 'conversation_send')}
               turns={conversation.turns}
               streaming={conversation.streaming}
               loaded={conversation.loaded}
@@ -119,9 +118,10 @@ function AgentScreenFor({ agentId }: { agentId: string }) {
               }
             />
           ) : (
-            <Empty title="You can see this agent, not its conversation.">
-              Ask an administrator for conversation access if you need to read
-              or send messages.
+            <Empty title="This conversation is not shared with you.">
+              {agent.operates
+                ? 'You can see the agent’s status and cost, and stop or retire it. What it says and keeps is for its owner and whoever they share it with.'
+                : 'Ask the agent’s owner to share it if you need to read or send messages.'}
             </Empty>
           )}
           <Side agent={agent} tabs={tabs} wide={wide} open={children[0]} />
@@ -144,6 +144,8 @@ function Side({
   open: { routeId: string; pathname: string } | undefined
 }) {
   if (!open) return wide ? <Glance agent={agent} tabs={tabs} /> : null
+  const allowed =
+    open.routeId.endsWith('/$turnId') || !!tabAt(tabs, agent.id, open.pathname)
   return (
     <aside
       className="panel"
@@ -162,7 +164,13 @@ function Side({
         </Link>
       </div>
       <div className="panel__body">
-        <Outlet />
+        {allowed ? (
+          <Outlet />
+        ) : (
+          <Empty title="This page is not open to you.">
+            The agent’s owner decides who sees it.
+          </Empty>
+        )}
       </div>
     </aside>
   )
@@ -170,13 +178,11 @@ function Side({
 
 function AgentHeader({
   agent,
-  me,
   phone,
   firstTab,
   panelOpen,
 }: {
   agent: AgentSummary
-  me: Session
   phone: boolean
   firstTab: AgentTab | undefined
   panelOpen: boolean
@@ -203,9 +209,9 @@ function AgentHeader({
       </div>
       <div className="agent-head__actions">
         <FavoriteButton kind="agent" id={agent.id} />
-        {can(agent, 'conversation_send', me) &&
+        {can(agent, 'conversation_send') &&
           agent.desired_state !== 'retired' && <CallButton agent={agent} />}
-        {can(agent, 'browser_view', me) && (
+        {can(agent, 'browser_view') && (
           <Link
             to="/agents/$agentId/desktop"
             params={{ agentId: agent.id }}
@@ -235,6 +241,11 @@ function AgentHeader({
   )
 }
 
+const tabAt = (tabs: AgentTab[], agentId: string, path: string | undefined) =>
+  tabs.find(
+    (tab) => tab.to.replace('$agentId', agentId) === path?.replace(/\/$/, ''),
+  )
+
 function PanelTabs({
   agentId,
   tabs,
@@ -244,10 +255,7 @@ function PanelTabs({
   tabs: AgentTab[]
   current: string | undefined
 }) {
-  const open = tabs.find(
-    (tab) =>
-      tab.to.replace('$agentId', agentId) === current?.replace(/\/$/, ''),
-  )
+  const open = tabAt(tabs, agentId, current)
   return (
     <nav className="panel__tabs" aria-label="Agent details">
       <Menu

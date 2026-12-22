@@ -18,7 +18,7 @@ const PUSH_SERVICES: [&str; 4] = [
     "push.apple.com",
     "notify.windows.com",
 ];
-const PUSHED: [&str; 8] = [
+const PUSHED: [&str; 9] = [
     "watchdog",
     "attention",
     "approval_pending",
@@ -27,6 +27,7 @@ const PUSHED: [&str; 8] = [
     "turn_failed",
     "recording_ready",
     "recording_failed",
+    "sign_in_reset",
 ];
 const DEVICES: i64 = 20;
 const PER_TICK: usize = 3;
@@ -406,6 +407,7 @@ mod tests {
             task: None,
             turn: None,
             meeting: None,
+            card: None,
             at: at.into(),
             text: String::new(),
             unread: true,

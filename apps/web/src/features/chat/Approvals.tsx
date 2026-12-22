@@ -41,7 +41,7 @@ function inputOf(tool: Tool): Input {
 
 function refusal(status: number) {
   if (status === 403)
-    return 'Only someone allowed to make this can approve it; rooms and teams need an administrator.'
+    return 'You may not make this here. Someone who may, and who can message this agent, can approve it.'
   if (status === 404)
     return 'Someone already settled this request. Reload to see the outcome.'
   return new ApiError(status).message

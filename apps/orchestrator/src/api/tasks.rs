@@ -36,7 +36,7 @@ pub(super) fn router(pool: sqlx::PgPool, identity: Identity) -> Router {
         })
 }
 
-/// The caller's tasks, or every task for an administrator, most recently active first.
+/// The caller's tasks, or every task for an auditor, most recently active first.
 #[utoipa::path(get, path = "/api/tasks", operation_id = "list_tasks", responses((status = 200, body = Vec<Task>)))]
 async fn list(
     State(api): State<Api>,

@@ -60,7 +60,7 @@ pub(in crate::work) async fn tool(
     }
     if let Some(name) = unusable(tx, &org, (me, person), id, &draft).await? {
         return Ok(Err(format!(
-            "the person this turn is for cannot use {name}, so this change is for an administrator"
+            "the person this turn is for cannot use {name}, so this change is for someone who can"
         )));
     }
     write(tx, id, &draft).await?;
@@ -157,7 +157,7 @@ async fn placing(
     };
     if input.manager && led(org, me).any(|id| id == team.id) {
         return Ok(Err(
-            "who manages a team you lead is for an administrator or the manager above you to change"
+            "who manages a team you lead is for its owner or the manager above you to change"
                 .into(),
         ));
     }
@@ -176,9 +176,18 @@ async fn chosen(
     name: &str,
 ) -> Result<Result<Uuid, String>, sqlx::Error> {
     Ok(match teammate(team, name) {
-        Err(refusal) if !refusal.contains("several") => reachable(tx, person, name)
-            .await?
-            .ok_or_else(|| format!("no agent you may add is named exactly {name}")),
+        Err(refusal) if !refusal.contains("several") => {
+            let Some(agent) = reachable(tx, person, name).await? else {
+                return Ok(Err(format!("no agent you may add is named exactly {name}")));
+            };
+            let may =
+                sqlx::query_scalar!(r#"SELECT may_enlist($1, $2) AS "may!""#, team.owner, agent)
+                    .fetch_one(&mut **tx)
+                    .await?;
+            may.then_some(agent).ok_or_else(|| {
+                format!("the team's owner does not manage {name}, so it cannot join")
+            })
+        }
         found => found,
     })
 }
@@ -215,7 +224,7 @@ fn led(org: &[Team], me: Uuid) -> impl Iterator<Item = Uuid> + '_ {
 /// Only an administrator or a manager above changes a manager's own place.
 fn guard(org: &[Team], me: Uuid, team: &Team, agent: Uuid) -> Result<(), String> {
     if agent == me && led(org, me).any(|id| id == team.id) {
-        return Err("your own place in a team you manage is for an administrator or the manager above you to change".into());
+        return Err("your own place in a team you manage is for its owner or the manager above you to change".into());
     }
     Ok(())
 }

@@ -71,10 +71,11 @@ impl Work {
         let viewer = sqlx::query!(
             r#"
             SELECT a.role='administrator' AS "administrator!",
+                CASE WHEN a.role='administrator' THEN ARRAY(SELECT g.id FROM agents g) END AS every,
                 COALESCE((
                     SELECT array_agg(g.id)
                     FROM agents g
-                    WHERE a.role='administrator' OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='conversation' AND p.scope_id=g.id AND p.capability='conversation.read')
+                    WHERE EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='conversation' AND p.scope_id=g.id AND p.capability='conversation.read')
                 ), '{}') AS "agents!"
             FROM human_accounts a
             WHERE a.id=$1 AND a.active
@@ -84,7 +85,10 @@ impl Work {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(IdentityError::Unauthorized)?;
-        let (scope, administrator) = (viewer.agents, viewer.administrator);
+        let administrator = viewer.administrator;
+        // Administrators see what every agent does and costs, and what it says only where shared.
+        let readable = viewer.agents;
+        let scope = viewer.every.unwrap_or_else(|| readable.clone());
         let window = usage::windows(&mut tx, &scope, administrator).await?;
         let days = usage::days(&mut tx, &scope, administrator).await?;
         let models = usage::models(&mut tx, &scope, administrator).await?;
@@ -111,20 +115,25 @@ impl Work {
         let work = sqlx::query_as!(
             OpenWork,
             r#"
-            SELECT t.id AS turn, t.conversation_id AS agent, CASE WHEN r.task THEN NULL ELSE m.room_id END AS "room?", t.status, t.error,
-                CASE WHEN r.task THEN 'On a task' ELSE left(COALESCE(m.message, t.message), 160) END AS "message!",
+            SELECT t.id AS turn, t.conversation_id AS agent, CASE WHEN r.task OR NOT v.shown THEN NULL ELSE m.room_id END AS "room?", t.status,
+                CASE WHEN v.shown THEN t.error END AS error,
+                CASE WHEN r.task THEN 'On a task' WHEN NOT v.shown THEN 'In a private conversation'
+                    ELSE left(COALESCE(m.message, t.message), 160) END AS "message!",
                 (to_jsonb(t.status_at) #>> '{}') AS "since!"
             FROM chat_turns t
             LEFT JOIN room_messages m ON m.id=t.room_message_id
             LEFT JOIN rooms r ON r.id=m.room_id
-            WHERE t.conversation_id=ANY($1) AND t.status IN ('queued','running','delegated','waiting')
-                AND (m.room_id IS NULL OR r.task OR $2 OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=$3 AND p.scope_kind='room' AND p.scope_id=m.room_id AND p.capability='conversation.read'))
+            CROSS JOIN LATERAL (
+                SELECT t.conversation_id=ANY($4) AND (m.room_id IS NULL OR r.task OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=$3 AND p.scope_kind='room' AND p.scope_id=m.room_id AND p.capability='conversation.read')) AS shown
+            ) v
+            WHERE t.conversation_id=ANY($1) AND t.status IN ('queued','running','delegated','waiting') AND (v.shown OR $2)
             ORDER BY t.status_at
             LIMIT 50
             "#,
             &scope,
             administrator,
             actor.id,
+            &readable,
         )
         .fetch_all(&mut *tx)
         .await?;
@@ -140,14 +149,14 @@ impl Work {
                 LEFT JOIN room_messages m ON m.id=t.room_message_id
                 LEFT JOIN rooms r ON r.id=m.room_id
                 WHERE t.conversation_id=ANY($1) AND t.status IN ('complete','failed','cancelled') AND NOT t.meeting_summary
-                    AND (m.room_id IS NULL OR r.task OR $2 OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=$3 AND p.scope_kind='room' AND p.scope_id=m.room_id AND p.capability='conversation.read'))
+                    AND (m.room_id IS NULL OR r.task OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=$2 AND p.scope_kind='room' AND p.scope_id=m.room_id AND p.capability='conversation.read'))
                 ORDER BY t.status_at DESC
                 LIMIT 12)
                 UNION ALL
                 (SELECT 'dream', d.agent_id, NULL, NULL, left(d.report, 160), d.ended_at
                 FROM dream_runs d
                 WHERE d.agent_id=ANY($1) AND d.outcome IN ('completed','failed')
-                    AND ($2 OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=$3 AND p.scope_kind='agent' AND p.scope_id=d.agent_id AND p.capability IN ('memory.read','agent.manage')))
+                    AND EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=$2 AND p.scope_kind='agent' AND p.scope_id=d.agent_id AND p.capability IN ('memory.read','agent.manage'))
                 ORDER BY d.ended_at DESC
                 LIMIT 6)
                 UNION ALL
@@ -163,8 +172,7 @@ impl Work {
             ORDER BY at DESC
             LIMIT 14
             "#,
-            &scope,
-            administrator,
+            &readable,
             actor.id,
         )
         .fetch_all(&mut *tx)

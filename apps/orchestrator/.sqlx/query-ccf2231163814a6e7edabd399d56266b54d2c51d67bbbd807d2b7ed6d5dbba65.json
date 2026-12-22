@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO wakes (agent_id, instructions, schedule, time_zone, next_at, set_by, created_by, request_id, follows_id)\n        VALUES ($1, $2, $3, $4, to_timestamp($5), $6, $7, $8, (\n            SELECT f.id FROM chat_turns t\n            JOIN chat_turns f ON f.id=COALESCE(t.follows_id, t.id) AND f.broadcast_id IS NOT NULL\n            WHERE t.id=$9\n        ))\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Float8",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ccf2231163814a6e7edabd399d56266b54d2c51d67bbbd807d2b7ed6d5dbba65"
+}

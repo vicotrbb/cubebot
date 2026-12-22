@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
-import { Search } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { MoreHorizontal, Search } from 'lucide-react'
 import { useState } from 'react'
 import { admin, type Owned } from '../../api/admin'
+import { api, ok } from '../../api/client'
 import {
   Alert,
   confirmAction,
   Empty,
+  Menu,
   Skeleton,
   Status,
 } from '../../components/primitives'
@@ -46,22 +49,28 @@ export function PlatformOwnership() {
   })
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: admin.accounts })
   const viewer = useViewer()
-  const action = useAdminAction(['inventory', 'accounts'])
+  const action = useAdminAction([
+    'inventory',
+    'accounts',
+    'agents',
+    'rooms',
+    'teams',
+  ])
   const items = inventory.data ?? []
   // Something personal cannot change hands: it stopped with its owner.
   const orphans = items.filter(
     (item) => !item.owner_active && item.kind in OWNED,
   )
-  const give = viewer.writer ? (accounts.data ?? []) : null
+  const may = viewer.writer
+    ? { me: viewer.id, people: accounts.data ?? [], action }
+    : null
   return (
     <div className="ownership">
       <p className="platform__lead">
-        Every agent, room, team, account, MCP server and vault item, and the
-        person in charge of it. Something personal shows only its name, type and
-        owner
-        {viewer.writer
-          ? '; you can take it from an agent or delete it, but never use it.'
-          : '.'}
+        Every agent, room, team, account, MCP server and vault item, the person
+        in charge of it, and what it cost this month.
+        {viewer.writer &&
+          ' You can stop, retire or delete any of them. What they say and hold is for their owner and whoever they share it with.'}
       </p>
       <Alert>{action.error}</Alert>
       <Status>{action.notice}</Status>
@@ -74,24 +83,19 @@ export function PlatformOwnership() {
             Their owner is suspended. Give each to someone who stays, or give
             everything at once from People.
           </p>
-          <Inventory items={orphans} give={give} action={action} />
+          <Inventory items={orphans} may={may} />
         </section>
       )}
-      {inventory.data && <AllItems items={items} give={give} action={action} />}
+      {inventory.data && <AllItems items={items} may={may} />}
       <SpendByPerson />
     </div>
   )
 }
 
-function AllItems({
-  items,
-  give,
-  action,
-}: {
-  items: Item[]
-  give: Account[] | null
-  action: Action
-}) {
+/** What an administrator changes here; an auditor only reads. */
+type May = { me: string; people: Account[]; action: Action } | null
+
+function AllItems({ items, may }: { items: Item[]; may: May }) {
   const [kind, setKind] = useState('')
   const [owner, setOwner] = useState('')
   const [search, setSearch] = useState('')
@@ -151,44 +155,50 @@ function AllItems({
           them.
         </Empty>
       ) : (
-        <Inventory items={shown} give={give} action={action} />
+        <Inventory items={shown} may={may} />
       )}
     </section>
   )
 }
 
-function Inventory({
-  items,
-  give,
-  action,
-}: {
-  items: Item[]
-  give: Account[] | null
-  action: Action
-}) {
+function Inventory({ items, may }: { items: Item[]; may: May }) {
   return (
     <table className="table ownership__table">
       <thead>
         <tr>
           <th>Name</th>
-          <th>Kind</th>
+          <th className="ownership__wide">Kind</th>
           <th>Owner</th>
-          <th>Shared</th>
-          {give && <th>Give to</th>}
+          <th className="ownership__wide">Status</th>
+          <th className="num">This month</th>
+          <th className="ownership__wide">Shared</th>
+          {may && (
+            <th>
+              <span className="sr-only">Actions</span>
+            </th>
+          )}
         </tr>
       </thead>
       <tbody>
         {items.length === 0 && (
           <tr>
-            <td colSpan={give ? 5 : 4} className="faint">
+            <td colSpan={may ? 7 : 6} className="faint">
               Nothing matches that.
             </td>
           </tr>
         )}
         {items.map((item) => (
           <tr key={`${item.kind}:${item.id}`}>
-            <td>{item.name}</td>
             <td>
+              {item.kind === 'agent' ? (
+                <Link to="/agents/$agentId" params={{ agentId: item.id }}>
+                  {item.name}
+                </Link>
+              ) : (
+                item.name
+              )}
+            </td>
+            <td className="ownership__wide">
               {KIND[item.kind] ?? item.kind}
               {item.sort && <span className="faint"> · {item.sort}</span>}
             </td>
@@ -200,12 +210,23 @@ function Inventory({
                 </span>
               )}
             </td>
-            <td className="tabular">
-              <Shared item={item} action={give && action} />
+            <td className="ownership__wide">{sentence(item.status)}</td>
+            <td
+              className="num"
+              title={
+                item.month_tokens == null
+                  ? undefined
+                  : `${item.month_tokens.toLocaleString()} tokens`
+              }
+            >
+              {item.month_cost_usd != null && money.format(item.month_cost_usd)}
             </td>
-            {give && (
+            <td className="tabular ownership__wide">
+              <Shared item={item} action={may && may.action} />
+            </td>
+            {may && (
               <td>
-                <GiveTo item={item} people={give} action={action} />
+                <Actions item={item} may={may} />
               </td>
             )}
           </tr>
@@ -214,6 +235,9 @@ function Inventory({
     </table>
   )
 }
+
+const sentence = (text: string | null | undefined) =>
+  text ? text.charAt(0).toUpperCase() + text.slice(1) : ''
 
 const WITHDRAW: Record<
   string,
@@ -258,6 +282,55 @@ function Shared({ item, action }: { item: Item; action: Action | null }) {
   )
 }
 
+function Actions({ item, may }: { item: Item; may: NonNullable<May> }) {
+  // Something of a person who is still here is theirs to hand on.
+  const movable =
+    item.kind in OWNED && (!item.owner_active || item.owner === may.me)
+  return (
+    <div className="ownership__actions">
+      {movable && (
+        <GiveTo item={item} people={may.people} action={may.action} />
+      )}
+      {(item.kind in OWNED || item.personal) && (
+        <Menu
+          className="menu--right"
+          label={`Actions for ${item.name}`}
+          trigger={<MoreHorizontal />}
+          triggerClassName="btn btn--ghost btn--icon btn--sm"
+        >
+          {item.kind === 'agent' && (
+            <button
+              type="button"
+              className="menu__item"
+              disabled={may.action.busy}
+              onClick={() => void toggle(item, may.action)}
+            >
+              {item.status === 'stopped' ? 'Start' : 'Stop'}
+            </button>
+          )}
+          <button
+            type="button"
+            className="menu__item menu__item--danger"
+            disabled={may.action.busy}
+            onClick={() => void end(item, may.action)}
+          >
+            {item.kind === 'agent' ? 'Retire' : 'Delete'}
+          </button>
+        </Menu>
+      )}
+    </div>
+  )
+}
+
+function toggle(item: Item, action: Action) {
+  const start = item.status === 'stopped'
+  return action.run(
+    () =>
+      admin.lifecycle(item.id, start ? 'start' : 'stop', item.revision ?? 0),
+    `${item.name} is ${start ? 'starting' : 'stopping'}.`,
+  )
+}
+
 function GiveTo({
   item,
   people,
@@ -267,12 +340,6 @@ function GiveTo({
   people: Account[]
   action: Action
 }) {
-  if (!(item.kind in OWNED))
-    return item.personal ? (
-      <TakeAway item={item} action={action} />
-    ) : (
-      <span className="small faint">Everyone’s</span>
-    )
   const choices = heirs(people, item.owner)
   return (
     <select
@@ -301,37 +368,57 @@ function GiveTo({
   )
 }
 
-const REMOVE: Record<string, (item: string) => Promise<unknown>> = {
-  connection: admin.removeConnection,
-  mcp_server: admin.removeMcpServer,
-  vault_item: admin.removeVaultItem,
+const LOST =
+  'Every agent they gave it to loses it. To stop one agent only, take it away from that agent instead.'
+
+const END: Record<
+  string,
+  { body: string; run: (item: Item) => Promise<unknown> }
+> = {
+  agent: {
+    body: 'It stops and cannot be started again. Its owner keeps its history.',
+    run: (item) => admin.lifecycle(item.id, 'retire', item.revision ?? 0),
+  },
+  room: {
+    body: 'It leaves everyone’s sidebar and nobody can write in it again.',
+    run: (item) =>
+      ok(
+        api.DELETE('/api/rooms/{room}', {
+          params: { path: { room: item.id } },
+        }),
+      ),
+  },
+  team: {
+    body: 'Its members leave the team and nobody can write in its room again.',
+    run: (item) =>
+      ok(
+        api.DELETE('/api/teams/{team}', {
+          params: {
+            path: { team: item.id },
+            query: { expected_revision: item.revision ?? 0 },
+          },
+        }),
+      ),
+  },
+  connection: { body: LOST, run: (item) => admin.removeConnection(item.id) },
+  mcp_server: { body: LOST, run: (item) => admin.removeMcpServer(item.id) },
+  vault_item: { body: LOST, run: (item) => admin.removeVaultItem(item.id) },
 }
 
-/** Something personal holds its owner's own credentials: it cannot change hands, only go. */
-function TakeAway({ item, action }: { item: Item; action: Action }) {
-  const remove = async () => {
-    const yes = await confirmAction({
-      title: `Delete ${item.owner_login}’s ${item.name}?`,
-      body: 'Every agent they gave it to loses it. To stop one agent only, take it away from that agent instead.',
-      action: 'Delete',
-    })
-    if (yes)
-      await action.run(
-        async () => REMOVE[item.kind]?.(item.id),
-        `${item.name} is deleted.`,
-      )
-  }
-  return (
-    <button
-      type="button"
-      className="btn btn--ghost btn--sm"
-      aria-label={`Delete ${item.owner_login}’s ${item.name}`}
-      disabled={action.busy}
-      onClick={() => void remove()}
-    >
-      Delete
-    </button>
-  )
+async function end(item: Item, action: Action) {
+  const ending = END[item.kind]
+  if (!ending) return
+  const verb = item.kind === 'agent' ? 'Retire' : 'Delete'
+  const yes = await confirmAction({
+    title: `${verb} ${item.owner_login}’s ${item.name}?`,
+    body: ending.body,
+    action: verb,
+  })
+  if (yes)
+    await action.run(
+      () => ending.run(item),
+      `${item.name} is ${item.kind === 'agent' ? 'retired' : 'deleted'}.`,
+    )
 }
 
 const PERIODS = [7, 30, 90] as const

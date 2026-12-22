@@ -8,11 +8,6 @@ export const Route = createFileRoute('/_app/agents/$agentId/routines')({
 })
 
 function RoutinesTab() {
-  const { agent, session } = useAgentScreen()
-  return (
-    <Routines
-      agent={agent}
-      editable={can(agent, 'conversation_send', session)}
-    />
-  )
+  const { agent } = useAgentScreen()
+  return <Routines agent={agent} editable={can(agent, 'conversation_send')} />
 }

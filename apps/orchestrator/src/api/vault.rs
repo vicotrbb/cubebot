@@ -221,8 +221,15 @@ async fn agent_items(
     Path(agent): Path<AgentId>,
 ) -> Result<Json<Vec<AgentVaultItem>>, IdentityError> {
     let actor = super::identity::actor(&api.identity, &headers).await?;
-    allowed(&api, &actor, agent, Capability::BrowserView).await?;
-    let listed = api.connections.agent_vault(agent, Some(actor.id)).await?;
+    let views = allowed(&api, &actor, agent, Capability::BrowserView)
+        .await
+        .is_ok();
+    if !views {
+        api.identity.operates(&actor, agent.0).await?;
+    }
+    let mut listed = api.connections.agent_vault(agent, Some(actor.id)).await?;
+    // An administrator hands out the shared items; the agent's own are its owner's business.
+    listed.retain(|item| views || !item.own);
     Ok(Json(listed))
 }
 
@@ -278,7 +285,8 @@ async fn fill(
     }
 }
 
-/// Only its owner approves or declines a payment with a personal card.
+/// A personal card's owner settles its payments, administrators a shared card's, whoever's agent
+/// asks, and whoever controls the agent's desktop those of its own card.
 async fn card_settler(
     api: &Api,
     headers: &HeaderMap,
@@ -286,7 +294,6 @@ async fn card_settler(
     request: Uuid,
 ) -> Result<Actor, IdentityError> {
     let actor = super::identity::actor(&api.identity, headers).await?;
-    allowed(api, &actor, agent, Capability::BrowserView).await?;
     let item = api.work.card_fill_item(agent, request).await?;
     editor(api, &actor, item).await?;
     Ok(actor)

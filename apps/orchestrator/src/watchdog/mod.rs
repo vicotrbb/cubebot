@@ -105,21 +105,27 @@ impl Watchdog {
         actor: &Actor,
         installation: &Installation,
     ) -> Result<Overview, IdentityError> {
-        crate::identity::administrator(&self.pool, actor.id).await?;
+        crate::identity::overseer(&self.pool, actor.id).await?;
         Ok(Overview {
-            findings: self.findings(true).await?,
-            dismissed: self.findings(false).await?,
+            findings: self.findings(actor, true).await?,
+            dismissed: self.findings(actor, false).await?,
             mutes: self.mutes().await?,
             checks: checks(&self.facts().await?, installation),
         })
     }
 
-    async fn findings(&self, open: bool) -> Result<Vec<Finding>, sqlx::Error> {
+    /// What an agent ran or sent shows only to those who may read its conversation.
+    async fn findings(&self, actor: &Actor, open: bool) -> Result<Vec<Finding>, sqlx::Error> {
         sqlx::query_as!(
             Finding,
             r#"
             SELECT f.id, f.rule, f.severity, f.agent_id AS agent, g.name AS "agent_name?",
-                   f.turn_id AS turn, f.summary, f.evidence, f.count,
+                   f.turn_id AS turn, f.summary,
+                   CASE WHEN f.agent_id IS NULL OR EXISTS(
+                       SELECT 1 FROM effective_human_grants p
+                       WHERE p.actor_id = $2 AND p.scope_kind = 'conversation' AND p.scope_id = f.agent_id
+                         AND p.capability = 'conversation.read'
+                   ) THEN f.evidence END AS evidence, f.count,
                    (to_jsonb(f.opened_at) #>> '{}') AS "opened_at!", (to_jsonb(f.seen_at) #>> '{}') AS "seen_at!",
                    (to_jsonb(f.dismissed_at) #>> '{}') AS dismissed_at, h.login AS "dismissed_by?"
             FROM watchdog_findings f
@@ -132,6 +138,7 @@ impl Watchdog {
             LIMIT CASE WHEN $1 THEN 200 ELSE 50 END
             "#,
             open,
+            actor.id,
         )
         .fetch_all(&self.pool)
         .await

@@ -118,7 +118,7 @@ impl Identity {
     }
 }
 
-/// The active people who can reach an agent: administrators and anyone granted on it or its
+/// The active people who can reach an agent: its owner, auditors and anyone granted on it or its
 /// conversation, directly or through a group.
 #[tracing::instrument(skip_all, fields(agent = %agent))]
 pub async fn people(pool: &sqlx::PgPool, agent: Uuid) -> Result<Vec<Person>, sqlx::Error> {
@@ -127,12 +127,9 @@ pub async fn people(pool: &sqlx::PgPool, agent: Uuid) -> Result<Vec<Person>, sql
         SELECT a.login, a.role = 'administrator' AS "administrator!",
             a.profile AS "profile: sqlx::types::Json<Profile>"
         FROM human_accounts a
-        WHERE a.active AND (
-            a.role = 'administrator'
-            OR EXISTS(
-                SELECT 1 FROM effective_human_grants g
-                WHERE g.actor_id = a.id AND g.scope_id = $1 AND g.scope_kind IN ('agent', 'conversation')
-            )
+        WHERE a.active AND EXISTS(
+            SELECT 1 FROM effective_human_grants g
+            WHERE g.actor_id = a.id AND g.scope_id = $1 AND g.scope_kind IN ('agent', 'conversation')
         )
         ORDER BY a.login
         LIMIT 200

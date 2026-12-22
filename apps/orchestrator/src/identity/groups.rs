@@ -206,7 +206,7 @@ impl Identity {
     }
 
     /// Gives a group's members a role, or stops doing so. Only the installation owner maps a
-    /// group to administrators.
+    /// group to administrators or auditors.
     #[tracing::instrument(skip_all, fields(actor = %actor.id, request = %input.request_id, group = %input.group.0))]
     pub async fn set_group_role(
         &self,
@@ -225,9 +225,9 @@ impl Identity {
         .fetch_optional(&mut *transaction)
         .await?
         .ok_or(IdentityError::NotFound)?;
-        let touches_admins =
-            input.role == Some(Role::Administrator) || current.as_deref() == Some("administrator");
-        if touches_admins && !members::is_owner(&mut transaction, actor.id).await? {
+        let owners_call = input.role.is_some_and(Role::sees_or_runs_all)
+            || current.is_some_and(|role| Role::parse(&role).sees_or_runs_all());
+        if owners_call && !members::is_owner(&mut transaction, actor.id).await? {
             return Err(IdentityError::Forbidden);
         }
         let revision = revise_group(&mut transaction, input.group, input.expected_revision).await?;
@@ -267,13 +267,13 @@ impl Identity {
         if let Some(receipt) = receipt {
             return Ok(receipt);
         }
-        let administrators = sqlx::query_scalar!(
-            r#"SELECT role IS NOT DISTINCT FROM 'administrator' AS "administrators!" FROM human_teams WHERE id = $1 AND active"#,
+        let owners_call = sqlx::query_scalar!(
+            r#"SELECT COALESCE(role IN ('administrator', 'auditor'), false) AS "owners_call!" FROM human_teams WHERE id = $1 AND active"#,
             input.group.0,
         )
         .fetch_optional(&mut *transaction)
         .await?;
-        if administrators == Some(true) && !members::is_owner(&mut transaction, actor.id).await? {
+        if owners_call == Some(true) && !members::is_owner(&mut transaction, actor.id).await? {
             return Err(IdentityError::Forbidden);
         }
         let revision = sqlx::query_scalar!(
@@ -358,8 +358,10 @@ async fn revise_group(
     revision.ok_or(IdentityError::Conflict)
 }
 
-/// Administrators change any local group's members and its managers. A group's managers add
-/// and remove its members, unless the group carries a role. Mirrored groups follow their source.
+/// A group's managers, administrators included, add and remove its members, unless the group carries
+/// a role. Administrators change any local group's members and managers, but where a group opens
+/// agents, rooms or files they may not share themselves, they neither add anybody nor make
+/// themselves its manager. Mirrored groups follow their source.
 async fn may_change_members(
     transaction: &mut Transaction<'_, Postgres>,
     actor: &Actor,
@@ -382,20 +384,78 @@ async fn may_change_members(
         return Err(IdentityError::Conflict);
     }
     let allowed = match actor.role {
-        // Who is in an administrators' group decides who is an administrator: the owner's call.
-        Role::Administrator => {
-            group.role.as_deref() != Some("administrator")
-                || members::is_owner(transaction, actor.id).await?
+        Role::Administrator | Role::Member
+            if group.manages && group.role.is_none() && input.manager.is_none() =>
+        {
+            true
         }
-        Role::Member => group.manages && group.role.is_none() && input.manager.is_none(),
+        Role::Administrator => {
+            administrator_may_change(transaction, actor, input, group.role.as_deref()).await?
+        }
+        Role::Member => false,
         Role::Auditor | Role::Guest => false,
     };
-    if !allowed
-        || (actor.role == Role::Administrator && !actor_active_admin(transaction, actor).await?)
-    {
+    if !allowed {
         return Err(IdentityError::Forbidden);
     }
     Ok(())
+}
+
+/// Who is in a group that carries administrator or auditor decides who runs the installation or
+/// reads everything: the owner's call.
+async fn administrator_may_change(
+    transaction: &mut Transaction<'_, Postgres>,
+    actor: &Actor,
+    input: &MembershipChange,
+    role: Option<&str>,
+) -> Result<bool, IdentityError> {
+    let owners_call = role.is_some_and(|role| Role::parse(role).sees_or_runs_all());
+    if owners_call && !members::is_owner(transaction, actor.id).await? {
+        return Ok(false);
+    }
+    if input.present && opens_others(transaction, actor.id, input).await? {
+        return Ok(false);
+    }
+    actor_active_admin(transaction, actor).await
+}
+
+/// Whether adding this account would open to it an agent, room or files that the actor may not
+/// share themselves, or make the actor the one who adds people to such a group. An administrator
+/// changes any group's members, and must hand nobody, a second account of their own included,
+/// someone else's private content that way.
+async fn opens_others(
+    transaction: &mut Transaction<'_, Postgres>,
+    actor: Uuid,
+    input: &MembershipChange,
+) -> Result<bool, IdentityError> {
+    let managing = input.account_id == actor && input.manager == Some(true);
+    Ok(sqlx::query_scalar!(
+        r#"
+        SELECT ($4 OR NOT EXISTS(SELECT 1 FROM human_team_members m WHERE m.team_id = $2 AND m.account_id = $3)) AND (EXISTS(
+            SELECT 1 FROM access_grants g
+            WHERE g.team_id = $2 AND g.revoked_at IS NULL
+              AND ($4 OR NOT EXISTS(
+                SELECT 1 FROM effective_human_grants p
+                WHERE p.actor_id = $3 AND p.scope_kind = g.scope_kind AND p.scope_id = g.scope_id AND p.capability = g.capability))
+              AND NOT EXISTS(
+                SELECT 1 FROM effective_human_grants p
+                JOIN effective_human_grants m ON m.actor_id = p.actor_id AND m.scope_id = p.scope_id AND m.capability IN ('agent.manage', 'room.manage')
+                WHERE p.actor_id = $1 AND p.scope_kind = g.scope_kind AND p.scope_id = g.scope_id AND p.capability = g.capability)
+        ) OR EXISTS(
+            SELECT 1 FROM file_shares s JOIN files f ON f.id = s.file_id
+            WHERE s.team_id = $2 AND f.owner_account_id IS DISTINCT FROM $1 AND f.owner_account_id IS DISTINCT FROM $3
+              AND NOT EXISTS(
+                SELECT 1 FROM effective_human_grants p
+                WHERE p.actor_id IN ($1, $3) AND p.scope_kind = 'agent' AND p.scope_id = f.owner_agent_id AND p.capability = 'workspace.write')
+        )) AS "opens!"
+        "#,
+        actor,
+        input.group.0,
+        input.account_id,
+        managing,
+    )
+    .fetch_one(&mut **transaction)
+    .await?)
 }
 
 async fn actor_active_admin(
@@ -412,8 +472,8 @@ async fn actor_active_admin(
 
 /// Sets these accounts' roles from the role-carrying groups they are in. An account in none
 /// keeps its own role, or returns to member if a group gave it the one it has. The installation
-/// owner's role never changes, nor does an administrator's the owner made directly: only the
-/// owner unmakes administrators.
+/// owner's role never changes, nor does an administrator's or auditor's the owner made
+/// directly: only the owner unmakes them.
 pub(crate) async fn apply_roles(
     transaction: &mut Transaction<'_, Postgres>,
     accounts: &[Uuid],
@@ -427,7 +487,7 @@ pub(crate) async fn apply_roles(
                  ORDER BY array_position(ARRAY['administrator','auditor','member','guest'], t.role) LIMIT 1) AS role
             FROM human_accounts a
             WHERE a.id = ANY($1) AND a.id IS DISTINCT FROM (SELECT owner_id FROM installation WHERE singleton)
-              AND (a.role <> 'administrator' OR a.role_from_group)
+              AND (a.role NOT IN ('administrator', 'auditor') OR a.role_from_group)
         )
         UPDATE human_accounts a
         SET role = COALESCE(mapped.role, 'member'), role_from_group = mapped.role IS NOT NULL,

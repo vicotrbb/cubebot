@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(role IN ('administrator', 'auditor'), false) AS \"owners_call!\" FROM human_teams WHERE id = $1 AND active",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owners_call!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3457ed1c28aeefabcb903a41e9951391dd781b24130ac59291e8f69acd7bc176"
+}

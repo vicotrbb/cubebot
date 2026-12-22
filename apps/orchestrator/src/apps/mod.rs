@@ -299,7 +299,7 @@ impl Apps {
             FROM apps p
             JOIN agents g ON g.id = p.agent_id AND g.desired_state <> 'retired'
             JOIN human_accounts a ON a.id = $1 AND a.active
-            WHERE a.role = 'administrator' OR EXISTS(
+            WHERE EXISTS(
                 SELECT 1 FROM effective_human_grants e
                 WHERE e.actor_id = a.id AND e.scope_kind = 'conversation'
                     AND e.scope_id = p.agent_id AND e.capability = 'conversation.send'

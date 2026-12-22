@@ -7,6 +7,6 @@ export const Route = createFileRoute('/_app/agents/$agentId/usage')({
 })
 
 function Usage() {
-  const { agent, session } = useAgentScreen()
-  return <UsageTab agent={agent} session={session} />
+  const { agent } = useAgentScreen()
+  return <UsageTab agent={agent} />
 }

@@ -6,11 +6,7 @@ use crate::{
         FinishSignIn, Kind, SaveConnection, SharedService, SignInStarted, StartSignIn,
         UpdateConnection,
     },
-    identity::{
-        Actor, Identity, IdentityError,
-        access::{Capability, Scope},
-        audit::Event,
-    },
+    identity::{Actor, Identity, IdentityError, audit::Event},
 };
 use axum::{
     Json, Router,
@@ -215,8 +211,9 @@ async fn activity(
     headers: HeaderMap,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ConnectionActivity>, IdentityError> {
-    editor(&api, &headers, id).await?;
-    Ok(Json(api.connections.connection_activity(id).await?))
+    let actor = editor(&api, &headers, id).await?;
+    let activity = api.connections.connection_activity(id, actor.id).await?;
+    Ok(Json(activity))
 }
 
 /// Starts an OAuth, device-code or GitHub App sign-in with the person's own app.
@@ -319,7 +316,8 @@ async fn shared_services(
 }
 
 /// The shared connections and the caller's own with whether this agent may use each, and the names
-/// of other people's it was given; needs `agent.manage` on the agent.
+/// of other people's it was given; for those who manage the agent, and
+/// administrators.
 #[utoipa::path(get, path = "/api/agents/{id}/connections", operation_id = "agent_connections", params(("id" = Uuid, Path)), responses((status = 200, body = Vec<AgentConnection>)))]
 async fn agent_connections(
     State(api): State<Api>,
@@ -327,10 +325,7 @@ async fn agent_connections(
     Path(agent): Path<AgentId>,
 ) -> Result<Json<Vec<AgentConnection>>, IdentityError> {
     let actor = super::identity::actor(&api.identity, &headers).await?;
-    let scope = Scope::Agent { id: agent.0 };
-    api.identity
-        .authorize(&actor, scope, Capability::AgentManage)
-        .await?;
+    api.identity.operates(&actor, agent.0).await?;
     let listed = api.connections.agent_connections(actor.id, agent).await?;
     Ok(Json(listed))
 }

@@ -40,6 +40,7 @@ const OUTGOING: usize = 64;
 const PING: Duration = Duration::from_secs(5);
 const SILENCE: Duration = Duration::from_secs(15);
 const ANSWER: Duration = Duration::from_secs(60);
+const RECHECK: Duration = Duration::from_secs(15);
 const LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
 const REUSE: Duration = Duration::from_secs(6 * 60 * 60);
 
@@ -378,7 +379,31 @@ impl Apps {
         {
             return preflight(request.headers());
         }
-        forward(&self.links, &view, prefix, rest, request).await
+        forward(
+            &self.links,
+            &view,
+            prefix,
+            rest,
+            request,
+            self.withdrawn(&view),
+        )
+        .await
+    }
+
+    /// Ends once the viewer may no longer open the app: a socket outlives the request that was
+    /// checked.
+    fn withdrawn(&self, view: &View) -> impl Future<Output = ()> + Send + 'static {
+        let (apps, view) = (self.clone(), view.clone());
+        async move {
+            loop {
+                tokio::time::sleep(RECHECK).await;
+                match apps.admit(view.clone(), &view.slug).await {
+                    // A database that is away for a moment withdraws nothing.
+                    Ok(_) | Err(IdentityError::Database(_)) => (),
+                    Err(_) => return,
+                }
+            }
+        }
     }
 }
 
@@ -410,6 +435,7 @@ pub(super) async fn forward(
     prefix: &str,
     rest: &str,
     mut request: Request,
+    withdrawn: impl Future<Output = ()> + Send + 'static,
 ) -> Response {
     let upgrade = request
         .headers()
@@ -428,7 +454,12 @@ pub(super) async fn forward(
         && let Some(browser) = upgrade
     {
         let app = hyper::upgrade::on(&mut response);
-        tokio::spawn(splice(browser, app));
+        tokio::spawn(async move {
+            tokio::select! {
+                () = splice(browser, app) => {}
+                () = withdrawn => {}
+            }
+        });
     }
     answered(response, &view.slug, prefix)
 }
@@ -842,10 +873,26 @@ mod tests {
     #[tokio::test]
     async fn a_request_round_trips_through_the_tunnel() {
         let (links, mut reports) = linked(big).await;
-        let response = forward(&links, &view(), PREFIX, "/page", get_page()).await;
+        let response = forward(
+            &links,
+            &view(),
+            PREFIX,
+            "/page",
+            get_page(),
+            std::future::pending(),
+        )
+        .await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(text(response).await, "a".repeat(200 * 1024));
-        let second = forward(&links, &view(), PREFIX, "/page", get_page()).await;
+        let second = forward(
+            &links,
+            &view(),
+            PREFIX,
+            "/page",
+            get_page(),
+            std::future::pending(),
+        )
+        .await;
         assert_eq!(text(second).await.len(), 200 * 1024);
         let report = reports.recv().await.unwrap();
         assert!(matches!(report, AppReport::State { ref slug, .. } if slug == "budget"));
@@ -854,12 +901,27 @@ mod tests {
 
     #[tokio::test]
     async fn a_dropped_link_ends_open_streams_with_502() {
-        let response = forward(&Links::default(), &view(), PREFIX, "/page", get_page()).await;
+        let response = forward(
+            &Links::default(),
+            &view(),
+            PREFIX,
+            "/page",
+            get_page(),
+            std::future::pending(),
+        )
+        .await;
         assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
         let (links, _reports) = linked(vanish).await;
         let response = tokio::time::timeout(
             Duration::from_secs(5),
-            forward(&links, &view(), PREFIX, "/page", get_page()),
+            forward(
+                &links,
+                &view(),
+                PREFIX,
+                "/page",
+                get_page(),
+                std::future::pending(),
+            ),
         )
         .await
         .unwrap();
@@ -903,7 +965,14 @@ mod tests {
         }
         let stalled = tokio::time::timeout(
             2 * SILENCE + Duration::from_secs(5),
-            forward(&links, &view(), PREFIX, "/page", get_page()),
+            forward(
+                &links,
+                &view(),
+                PREFIX,
+                "/page",
+                get_page(),
+                std::future::pending(),
+            ),
         )
         .await
         .unwrap();
@@ -912,7 +981,14 @@ mod tests {
         assert!(started.elapsed() < 2 * SILENCE + Duration::from_secs(5));
         let fresh = tokio::time::timeout(
             Duration::from_secs(1),
-            forward(&links, &view(), PREFIX, "/page", get_page()),
+            forward(
+                &links,
+                &view(),
+                PREFIX,
+                "/page",
+                get_page(),
+                std::future::pending(),
+            ),
         )
         .await
         .unwrap();
@@ -955,7 +1031,15 @@ mod tests {
     #[tokio::test]
     async fn security_headers_replace_the_apps_own() {
         let (links, _reports) = linked(echo).await;
-        let response = forward(&links, &view(), PREFIX, "/page", get_page()).await;
+        let response = forward(
+            &links,
+            &view(),
+            PREFIX,
+            "/page",
+            get_page(),
+            std::future::pending(),
+        )
+        .await;
         let headers = response.headers();
         assert_eq!(headers[header::CONTENT_SECURITY_POLICY], POLICY);
         assert_eq!(
@@ -988,7 +1072,15 @@ mod tests {
     #[tokio::test]
     async fn viewer_headers_from_the_browser_are_dropped() {
         let (links, _reports) = linked(echo).await;
-        let response = forward(&links, &view(), PREFIX, "/page", get_page()).await;
+        let response = forward(
+            &links,
+            &view(),
+            PREFIX,
+            "/page",
+            get_page(),
+            std::future::pending(),
+        )
+        .await;
         let head = text(response).await.to_lowercase();
         assert!(
             head.starts_with("get /budget/page?q=1 http/1.1\r\n"),
@@ -1020,13 +1112,28 @@ mod tests {
                 .body(Body::empty())
                 .unwrap()
         };
-        let slow = forward(&links, &view(), PREFIX, "/flood", request("/flood")).await;
+        let slow = forward(
+            &links,
+            &view(),
+            PREFIX,
+            "/flood",
+            request("/flood"),
+            std::future::pending(),
+        )
+        .await;
         assert_eq!(slow.status(), StatusCode::OK);
         tokio::time::sleep(Duration::from_millis(200)).await;
         for _ in 0..3 {
             let other = tokio::time::timeout(
                 Duration::from_secs(5),
-                forward(&links, &view(), PREFIX, "/other", request("/other")),
+                forward(
+                    &links,
+                    &view(),
+                    PREFIX,
+                    "/other",
+                    request("/other"),
+                    std::future::pending(),
+                ),
             )
             .await
             .unwrap();
@@ -1059,10 +1166,26 @@ mod tests {
                 .body(Body::empty())
                 .unwrap()
         };
-        let blind = forward(&links, &view(), PREFIX, "/blind", request("/blind")).await;
+        let blind = forward(
+            &links,
+            &view(),
+            PREFIX,
+            "/blind",
+            request("/blind"),
+            std::future::pending(),
+        )
+        .await;
         tokio::time::sleep(Duration::from_millis(200)).await;
         assert!(blind.into_body().collect().await.is_err());
-        let other = forward(&links, &view(), PREFIX, "/other", request("/other")).await;
+        let other = forward(
+            &links,
+            &view(),
+            PREFIX,
+            "/other",
+            request("/other"),
+            std::future::pending(),
+        )
+        .await;
         assert_eq!(text(other).await, "ok");
         assert!(links.connected(AGENT));
     }
@@ -1075,7 +1198,15 @@ mod tests {
             open.push(links.open(AGENT).await.unwrap());
         }
         assert!(links.open(AGENT).await.is_none());
-        let response = forward(&links, &view(), PREFIX, "/page", get_page()).await;
+        let response = forward(
+            &links,
+            &view(),
+            PREFIX,
+            "/page",
+            get_page(),
+            std::future::pending(),
+        )
+        .await;
         assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
         drop(open.pop());
         tokio::time::timeout(Duration::from_secs(5), async {
@@ -1091,7 +1222,15 @@ mod tests {
     async fn websocket_upgrades_pass_through_the_relay() {
         let (links, _reports) = linked(switch).await;
         let router = axum::Router::new().fallback(move |request: Request| async move {
-            forward(&links, &view(), PREFIX, "/socket", request).await
+            forward(
+                &links,
+                &view(),
+                PREFIX,
+                "/socket",
+                request,
+                std::future::pending(),
+            )
+            .await
         });
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();

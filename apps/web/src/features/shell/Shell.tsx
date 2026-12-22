@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { Session } from '../../api/types'
 import { usePreferences, useSavePreferences } from '../../app/queries'
 import { ConfirmHost } from '../../components/primitives'
 import { AgentHoverCard } from '../agent/AgentHoverCard'
@@ -51,13 +50,7 @@ function useShortcuts(shortcuts: Record<string, () => void>) {
   })
 }
 
-export function Shell({
-  session,
-  children,
-}: {
-  session: Session
-  children: ReactNode
-}) {
+export function Shell({ children }: { children: ReactNode }) {
   const phone = useIsPhone()
   const [palette, setPalette] = useState(false)
   const { folded, toggle } = useFold()
@@ -80,7 +73,7 @@ export function Shell({
           {children}
         </main>
       </div>
-      <FloatingPreviews session={session} />
+      <FloatingPreviews />
       <AgentHoverCard />
       {phone && <MobileBar />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} />

@@ -23,6 +23,7 @@ import { useState, type ReactNode } from 'react'
 import type { AgentSummary, RoomSummary, Schemas } from '../../api/types'
 import {
   notRetired,
+  reachable,
   unread,
   useActivity,
   useAgents,
@@ -104,9 +105,7 @@ function PlaceRow({
 }
 
 export function Sidebar({ page = false }: { page?: boolean }) {
-  const session = useSession()
   const installation = useInstallation()
-  const administrator = Boolean(session.data?.administrator)
   const standing = useStanding().data
   const attention = useUnreadActivity()
   const name = installation.data?.name ?? 'Cubebot'
@@ -149,12 +148,7 @@ export function Sidebar({ page = false }: { page?: boolean }) {
       </nav>
       <UpdateHint />
       <nav className="sidebar__pinned" aria-label="Operations">
-        {administrator && (
-          <>
-            <BroadcastRow />
-            <WatchdogRow />
-          </>
-        )}
+        <Overseen />
         <PlaceRow
           to="/platform"
           label="Settings"
@@ -208,10 +202,22 @@ function useRailTip() {
 
 /** Cubebot's own cube: its eyes follow you, it works while any agent works and looks up when something needs you. */
 function BrandCube({ attention }: { attention: number }) {
-  const agents = useAgents().data ?? []
+  const agents = reachable(useAgents().data)
   const busy = agents.some((agent) => agent.activity === 'working')
   const mood = attention > 0 ? 'waiting' : busy ? 'working' : 'idle'
   return <Cube mood={mood} size={28} follow className="sidebar__mark" />
+}
+
+/** What administrators run and auditors read. */
+function Overseen() {
+  const role = useSession().data?.role
+  if (role !== 'administrator' && role !== 'auditor') return null
+  return (
+    <>
+      <BroadcastRow />
+      <WatchdogRow />
+    </>
+  )
 }
 
 function WatchdogRow() {
@@ -343,12 +349,12 @@ function AgentsSection({ standing }: { standing: Standing | undefined }) {
       }
     >
       {agents.isPending && <RowSkeleton />}
-      {agents.isSuccess && notRetired(agents.data).length === 0 && (
+      {agents.isSuccess && reachable(agents.data).length === 0 && (
         <p className="row row--note faint">
           {creatable ? 'No agents yet.' : 'No agents shared with you.'}
         </p>
       )}
-      {notRetired(agents.data).map((agent) => (
+      {reachable(agents.data).map((agent) => (
         <AgentRow key={agent.id} agent={agent} />
       ))}
     </Section>
@@ -543,7 +549,7 @@ function RoomRow({ room }: { room: RoomSummary }) {
   )
 }
 
-/** Archived team rooms are listed for administrators only to open their history. */
+/** Archived rooms are listed for administrators and auditors who could read them, only to open their history. */
 function live(rooms: RoomSummary[] = []) {
   return rooms.filter((room) => !room.archived)
 }

@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { Hash, Plus, Search, Shield } from 'lucide-react'
 import { useState } from 'react'
 import { admin } from '../api/admin'
-import type { AgentSummary, RoomSummary } from '../api/types'
+import { can, type AgentSummary, type RoomSummary } from '../api/types'
 import { useAgents, useRooms } from '../app/queries'
 import { Cube } from '../components/Cube'
 import { PersonAvatar } from '../components/PersonAvatar'
@@ -315,21 +315,20 @@ function PersonDetail({
             ` · in ${theirGroups.map((group) => group.name).join(', ')}`}
         </span>
       </header>
-      {person.administrator ? (
+      {person.administrator && (
         <p className="access__note">
           <Shield aria-hidden="true" />
-          Administrators can do everything, on every agent and room. Nothing
-          here needs granting.
+          An administrator sees every agent’s status and cost. Reading or using
+          one takes sharing, as for anyone.
         </p>
-      ) : (
-        <AccessTable
-          recipient={{ kind: 'user', id: person.id }}
-          own={grants.filter((grant) => grant.account_id === person.id)}
-          inherited={(target) => throughGroups(theirGroups, grants, target)}
-          action={action}
-          writer={writer}
-        />
       )}
+      <AccessTable
+        recipient={{ kind: 'user', id: person.id }}
+        own={grants.filter((grant) => grant.account_id === person.id)}
+        inherited={(target) => throughGroups(theirGroups, grants, target)}
+        action={action}
+        writer={writer}
+      />
     </>
   )
 }
@@ -372,7 +371,12 @@ function AccessTable({
       `${LABEL[level]} on ${name}.`,
     )
   }
-  const row = (target: Target, name: string, icon: React.ReactNode) => {
+  const row = (
+    target: Target,
+    name: string,
+    icon: React.ReactNode,
+    shareable: boolean,
+  ) => {
     const level = levelOf(grantsOn(own, target), target)
     const through = inherited(target)
     return (
@@ -387,7 +391,7 @@ function AccessTable({
           aria-label={`Access to ${name}`}
           data-level={level}
           value={level}
-          disabled={action.busy || !writer}
+          disabled={action.busy || !writer || !shareable}
           onChange={(event) => set(target, name, event.target.value as Level)}
         >
           {level === 'custom' && <option value="custom">Custom</option>}
@@ -425,12 +429,19 @@ function AccessTable({
           </div>
         ))}
       </dl>
+      {writer && (
+        <p className="small faint">
+          You share the agents and rooms you own or manage; the rest are for
+          their owners to share.
+        </p>
+      )}
       <ul className="access__rows">
         {shownAgents.map((agent: AgentSummary) =>
           row(
             { kind: 'agent', id: agent.id },
             agent.name,
             <Cube avatar={agent.avatar} size={24} />,
+            can(agent, 'agent_manage'),
           ),
         )}
         {shownRooms.map((room: RoomSummary) =>
@@ -440,6 +451,7 @@ function AccessTable({
             <span className="access__mark">
               <Hash aria-hidden="true" />
             </span>,
+            room.manage,
           ),
         )}
       </ul>

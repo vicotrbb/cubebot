@@ -5,11 +5,7 @@ use crate::{
         AgentMcpServer, ConnectError, Connections, FinishSignIn, Kind, McpServerSummary,
         SaveMcpServer, SignInStarted, mcp_callback_address,
     },
-    identity::{
-        Actor, Creation, Identity, IdentityError, Role,
-        access::{Capability, Scope},
-        audit::Event,
-    },
+    identity::{Actor, Creation, Identity, IdentityError, Role, audit::Event},
 };
 use axum::{
     Json, Router,
@@ -219,7 +215,8 @@ async fn client(State(api): State<Api>) -> Result<Json<serde_json::Value>, Ident
 }
 
 /// The shared servers and the caller's own with whether this agent may use each, and the names of
-/// other people's it was given; needs `agent.manage` on the agent.
+/// other people's it was given; for those who manage the agent, and
+/// administrators.
 #[utoipa::path(get, path = "/api/agents/{id}/mcp-servers", operation_id = "agent_mcp_servers", params(("id" = Uuid, Path)), responses((status = 200, body = Vec<AgentMcpServer>)))]
 async fn agent_servers(
     State(api): State<Api>,
@@ -227,10 +224,7 @@ async fn agent_servers(
     Path(agent): Path<AgentId>,
 ) -> Result<Json<Vec<AgentMcpServer>>, IdentityError> {
     let actor = super::identity::actor(&api.identity, &headers).await?;
-    let scope = Scope::Agent { id: agent.0 };
-    api.identity
-        .authorize(&actor, scope, Capability::AgentManage)
-        .await?;
+    api.identity.operates(&actor, agent.0).await?;
     Ok(Json(
         api.connections.agent_mcp_servers(actor.id, agent).await?,
     ))

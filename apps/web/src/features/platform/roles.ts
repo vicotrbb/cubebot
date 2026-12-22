@@ -4,7 +4,8 @@ export const ROLES: { id: Role; label: string; meaning: string }[] = [
   {
     id: 'administrator',
     label: 'Administrator',
-    meaning: 'Can do everything, on every agent and room',
+    meaning:
+      'Runs the installation and its people. Sees every agent’s status and cost, not what it says or keeps',
   },
   {
     id: 'auditor',
@@ -26,7 +27,7 @@ export const ROLES: { id: Role; label: string; meaning: string }[] = [
 export const roleLabel = (role: string | null | undefined) =>
   ROLES.find((item) => item.id === role)?.label ?? 'No role'
 
-type Person = { id: string; owner: boolean; administrator: boolean }
+type Person = { id: string; owner: boolean; role: string }
 type Viewer = { id: string; owner: boolean }
 type Grouping = {
   name: string
@@ -39,8 +40,8 @@ type Grouping = {
 export function lockOf(person: Person, viewer: Viewer): string | null {
   if (person.id === viewer.id) return 'You'
   if (person.owner) return 'Installation owner'
-  if (person.administrator && !viewer.owner)
-    return 'Only the owner changes administrators'
+  if (['administrator', 'auditor'].includes(person.role) && !viewer.owner)
+    return 'Only the owner changes administrators and auditors'
   return null
 }
 
@@ -68,9 +69,11 @@ export function roleLockOf(
   return lockOf(person, viewer) ?? (source ? `Set by ${source.name}` : null)
 }
 
-/** Roles the viewer may hand out: only the owner makes administrators. */
+/** Roles the viewer may hand out: only the owner makes administrators, and auditors, who read everything. */
 export const rolesFor = (owner: boolean) =>
-  ROLES.filter((role) => owner || role.id !== 'administrator')
+  ROLES.filter(
+    (role) => owner || (role.id !== 'administrator' && role.id !== 'auditor'),
+  )
 
 /** Who can own agents, rooms and teams: active administrators and members. */
 export function heirs<T extends { id: string; active: boolean; role: string }>(

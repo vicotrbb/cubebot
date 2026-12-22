@@ -180,8 +180,8 @@ impl Work {
             SELECT r.id
             FROM rooms r
             JOIN human_accounts a ON a.id=$1 AND a.active
-            WHERE NOT r.task AND (NOT r.archived OR a.role='administrator') AND (a.role='administrator'
-                OR EXISTS(SELECT 1 FROM effective_human_grants g WHERE g.actor_id=a.id AND g.scope_kind='room' AND g.scope_id=r.id AND g.capability='conversation.read'))
+            WHERE NOT r.task AND (NOT r.archived OR a.role IN ('administrator','auditor'))
+                AND EXISTS(SELECT 1 FROM effective_human_grants g WHERE g.actor_id=a.id AND g.scope_kind='room' AND g.scope_id=r.id AND g.capability='conversation.read')
             ORDER BY r.name, r.id
             ",
             actor.id,
@@ -205,8 +205,8 @@ impl Work {
             FROM rooms r
             JOIN human_accounts a ON a.id=$1 AND a.active
             LEFT JOIN room_messages m ON m.room_id=r.id
-            WHERE NOT r.task AND (NOT r.archived OR a.role='administrator') AND (a.role='administrator'
-                OR EXISTS(SELECT 1 FROM effective_human_grants g WHERE g.actor_id=a.id AND g.scope_kind='room' AND g.scope_id=r.id AND g.capability='conversation.read'))
+            WHERE NOT r.task AND (NOT r.archived OR a.role IN ('administrator','auditor'))
+                AND EXISTS(SELECT 1 FROM effective_human_grants g WHERE g.actor_id=a.id AND g.scope_kind='room' AND g.scope_id=r.id AND g.capability='conversation.read')
             GROUP BY r.id
             ORDER BY r.id
             "#,
@@ -221,10 +221,10 @@ impl Work {
         let mut tx = self.pool.begin().await?;
         access::lock_actor(&mut tx, actor).await?;
         lock(&mut tx, room).await?;
-        // Administrators archive any room; members their own.
+        // Administrators archive any room without reading it; members their own.
         let found = sqlx::query!(
             r#"
-            SELECT r.task, EXISTS(SELECT 1 FROM teams t WHERE t.room_id=r.id AND t.deleted_at IS NULL) AS "teamed!"
+            SELECT r.task, r.created_by=a.id AS "owned!", EXISTS(SELECT 1 FROM teams t WHERE t.room_id=r.id AND t.deleted_at IS NULL) AS "teamed!"
             FROM rooms r
             JOIN human_accounts a ON a.id=$2 AND a.active AND (a.role='administrator' OR (r.created_by=a.id AND a.role<>'guest'))
             WHERE r.id=$1
@@ -242,8 +242,11 @@ impl Work {
         sqlx::query!("UPDATE rooms SET archived=true WHERE id=$1", room)
             .execute(&mut *tx)
             .await?;
-        let room = self::room(&mut tx, actor, room).await?;
+        let mut room = self::room(&mut tx, actor, room).await?;
         tx.commit().await?;
+        if !found.owned {
+            room.members.clear();
+        }
         Ok(room)
     }
 
@@ -478,8 +481,7 @@ async fn add_members(
         FROM agents g
         JOIN human_accounts a ON a.id=$3 AND a.active
         WHERE g.id=ANY($1) AND g.desired_state<>'retired'
-          AND (a.role='administrator'
-            OR EXISTS(SELECT 1 FROM room_members m WHERE m.room_id=$2 AND m.agent_id=g.id)
+          AND (EXISTS(SELECT 1 FROM room_members m WHERE m.room_id=$2 AND m.agent_id=g.id)
             OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='conversation' AND p.scope_id=g.id AND p.capability='conversation.send'))
         "#,
         agents,
@@ -496,12 +498,13 @@ async fn add_members(
     }
     sqlx::query!(
         "
-        INSERT INTO room_members (room_id, agent_id)
-        SELECT $1, unnest($2::uuid[])
+        INSERT INTO room_members (room_id, agent_id, added_by)
+        SELECT $1, unnest($2::uuid[]), $3
         ON CONFLICT DO NOTHING
         ",
         room,
         &distinct,
+        actor.id,
     )
     .execute(&mut **tx)
     .await?;
@@ -613,16 +616,33 @@ pub(super) async fn members(
     tx: &mut Transaction<'_, Postgres>,
     room: Uuid,
 ) -> Result<Vec<Member>, sqlx::Error> {
+    seated(tx, room, false).await
+}
+
+/// The members a message here may go to: an agent nobody running the room may use only keeps its seat.
+pub(super) async fn answering(
+    tx: &mut Transaction<'_, Postgres>,
+    room: Uuid,
+) -> Result<Vec<Member>, sqlx::Error> {
+    seated(tx, room, true).await
+}
+
+async fn seated(
+    tx: &mut Transaction<'_, Postgres>,
+    room: Uuid,
+    answering: bool,
+) -> Result<Vec<Member>, sqlx::Error> {
     sqlx::query_as!(
         Member,
         "
         SELECT a.id, a.name
         FROM room_members m
         JOIN agents a ON a.id=m.agent_id
-        WHERE m.room_id=$1 AND a.desired_state<>'retired'
+        WHERE m.room_id=$1 AND a.desired_state<>'retired' AND (NOT $2 OR sits_in_room(a.id, m.room_id))
         ORDER BY a.name, a.id
         ",
         room,
+        answering,
     )
     .fetch_all(&mut **tx)
     .await
@@ -639,7 +659,8 @@ async fn post(
         Some(mentioned) => mentioned,
         None => mentioned(&input.message, &members),
     };
-    let (routing, note) = match (mentioned.is_empty(), members.is_empty()) {
+    let nobody = answering(tx, room).await?.is_empty();
+    let (routing, note) = match (mentioned.is_empty(), nobody) {
         (false, _) => ("routed", None),
         (true, true) => ("no_action", Some("no_agents")),
         (true, false) => ("routing", None),
@@ -672,9 +693,22 @@ async fn landed(
 ) -> Result<(), IdentityError> {
     super::activity::settle_room(tx, room).await?;
     if let Some((lead, brief)) = super::runs::led(tx, room, &mentioned).await? {
-        return deliver(tx, message, lead, &brief).await;
+        deliver(tx, message, lead, &brief).await?;
+        // The lead hands the rest their parts; one that may not answer says so in the room.
+        let answering = answering(tx, room).await?;
+        for agent in mentioned {
+            if !answering.iter().any(|member| member.id == agent) {
+                deliver(tx, message, agent, "").await?;
+            }
+        }
+        return Ok(());
     }
-    for agent in mentioned {
+    // The first turn is the run's lead, so one that may not answer never goes first.
+    let answering = answering(tx, room).await?;
+    let (answers, silent): (Vec<Uuid>, Vec<Uuid>) = mentioned
+        .into_iter()
+        .partition(|agent| answering.iter().any(|member| member.id == *agent));
+    for agent in answers.into_iter().chain(silent) {
         deliver(tx, message, agent, "").await?;
     }
     Ok(())
@@ -707,11 +741,20 @@ pub(super) async fn deliver(
     agent: Uuid,
     brief: &str,
 ) -> Result<(), IdentityError> {
-    super::wake(tx, crate::agents::AgentId(agent)).await?;
+    let sits = sqlx::query_scalar!(
+        r#"SELECT sits_in_room($2, room_id) AS "sits!" FROM room_messages WHERE id=$1"#,
+        message,
+        agent,
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if sits {
+        super::wake(tx, crate::agents::AgentId(agent)).await?;
+    }
     sqlx::query!(
         r#"
-        INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, room_message_id, in_task)
-        SELECT $2, COALESCE((SELECT k.created_by FROM tasks k WHERE k.room_id=m.room_id), m.actor_id), gen_random_uuid(), format('In room %s, %s wrote:%s%s%s',r.name,a.login,E'\n\n',m.message,$3::text), m.id, r.task
+        INSERT INTO chat_turns (status, error, conversation_id, actor_id, request_id, message, room_message_id, in_task)
+        SELECT CASE WHEN $4 THEN 'queued' ELSE 'failed' END, CASE WHEN NOT $4 THEN 'sender_access_revoked' END, $2, COALESCE((SELECT k.created_by FROM tasks k WHERE k.room_id=m.room_id), m.actor_id), gen_random_uuid(), format('In room %s, %s wrote:%s%s%s',r.name,a.login,E'\n\n',m.message,$3::text), m.id, r.task
         FROM room_messages m
         JOIN rooms r ON r.id=m.room_id
         JOIN human_accounts a ON a.id=m.actor_id
@@ -721,6 +764,7 @@ pub(super) async fn deliver(
         message,
         agent,
         brief,
+        sits,
     )
     .execute(&mut **tx)
     .await?;
@@ -785,8 +829,8 @@ async fn allowed(
             FROM rooms r
             JOIN human_accounts a ON a.id=$1 AND a.active
             WHERE r.id=$2
-                AND (a.role='administrator' OR NOT r.archived)
-                AND (a.role='administrator'
+                AND (a.role IN ('administrator','auditor') OR NOT r.archived)
+                AND ((a.role='auditor' AND r.task AND $3='conversation.read')
                     OR EXISTS(SELECT 1 FROM tasks t WHERE t.room_id=r.id AND t.created_by=a.id AND $3<>'room.manage')
                     OR EXISTS(SELECT 1 FROM effective_human_grants g WHERE g.actor_id=a.id AND g.scope_kind='room' AND g.scope_id=r.id AND g.capability=$3))
         ) AS "allowed!"

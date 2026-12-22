@@ -42,6 +42,7 @@ impl Work {
     ) -> Result<Trace, IdentityError> {
         let mut tx = self.pool.begin().await?;
         let agent = access::conversation(&mut tx, actor, conversation, "conversation.read").await?;
+        super::tasks::guard(&mut tx, actor, turn, "conversation.read").await?;
         let head = sqlx::query!(
             r#"
             SELECT status, provider, model,
@@ -78,7 +79,7 @@ impl Work {
             FROM memory_revisions r
             JOIN human_accounts a ON a.id=$2 AND a.active
             WHERE r.turn_id=$1
-                AND (a.role='administrator' OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='agent' AND p.scope_id=$3 AND p.capability='memory.read'))
+                AND EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='agent' AND p.scope_id=$3 AND p.capability='memory.read')
             ORDER BY r.created_at
             "#,
             turn,

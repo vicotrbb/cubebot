@@ -15,7 +15,18 @@ pub(in crate::work) async fn briefed(
     agent: AgentId,
     instructions: String,
 ) -> Result<(String, bool), sqlx::Error> {
-    let org = load(tx).await?;
+    let mut org = load(tx).await?;
+    let seats = sqlx::query_scalar!(
+        "SELECT team_id FROM team_members WHERE agent_id=$1 AND sits_in_team(agent_id, team_id)",
+        agent.0,
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    for team in &mut org {
+        if !seats.contains(&team.id) {
+            team.members.retain(|member| member.agent != agent.0);
+        }
+    }
     Ok(match brief(&org, agent.0) {
         Some((teams, manager)) => (format!("{instructions}\n\n{teams}"), manager),
         None => (instructions, false),

@@ -28,6 +28,7 @@ import {
   lockOf,
   resetLink,
   roleLabel,
+  ROLES,
   roleLockOf,
   rolesFor,
 } from './roles'
@@ -237,7 +238,10 @@ function RoleCell({
         void changeRole(person, event.target.value as Role, action)
       }
     >
-      {rolesFor(viewer.owner).map((role) => (
+      {ROLES.filter(
+        (role) =>
+          role.id === person.role || rolesFor(viewer.owner).includes(role),
+      ).map((role) => (
         <option key={role.id} value={role.id}>
           {role.label}
         </option>
@@ -257,7 +261,7 @@ async function changeRole(person: Account, role: Role, action: Action) {
           : `Make ${person.login} ${roleLabel(role).toLowerCase()}?`,
       body:
         role === 'administrator'
-          ? 'They can change everything on this installation, its people and every agent and room. Only you, the owner, can undo it.'
+          ? 'They can change the installation’s settings and its people, and stop any agent. They cannot read other people’s agents and rooms. Only you, the owner, can undo it.'
           : 'They stop being an administrator and keep only what their new role and their grants allow.',
       action: role === 'administrator' ? 'Make administrator' : 'Change role',
     }))
@@ -329,7 +333,7 @@ function PersonMenu({
           <ShieldOff /> Reset two-factor
         </button>
       )}
-      {person.owned > 0 && (
+      {person.owned > 0 && !person.active && (
         <button
           type="button"
           className="menu__item"

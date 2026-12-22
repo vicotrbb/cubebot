@@ -1454,6 +1454,12 @@ p.backup__key {
 .ownership__table td {
   vertical-align: middle;
 }
+.ownership__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
 .ownership__chip {
   margin-left: 6px;
 }
@@ -1463,7 +1469,7 @@ p.backup__key {
     letter-spacing: 0;
     white-space: normal;
   }
-  .ownership__table :is(th, td):is(:nth-child(2), :nth-child(4)) {
+  .ownership__table .ownership__wide {
     display: none;
   }
 }

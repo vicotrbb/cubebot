@@ -130,7 +130,7 @@ impl Work {
                 approved_until=CASE WHEN $4::text IS NULL THEN clock_timestamp() + make_interval(mins => $5) END
             FROM chat_turns t, connections c
             WHERE a.id=$1 AND a.agent_id=$2 AND a.status='pending' AND t.id=a.turn_id AND c.id=a.connection_id
-            RETURNING a.connection_id, a.tool, a.input, c.slug, c.personal, t.actor_id
+            RETURNING a.connection_id, a.tool, a.input, c.slug, c.personal, t.actor_id, COALESCE(t.follows_id, t.id) AS \"asked!\"
             ",
             request,
             agent.0,
@@ -179,12 +179,13 @@ impl Work {
         super::wake(&mut tx, agent).await?;
         sqlx::query!(
             "
-            INSERT INTO chat_turns (conversation_id, actor_id, request_id, message)
-            VALUES ($1, $2, gen_random_uuid(), $3)
+            INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, follows_id)
+            VALUES ($1, $2, gen_random_uuid(), $3, $4)
             ",
             agent.0,
             settled.actor_id,
             message,
+            settled.asked,
         )
         .execute(&mut *tx)
         .await?;

@@ -64,7 +64,7 @@ function App() {
     )
   if (!session.data) return <Navigate to="/sign-in" replace />
   return (
-    <Shell session={session.data}>
+    <Shell>
       <Outlet />
     </Shell>
   )
