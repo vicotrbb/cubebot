@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { api, ok } from '../api/client'
 import { Alert, Empty, Skeleton, when } from '../components/primitives'
+import '../features/skills/skills.css'
 
 export const Route = createFileRoute('/_app/skills/')({ component: Library })
 
@@ -23,8 +24,8 @@ function Library() {
           <Plus /> New skill
         </Link>
       </header>
-      <div className="page__body page__body--list">
-        <p className="muted" style={{ marginBottom: 16 }}>
+      <div className="page__body">
+        <p className="muted small">
           Text packages any active person or agent can publish and revise.
           Installing a revision on one agent does not change the others.
         </p>
@@ -36,7 +37,7 @@ function Library() {
             recent work.
           </Empty>
         )}
-        <ul className="list">
+        <ul className="shelf__cards">
           {skills.data?.map((skill) => (
             <li key={skill.id}>
               <div className="title">
@@ -48,7 +49,7 @@ function Library() {
                   {when(skill.updated_at)}
                 </span>
               </div>
-              <p className="small muted">{skill.description}</p>
+              <p>{skill.description}</p>
             </li>
           ))}
         </ul>

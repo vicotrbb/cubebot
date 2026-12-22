@@ -125,7 +125,7 @@ Accepted 2026-10-23.
 
 Amended 2026-11-27: groups may also be mirrored from Google Workspace or filled from a single sign-on groups claim, have managers and may carry a role ([Members own what they create](#members-own-what-they-create)); this replaces the no-synchronization rule below.
 
-Amended 2026-11-08: the console and API call these **groups** (Platform › Groups and access, `/api/identity/groups`, a grant or file share `kind` of `group`), because [Agent teams](agents.md#agent-teams) took the word team. The tables and stored audit kinds keep their names.
+Amended 2026-11-08: the console and API call these **groups** (Settings › Groups and access, `/api/identity/groups`, a grant or file share `kind` of `group`), because [Agent teams](agents.md#agent-teams) took the word team. The tables and stored audit kinds keep their names.
 
 **Decision.** Manage human teams and their membership entirely in Cubebot. The user selected this model on 2026-10-23. Authorized humans add and remove members locally. Identity-provider groups do not create, synchronize or change Cubebot team membership. OpenID Connect remains responsible for sign-in and optional admission under [Platform-wide built-in accounts and optional OpenID Connect](#platform-wide-built-in-accounts-and-optional-openid-connect) and [Invitations and optional OpenID Connect admission](#invitations-and-optional-openid-connect-admission).
 
@@ -333,7 +333,7 @@ Accepted 2026-11-05. The user decided D1–D4 below on 2026-11-05 after [the res
 - **MCP servers stay separate (D3).** Vendor remote MCP servers are configured only under MCP servers, never as connector cards.
 - **External content is untrusted.** Mail, documents and messages are vendor data: tool results and polled events are marked as untrusted in the agent's instructions and routine messages, and cannot grant tools or select accounts.
 
-Usage: an administrator opens Platform › Connections, picks Google, follows the wizard to create a Desktop OAuth client, signs in, ticks Gmail and Calendar, and leaves the level at *Full*. Agents find `gmail-work__gmail_send` through tool search and use it; a second Google account becomes `gmail-personal` and stays distinguishable. A routine waiting for `gmail-work`'s `mail.received` runs when new mail arrives.
+Usage: an administrator opens Settings › Connections, picks Google, follows the wizard to create a Desktop OAuth client, signs in, ticks Gmail and Calendar, and leaves the level at *Full*. Agents find `gmail-work__gmail_send` through tool search and use it; a second Google account becomes `gmail-personal` and stays distinguishable. A routine waiting for `gmail-work`'s `mail.received` runs when new mail arrives.
 
 Wave 1 connectors: Email (IMAP and SMTP), Google (Gmail, Calendar, Drive, Contacts, Sheets, Docs), Microsoft 365 (Outlook, Calendar, OneDrive, To Do), CalDAV and CardDAV, GitHub, Notion, Slack, Telegram bot and a generic HTTP API.
 

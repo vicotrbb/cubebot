@@ -279,7 +279,7 @@ function SpendByPerson() {
       {spend.isPending && <Skeleton lines={3} />}
       {spend.isError && <Alert>Spend could not be loaded.</Alert>}
       {spend.data && (
-        <table className="table">
+        <table className="table spend-table">
           <thead>
             <tr>
               <th>Person</th>

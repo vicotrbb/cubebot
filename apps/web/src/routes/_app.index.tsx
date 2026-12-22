@@ -1,13 +1,15 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { notRetired, useAgents, useStanding } from '../app/queries'
 import { Cube } from '../components/Cube'
-import { Home } from '../features/home/Home'
-
-type View = 'list' | 'org'
+import { Home, type View } from '../features/home/Home'
 
 export const Route = createFileRoute('/_app/')({
-  validateSearch: (search: Record<string, unknown>): { view?: 'org' } =>
-    search.view === 'org' ? { view: 'org' } : {},
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { view?: 'list' | 'org' } =>
+    search.view === 'org' || search.view === 'list'
+      ? { view: search.view }
+      : {},
   component: Landing,
 })
 
@@ -16,7 +18,6 @@ function Landing() {
   const standing = useStanding()
   const { view } = Route.useSearch()
   const navigate = Route.useNavigate()
-  if (agents.isPending) return null
   if (agents.isSuccess && notRetired(agents.data).length === 0)
     return (
       <div className="empty shell-empty">
@@ -36,10 +37,10 @@ function Landing() {
     )
   return (
     <Home
-      view={view ?? 'list'}
+      view={view ?? 'cards'}
       onView={(next: View) =>
         navigate({
-          search: next === 'org' ? { view: 'org' } : {},
+          search: next === 'cards' ? {} : { view: next },
           replace: true,
         })
       }

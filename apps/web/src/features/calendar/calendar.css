@@ -44,9 +44,7 @@
 }
 .calendar__views > [aria-pressed='true'] {
   background: var(--raised);
-  box-shadow:
-    0 0 0 1px var(--line),
-    0 1px 2px rgb(var(--shadow) / 0.12);
+  box-shadow: 0 0 0 1px var(--line);
 }
 
 .calendar__body {
@@ -168,7 +166,7 @@
   transition: background var(--quick);
 }
 .cal-source:hover {
-  background: rgb(var(--shadow) / 0.05);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 .cal-source input {
   appearance: none;
@@ -329,7 +327,7 @@
   transition: background var(--quick);
 }
 .timegrid__day:not(:disabled):hover .timegrid__date {
-  background: rgb(var(--shadow) / 0.07);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
 .timegrid__day[data-chosen] .timegrid__date,
 .timegrid__day[data-chosen]:hover .timegrid__date {
@@ -337,11 +335,11 @@
   color: var(--surface);
 }
 .timegrid__day[data-today] .timegrid__weekday {
-  color: var(--orange-text);
+  color: var(--accent-text);
 }
 .timegrid__day[data-today] .timegrid__date,
 .timegrid__day[data-today]:hover .timegrid__date {
-  background: var(--orange);
+  background: var(--accent);
   color: var(--on-paint);
 }
 .timegrid__allday-label {
@@ -392,7 +390,7 @@
   z-index: 1;
   padding: 1px 4px;
   border-radius: var(--r-xs);
-  background: var(--orange);
+  background: var(--accent);
   color: var(--on-paint);
   font-weight: var(--w-strong);
 }
@@ -414,7 +412,7 @@
     0 calc(var(--hour) / 2);
 }
 .timegrid__col[data-weekend] {
-  background-color: rgb(var(--shadow) / 0.02);
+  background-color: color-mix(in srgb, var(--ink) 2%, transparent);
 }
 .timegrid__col[data-creates] {
   cursor: cell;
@@ -426,14 +424,14 @@
   z-index: 3;
   height: 2px;
   margin-top: -1px;
-  background: var(--orange);
+  background: var(--accent-line);
   pointer-events: none;
 }
 .timegrid__now[data-faint] {
   left: 0;
   height: 1px;
   margin-top: 0;
-  background: color-mix(in srgb, var(--orange) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .timegrid__now[data-faint]::before {
   display: none;
@@ -446,7 +444,7 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--orange);
+  background: var(--accent-line);
 }
 
 /* A timed item on the grid */
@@ -556,9 +554,7 @@
     var(--c) calc(var(--tint-amount) + 14%),
     var(--surface)
   );
-  box-shadow:
-    inset 0 0 0 1.5px var(--c),
-    0 6px 16px -10px rgb(var(--shadow) / 0.5);
+  box-shadow: inset 0 0 0 1.5px var(--c);
 }
 
 /* An all-day item, and the smaller digest of a routine that runs all day */
@@ -644,7 +640,7 @@
   box-shadow: none;
 }
 .month__day[data-weekend] {
-  background: rgb(var(--shadow) / 0.022);
+  background: color-mix(in srgb, var(--ink) 2.2%, transparent);
 }
 .month__day:focus-visible {
   outline-offset: -2px;
@@ -668,7 +664,7 @@
   transition: background var(--quick);
 }
 .month__num:hover {
-  background: rgb(var(--shadow) / 0.08);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
 }
 .month__day[data-outside] .month__num {
   color: var(--ink-faint);
@@ -678,7 +674,7 @@
   color: var(--surface);
 }
 .month__day[data-today] .month__num {
-  background: var(--orange);
+  background: var(--accent);
   color: var(--on-paint);
   font-weight: var(--w-head);
 }
@@ -705,7 +701,7 @@
   transition: background var(--quick);
 }
 .month__item:hover {
-  background: rgb(var(--shadow) / 0.06);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 .month__item--bar {
   width: calc(var(--span) * 100% - 6px);
@@ -792,7 +788,7 @@
   cursor: pointer;
 }
 .month__more:hover {
-  background: rgb(var(--shadow) / 0.06);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--ink);
 }
 
@@ -810,11 +806,17 @@
   box-shadow: none;
 }
 .month[data-compact] .month__num {
+  position: relative;
   align-self: center;
   min-width: 30px;
   height: 30px;
   margin: 4px 0 3px;
   font-size: var(--t-md);
+}
+.month[data-compact] .month__num::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
 }
 .month__dots {
   display: flex;
@@ -948,7 +950,7 @@
     background: none;
     box-shadow: none;
     transform: none;
-    color: var(--orange-text);
+    color: var(--accent-text);
     font-weight: var(--w-strong);
   }
   .timegrid {
@@ -1010,7 +1012,7 @@ dialog.cal-pop {
   }
 }
 dialog.cal-pop:focus-visible {
-  outline: 2px solid var(--orange);
+  outline: 2px solid var(--ink);
 }
 dialog.cal-pop[data-sheet] {
   inset: auto 0 0 0;
@@ -1040,7 +1042,7 @@ dialog.cal-pop[data-sheet]::before {
   }
 }
 dialog.cal-pop::backdrop {
-  background: rgb(18 14 11 / 0.35);
+  background: rgb(18 17 18 / 0.35);
 }
 /* The swatch and the close button line up with the title. */
 .cal-pop__head {

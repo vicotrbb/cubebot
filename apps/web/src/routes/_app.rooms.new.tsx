@@ -33,7 +33,7 @@ function NewRoom() {
       <header className="page__head">
         <h1>New room</h1>
       </header>
-      <div className="page__body page__body--narrow">
+      <div className="page__body">
         <form
           className="form"
           onSubmit={async (event) => {

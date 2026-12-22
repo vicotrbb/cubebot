@@ -29,8 +29,8 @@
   width: 34px;
   height: 34px;
   border-radius: var(--r-md);
-  background: var(--orange-wash);
-  color: var(--orange-text);
+  background: var(--accent-wash);
+  color: var(--accent-text);
 }
 .meeting-message__icon svg {
   width: 17px;
@@ -130,7 +130,7 @@
   color: var(--ink-soft);
 }
 .meeting-line[data-own='true'] .meeting-line__who {
-  color: var(--orange-text);
+  color: var(--accent-text);
 }
 .meeting-line__at {
   color: var(--ink-faint);
@@ -154,7 +154,7 @@
 }
 .meeting-message__open {
   justify-self: start;
-  color: var(--orange-text);
+  color: var(--accent-text);
   font-size: var(--t-md);
   font-weight: var(--w-strong);
   text-underline-offset: 3px;
@@ -171,11 +171,11 @@
     .meeting-line[data-own='true']
     .meeting-line__who,
   :root:not([data-theme='light']) .meeting-message__open {
-    color: var(--orange-top);
+    color: var(--accent-top);
   }
 }
 :root[data-theme='dark'] .meeting-message__icon,
 :root[data-theme='dark'] .meeting-line[data-own='true'] .meeting-line__who,
 :root[data-theme='dark'] .meeting-message__open {
-  color: var(--orange-top);
+  color: var(--accent-top);
 }

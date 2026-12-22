@@ -105,7 +105,7 @@ Ownership: the qualification plan defines fixtures, goals, expected evidence and
 
 Accepted 2026-10-23. Amended 2026-11-07: an S3-compatible bucket is the destination, restore runs only into a fresh installation, and consistency is settled by [Backups without pauses](#backups-without-pauses).
 
-**Decision.** Cubebot provides coordinated backup and restore workflows using established database and storage mechanisms. The user selected this model on 2026-10-23. Cubebot owns application-level coordination, completeness reporting and restore validation. The user selected on 2026-11-07: the destination is any S3-compatible bucket, signed with the S3 connector's Signature Version 4 code rather than an AWS SDK; administrators set the bucket, a daily schedule (or off, with Back up now), retention of 7 daily and 4 weekly backups, and bandwidth and concurrency limits from Helm values, `.env` or Platform › Backup, where a deployment value is read-only and names its source.
+**Decision.** Cubebot provides coordinated backup and restore workflows using established database and storage mechanisms. The user selected this model on 2026-10-23. Cubebot owns application-level coordination, completeness reporting and restore validation. The user selected on 2026-11-07: the destination is any S3-compatible bucket, signed with the S3 connector's Signature Version 4 code rather than an AWS SDK; administrators set the bucket, a daily schedule (or off, with Back up now), retention of 7 daily and 4 weekly backups, and bandwidth and concurrency limits from Helm values, `.env` or Settings › Backup, where a deployment value is read-only and names its source.
 
 Usage: an authorized administrator starts a backup or configures a backup policy. Cubebot coordinates capture, records the included resources and recovery boundary, and reports a completed or failed backup with inspectable evidence. During restore, Cubebot validates the selected backup, restores its required components, and checks their relationships before allowing ordinary work to resume.
 
@@ -130,7 +130,7 @@ Ownership: a recovery module owns workflow identity, manifest state, progress an
 
 Accepted 2026-10-23 as coordinated maintenance windows for backups. Amended 2026-11-07: backups never pause anything, and the small inconsistency between components is accepted.
 
-**Decision.** Backups must never slow agents or the console. The user selected this on 2026-11-07, replacing the coordinated maintenance window. Cubebot captures each store with a mechanism that does not stop its writers and accepts that the components of one backup are minutes apart. Platform › Backup says so plainly.
+**Decision.** Backups must never slow agents or the console. The user selected this on 2026-11-07, replacing the coordinated maintenance window. Cubebot captures each store with a mechanism that does not stop its writers and accepts that the components of one backup are minutes apart. Settings › Backup says so plainly.
 
 Usage: a backup runs daily or when an administrator presses Back up now, while agents keep working and people keep using the console. The tab shows it running, then verified, incomplete with its missing parts, or failed with the reason.
 

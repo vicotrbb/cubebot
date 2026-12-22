@@ -37,9 +37,7 @@ try {
   await page
     .getByRole('textbox', { name: 'Message the room' })
     .fill(`@Analyst reply with only the word BROWSER-${marker}`)
-  await page
-    .getByRole('button', { name: 'Message the room', exact: true })
-    .click()
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
   await page
     .locator('.agent-message', { hasText: `BROWSER-${marker}` })
     .filter({ hasText: /Analyst\s*· replied/ })

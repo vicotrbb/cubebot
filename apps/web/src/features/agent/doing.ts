@@ -9,7 +9,7 @@ type Doing = {
 const IDLE: Record<string, string> = {
   dreaming: 'Tidying its memories',
   idle: 'Ready for work',
-  sleeping: 'Asleep, wakes when asked',
+  sleeping: 'Asleep until asked',
   stopped: 'Stopped',
   unscheduled: 'Waiting for room on the cluster',
   retired: 'Retired',

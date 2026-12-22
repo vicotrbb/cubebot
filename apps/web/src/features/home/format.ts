@@ -90,3 +90,10 @@ export function fillDays<T extends { day: string }>(
     return known.get(day) ?? empty(day)
   })
 }
+
+/** A model with tokens and no cost has no known price; $0.00 would say it was free. */
+export function modelCost(model: { tokens: number; cost_usd: number }) {
+  return model.cost_usd === 0 && model.tokens > 0
+    ? 'No price'
+    : money(model.cost_usd)
+}

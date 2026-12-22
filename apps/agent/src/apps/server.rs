@@ -27,6 +27,7 @@ type Failure = Box<dyn std::error::Error + Send + Sync>;
 
 const KIT_CSS: &str = include_str!("../../../../modules/kit/kit.css");
 const KIT_JS: &str = include_str!("../../../../modules/kit/src/kit.js");
+const KIT_FONT: &[u8] = include_bytes!("../../../../modules/kit/font.woff2");
 const KIT_CACHE: &str = "public, max-age=86400";
 const CALL_LIMIT: usize = 64 * 1024;
 const FILE_LIMIT: u64 = 8 * 1024 * 1024;
@@ -77,6 +78,7 @@ async fn answer(apps: Arc<Apps>, request: Request<Incoming>) -> Result<Response<
     Ok(match rest {
         "_cubebot/kit.css" => kit(KIT_CSS, "text/css; charset=utf-8"),
         "_cubebot/kit.js" => kit(KIT_JS, "text/javascript; charset=utf-8"),
+        "_cubebot/font.woff2" => kit(KIT_FONT, "font/woff2"),
         "_cubebot/call" => call(&apps, &spec, request).await,
         "_cubebot/fetch" => super::broker::fetch(&apps, &spec, request).await,
         _ => match (&spec.command, spec.port) {
@@ -120,8 +122,8 @@ pub(super) fn json(status: StatusCode, value: serde_json::Value) -> Response<Bod
     full(status, "application/json", value.to_string())
 }
 
-fn kit(text: &'static str, content_type: &str) -> Response<Body> {
-    let mut response = full(StatusCode::OK, content_type, text);
+fn kit(body: impl Into<Bytes>, content_type: &str) -> Response<Body> {
+    let mut response = full(StatusCode::OK, content_type, body);
     response.headers_mut().insert(
         CACHE_CONTROL,
         hyper::header::HeaderValue::from_static(KIT_CACHE),
@@ -449,6 +451,30 @@ mod tests {
         )
         .await;
         assert!(body.contains("name a vault secret"), "{body}");
+        std::fs::remove_dir_all(sandbox.workspace()).unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_kit_brings_its_font() {
+        let (_apps, sandbox, address) = serving(vec![spec("app", Desired::Running, &[])]).await;
+        let (status, css) = send(address, "GET /app/_cubebot/kit.css", "").await;
+        assert_eq!(status, 200);
+        assert!(css.contains("url('font.woff2')"));
+        let mut stream = TcpStream::connect(address).await.unwrap();
+        stream
+            .write_all(
+                b"GET /app/_cubebot/font.woff2 HTTP/1.1\r\nhost: app\r\nconnection: close\r\n\r\n",
+            )
+            .await
+            .unwrap();
+        let mut response = Vec::new();
+        stream.read_to_end(&mut response).await.unwrap();
+        let split = response.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+        let head = String::from_utf8_lossy(&response[..split]).to_lowercase();
+        assert!(head.starts_with("http/1.1 200"));
+        assert!(head.contains("content-type: font/woff2"));
+        assert_eq!(&response[split + 4..], KIT_FONT);
+        assert!(KIT_FONT.starts_with(b"wOF2"));
         std::fs::remove_dir_all(sandbox.workspace()).unwrap();
     }
 

@@ -36,32 +36,44 @@ function Health() {
         Readiness checks the database only; it says nothing about agents,
         Kubernetes or providers. Each agent's Status tab shows its sandbox.
       </p>
-      <dl className="kv">
-        <dt>Orchestrator</dt>
-        <dd>
-          {ready.data === undefined
-            ? 'checking…'
-            : ready.data
-              ? 'ready'
-              : 'not ready'}
-        </dd>
-        <dt>Controller</dt>
-        <dd>{installation.data?.controller.replaceAll('_', ' ')}</dd>
-        <dt>Sandbox</dt>
-        <dd>{installation.data && sandboxLabel(installation.data)}</dd>
-        <dt>Terminal tools</dt>
-        <dd>{installation.data?.terminal_enabled ? 'on' : 'off'}</dd>
-        <dt>Computer use</dt>
-        <dd>{installation.data?.computer_use_enabled ? 'on' : 'off'}</dd>
-        <dt>Agents</dt>
-        <dd>
-          {agents.data?.length ?? 0} registered
-          {Object.entries(byState).map(([state, count]) => (
-            <span key={state} className="chip" style={{ marginLeft: 6 }}>
-              {count} {state}
-            </span>
-          ))}
-        </dd>
+      <dl className="about health__facts">
+        <div>
+          <dt>Orchestrator</dt>
+          <dd>
+            {ready.data === undefined
+              ? 'checking…'
+              : ready.data
+                ? 'ready'
+                : 'not ready'}
+          </dd>
+        </div>
+        <div>
+          <dt>Controller</dt>
+          <dd>{installation.data?.controller.replaceAll('_', ' ')}</dd>
+        </div>
+        <div>
+          <dt>Sandbox</dt>
+          <dd>{installation.data && sandboxLabel(installation.data)}</dd>
+        </div>
+        <div>
+          <dt>Terminal tools</dt>
+          <dd>{installation.data?.terminal_enabled ? 'on' : 'off'}</dd>
+        </div>
+        <div>
+          <dt>Computer use</dt>
+          <dd>{installation.data?.computer_use_enabled ? 'on' : 'off'}</dd>
+        </div>
+        <div className="health__wide">
+          <dt>Agents</dt>
+          <dd className="health__states">
+            <span>{agents.data?.length ?? 0} registered</span>
+            {Object.entries(byState).map(([state, count]) => (
+              <span key={state} className="chip">
+                {count} {state}
+              </span>
+            ))}
+          </dd>
+        </div>
       </dl>
       <h2 className="platform__h2">Agents</h2>
       <AgentTable agents={notRetired(agents.data)} />
@@ -112,7 +124,10 @@ function AgentTable({ agents }: { agents: AgentSummary[] }) {
               </span>
             </td>
             <td>
-              <span className={`dot dot--${agent.activity}`} /> {agent.activity}
+              <span className="health__doing">
+                <span className={`dot dot--${agent.activity}`} />
+                {agent.activity}
+              </span>
             </td>
             <td>{agent.desired_state}</td>
             <td className="num">{agent.task_lanes}</td>

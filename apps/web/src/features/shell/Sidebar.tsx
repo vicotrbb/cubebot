@@ -1,34 +1,28 @@
-import { Link, useLocation, useNavigate } from '@tanstack/react-router'
+import { Link, useRouterState } from '@tanstack/react-router'
 import {
   BookOpen,
   CalendarDays,
   ChevronDown,
   Folder,
   Hash,
+  House,
   Inbox,
   LayoutGrid,
   Library,
   ListChecks,
-  LogOut,
   Megaphone,
-  Moon,
   Plus,
-  House,
-  UsersRound,
-  Search,
   Settings,
   ShieldCheck,
   Star,
-  Sun,
-  SunMoon,
-  UserRound,
+  UsersRound,
   Video,
+  type LucideIcon,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import type { AgentSummary, RoomSummary, Schemas } from '../../api/types'
 import {
   notRetired,
-  signOut,
   unread,
   useActivity,
   useAgents,
@@ -43,17 +37,14 @@ import {
   useTeams,
   useUnreadActivity,
 } from '../../app/queries'
-import { applyTheme, type Theme } from '../../app/theme'
 import { agentHover, taskHover } from '../../components/agentHover'
 import { Cube, moodOf } from '../../components/Cube'
-import { PersonAvatar } from '../../components/PersonAvatar'
-import { Menu } from '../../components/primitives'
 import { doingOf } from '../agent/doing'
-import { NewMeeting } from '../meetings/NewMeeting'
 import { isRunning, pileOf, titleOf } from '../tasks/status'
 import { TaskMark } from '../tasks/TaskMark'
 import '../tasks/tasks.css'
 import { notifying } from '../watchdog/model'
+import { AccountMenu, agentLimit, NewMenu } from './Menus'
 import { UpdateHint } from './UpdateHint'
 
 const TASK_TREE = 'task-tree'
@@ -68,184 +59,171 @@ export const ACTIVITY: Record<string, string> = {
   retired: 'Retired',
 }
 
-export const PLATFORM = [
-  ['/platform/general', 'General'],
-  ['/platform/people', 'People'],
-  ['/platform/groups', 'Groups and access'],
-  ['/platform/ownership', 'Ownership'],
-  ['/platform/sign-in', 'Sign-in'],
-  ['/platform/providers', 'AI providers'],
-  ['/platform/speech', 'Speech'],
-  ['/platform/meetings', 'Meetings'],
-  ['/platform/tasks', 'Tasks'],
-  ['/platform/connections', 'Connections'],
-  ['/platform/mcp', 'MCP servers'],
-  ['/platform/vault', 'Vault'],
-  ['/platform/backup', 'Backup'],
-  ['/platform/audit', 'Audit log'],
-  ['/platform/health', 'Health'],
-] as const
-
 type Standing = Schemas['Standing']
 
-/** The Platform pages an auditor can read. */
-export const AUDITED = [
-  '/platform/people',
-  '/platform/groups',
-  '/platform/ownership',
-  '/platform/audit',
-] as const
+type Place = { to: string; label: string; icon: LucideIcon }
 
-/** Why a member at their agent limit cannot create another; null when they can, or never could. */
-function agentLimit(standing: Standing | undefined) {
-  if (!standing || standing.can_create.agents) return null
-  const limit = standing.agent_limit
-  if (standing.role !== 'member' || limit == null) return null
-  if (standing.owned_agents < limit) return null
-  return `You own ${limit} of the ${limit} agents a member may have here. Retire one, or ask an administrator to raise the limit.`
+const LIBRARY: Place[] = [
+  { to: '/apps', label: 'Apps', icon: LayoutGrid },
+  { to: '/files', label: 'Files', icon: Folder },
+  { to: '/skills', label: 'Skills', icon: BookOpen },
+  { to: '/kb', label: 'Knowledge base', icon: Library },
+]
+
+/** Settings pages that live outside `/platform`. */
+const OWN_SETTINGS = ['/you', '/connections']
+
+/** One page in the sidebar; folded to the rail, only its icon and its count stay in sight. */
+function PlaceRow({
+  to,
+  label,
+  icon: Icon,
+  exact = false,
+  fresh = false,
+  here = false,
+  children,
+}: Place & {
+  exact?: boolean
+  fresh?: boolean
+  here?: boolean
+  children?: ReactNode
+}) {
+  return (
+    <Link
+      to={to}
+      className={fresh ? 'row row--page unread' : 'row row--page'}
+      activeOptions={{ exact, includeSearch: false }}
+      activeProps={{ 'aria-current': 'page' }}
+      {...(here ? { 'aria-current': 'page' as const } : {})}
+    >
+      <Icon className="row__icon" />
+      <span className="row__label">{label}</span>
+      {children}
+    </Link>
+  )
 }
 
-export function Sidebar({
-  page = false,
-  onSearch,
-}: {
-  page?: boolean
-  onSearch?: () => void
-}) {
+export function Sidebar({ page = false }: { page?: boolean }) {
   const session = useSession()
   const installation = useInstallation()
   const administrator = Boolean(session.data?.administrator)
   const standing = useStanding().data
   const attention = useUnreadActivity()
+  const name = installation.data?.name ?? 'Cubebot'
+  const tip = useRailTip()
+  const path = useRouterState({ select: (state) => state.location.pathname })
   return (
     <aside
+      id="sidebar"
       className={page ? 'sidebar sidebar--page' : 'sidebar'}
       aria-label="Sidebar"
+      {...(page ? {} : tip.handlers)}
     >
-      {page && <h1 className="sr-only">Home</h1>}
+      {page && <h1 className="sr-only">Browse</h1>}
       <header className="sidebar__head">
-        <span className="sidebar__brand">
-          <Cube size={20} />
-          <span className="sidebar__name">
-            {installation.data?.name ?? 'Cubebot'}
-          </span>
-        </span>
-        {onSearch && (
-          <button
-            type="button"
-            className="btn btn--ghost btn--icon btn--sm"
-            aria-label="Search (⌘K)"
-            title="Search ⌘K"
-            onClick={onSearch}
-          >
-            <Search />
-          </button>
-        )}
-        <NewMenu standing={standing} />
+        <Link to="/" className="sidebar__brand" aria-label={`${name}, home`}>
+          <BrandCube attention={attention} />
+          <span className="sidebar__name">{name}</span>
+        </Link>
+        {page && <NewMenu />}
       </header>
       <nav className="sidebar__scroll" aria-label="Workspace">
-        <Link
-          to="/"
-          className="row row--page"
-          activeOptions={{ exact: true, includeSearch: false }}
-          activeProps={{ 'aria-current': 'page' }}
-        >
-          <House className="row__icon" />
-          <span className="row__label">Home</span>
-        </Link>
-        <hr className="sidebar__rule" />
-        <Link
-          to="/activity"
-          className="row row--page"
-          activeProps={{ 'aria-current': 'page' }}
-        >
-          <Inbox className="row__icon" />
-          <span className="row__label">Activity</span>
-          {attention > 0 && <span className="row__badge">{attention}</span>}
-        </Link>
-        <TasksRow />
-        <Link
-          to="/calendar"
-          className="row row--page"
-          activeProps={{ 'aria-current': 'page' }}
-        >
-          <CalendarDays className="row__icon" />
-          <span className="row__label">Calendar</span>
-        </Link>
-        <Link
-          to="/meetings"
-          className="row row--page"
-          activeProps={{ 'aria-current': 'page' }}
-        >
-          <Video className="row__icon" />
-          <span className="row__label">Meetings</span>
-        </Link>
-        {administrator && <BroadcastRow />}
-        <Link
-          to="/apps"
-          className="row row--page"
-          activeProps={{ 'aria-current': 'page' }}
-        >
-          <LayoutGrid className="row__icon" />
-          <span className="row__label">Apps</span>
-        </Link>
-        {administrator && <WatchdogRow />}
+        <div className="sidebar__group">
+          <PlaceRow to="/" label="Home" icon={House} exact />
+          <PlaceRow to="/activity" label="Activity" icon={Inbox}>
+            {attention > 0 && <span className="row__badge">{attention}</span>}
+          </PlaceRow>
+          <TasksRow />
+          <PlaceRow to="/calendar" label="Calendar" icon={CalendarDays} />
+          <PlaceRow to="/meetings" label="Meetings" icon={Video} />
+        </div>
+        <div className="sidebar__group">
+          {LIBRARY.map((place) => (
+            <PlaceRow key={place.to} {...place} />
+          ))}
+        </div>
         <Favorites />
         <AgentsSection standing={standing} />
-        <TeamsSection creatable={Boolean(standing?.can_create.teams)} />
         <RoomsSection creatable={Boolean(standing?.can_create.rooms)} />
-        <Section id="library" title="Library">
-          <Link
-            to="/files"
-            className="row row--page"
-            activeProps={{ 'aria-current': 'page' }}
-          >
-            <Folder className="row__icon" />
-            <span className="row__label">Files</span>
-          </Link>
-          <Link
-            to="/skills"
-            className="row row--page"
-            activeProps={{ 'aria-current': 'page' }}
-          >
-            <BookOpen className="row__icon" />
-            <span className="row__label">Skills</span>
-          </Link>
-          <Link
-            to="/kb"
-            className="row row--page"
-            activeProps={{ 'aria-current': 'page' }}
-          >
-            <Library className="row__icon" />
-            <span className="row__label">Knowledge base</span>
-          </Link>
-        </Section>
+        <TeamsSection creatable={Boolean(standing?.can_create.teams)} />
       </nav>
       <UpdateHint />
-      <footer className="sidebar__foot">
-        <AccountMenu />
-        <PlatformGear role={session.data?.role} />
-      </footer>
+      <nav className="sidebar__pinned" aria-label="Operations">
+        {administrator && (
+          <>
+            <BroadcastRow />
+            <WatchdogRow />
+          </>
+        )}
+        <PlaceRow
+          to="/platform"
+          label="Settings"
+          icon={Settings}
+          here={OWN_SETTINGS.includes(path)}
+        />
+      </nav>
+      {page && (
+        <footer className="sidebar__foot">
+          <AccountMenu up />
+        </footer>
+      )}
+      {tip.shown && (
+        <span
+          className="rail-tip"
+          style={{ top: tip.shown.top }}
+          aria-hidden="true"
+        >
+          {tip.shown.text}
+        </span>
+      )}
     </aside>
   )
+}
+
+/** Names what the pointer or focus is on while the sidebar is folded; agents and tasks show their card instead. */
+function useRailTip() {
+  const [shown, setShown] = useState<{ text: string; top: number } | null>(null)
+  const show = (event: { target: EventTarget }) => {
+    const row = (event.target as Element).closest('.row')
+    const label = row?.querySelector('.row__label')
+    if (!row || !label || row.matches('.row--agent')) return setShown(null)
+    const box = row.getBoundingClientRect()
+    setShown({
+      text: label.textContent ?? '',
+      top: box.top + box.height / 2,
+    })
+  }
+  const hide = () => setShown(null)
+  return {
+    shown,
+    handlers: {
+      onPointerOver: show,
+      onPointerLeave: hide,
+      onFocus: show,
+      onBlur: hide,
+      onClick: hide,
+    },
+  }
+}
+
+/** Cubebot's own cube: its eyes follow you, it works while any agent works and looks up when something needs you. */
+function BrandCube({ attention }: { attention: number }) {
+  const agents = useAgents().data ?? []
+  const busy = agents.some((agent) => agent.activity === 'working')
+  const mood = attention > 0 ? 'waiting' : busy ? 'working' : 'idle'
+  return <Cube mood={mood} size={28} follow className="sidebar__mark" />
 }
 
 function WatchdogRow() {
   const findings = notifying(useActivity().data)
   return (
-    <Link
-      to="/watchdog"
-      className="row row--page"
-      activeProps={{ 'aria-current': 'page' }}
-    >
-      <ShieldCheck className="row__icon" />
-      <span className="row__label">Watchdog</span>
+    <PlaceRow to="/watchdog" label="Watchdog" icon={ShieldCheck}>
       {findings > 0 && (
         <span className="row__badge" title="Findings that need you">
           {findings}
         </span>
       )}
-    </Link>
+    </PlaceRow>
   )
 }
 
@@ -259,20 +237,13 @@ function TasksRow() {
   return (
     <>
       <div className="row-tree">
-        <Link
-          to="/tasks"
-          className="row row--page"
-          activeOptions={{ exact: true }}
-          activeProps={{ 'aria-current': 'page' }}
-        >
-          <ListChecks className="row__icon" />
-          <span className="row__label">Tasks</span>
+        <PlaceRow to="/tasks" label="Tasks" icon={ListChecks} exact>
           {waiting > 0 && (
             <span className="row__badge" title="Tasks that need you">
               {waiting}
             </span>
           )}
-        </Link>
+        </PlaceRow>
         {running.length > 0 && (
           <button
             type="button"
@@ -322,15 +293,9 @@ function BroadcastRow() {
   const last = feed.data?.messages.at(-1)?.sequence ?? 0
   const fresh = last > (feed.data?.read_sequence ?? 0)
   return (
-    <Link
-      to="/broadcast"
-      className={fresh ? 'row row--page unread' : 'row row--page'}
-      activeProps={{ 'aria-current': 'page' }}
-    >
-      <Megaphone className="row__icon" />
-      <span className="row__label">Broadcast</span>
+    <PlaceRow to="/broadcast" label="Broadcast" icon={Megaphone} fresh={fresh}>
       {fresh && <span className="row__dot" aria-label="New broadcasts" />}
-    </Link>
+    </PlaceRow>
   )
 }
 
@@ -408,7 +373,7 @@ function TeamsSection({ creatable }: { creatable: boolean }) {
           key={team.id}
           to="/teams/$teamId"
           params={{ teamId: team.id }}
-          className="row row--room"
+          className="row row--team"
           activeProps={{ 'aria-current': 'page' }}
         >
           <UsersRound className="row__icon" />
@@ -534,10 +499,11 @@ function AgentRow({ agent }: { agent: AgentSummary }) {
       to="/agents/$agentId"
       params={{ agentId: agent.id }}
       className={fresh ? 'row row--agent unread' : 'row row--agent'}
+      data-activity={agent.activity}
       activeProps={{ 'aria-current': 'page' }}
       {...agentHover(agent.id)}
     >
-      <Cube avatar={agent.avatar} mood={mood} size={18} />
+      <Cube avatar={agent.avatar} mood={mood} size={24} />
       <span className="row__text">
         <span className="row__label">{agent.name}</span>
         <span className="row__doing">{doingOf(agent)}</span>
@@ -567,6 +533,9 @@ function RoomRow({ room }: { room: RoomSummary }) {
       ) : (
         <Hash className="row__icon" />
       )}
+      <span className="row__mono" aria-hidden="true">
+        {room.name.slice(0, 2)}
+      </span>
       <span className="row__label">{room.name}</span>
       {room.team && <span className="row__hint">team</span>}
       <span className="faint small tabular">{room.members.length}</span>
@@ -585,149 +554,6 @@ function RowSkeleton() {
       <span className="skeleton" style={{ width: '70%' }} />
     </div>
   )
-}
-
-function NewMenu({ standing }: { standing: Standing | undefined }) {
-  const [meeting, setMeeting] = useState(false)
-  const can = standing?.can_create
-  const limit = agentLimit(standing)
-  return (
-    <>
-      <Menu
-        className="menu--right"
-        trigger={<Plus />}
-        triggerClassName="btn btn--ghost btn--icon btn--sm"
-        label="New"
-      >
-        <button
-          type="button"
-          className="menu__item"
-          onClick={() => setMeeting(true)}
-        >
-          New meeting
-        </button>
-        {can?.agents && (
-          <Link to="/agents/new" className="menu__item">
-            New agent
-          </Link>
-        )}
-        {limit && (
-          <button
-            type="button"
-            className="menu__item"
-            aria-disabled="true"
-            title={limit}
-          >
-            New agent
-            <span className="sr-only">: {limit}</span>
-          </button>
-        )}
-        {can?.teams && (
-          <Link to="/teams/new" className="menu__item">
-            New team
-          </Link>
-        )}
-        {can?.rooms && (
-          <Link to="/rooms/new" className="menu__item">
-            New room
-          </Link>
-        )}
-      </Menu>
-      <NewMeeting open={meeting} onClose={() => setMeeting(false)} />
-    </>
-  )
-}
-
-/** Administrators change the platform; auditors read part of it. */
-function PlatformGear({ role }: { role: Schemas['Role'] | undefined }) {
-  const inPlatform = useLocation({
-    select: (location) => location.pathname.startsWith('/platform'),
-  })
-  if (role !== 'administrator' && role !== 'auditor') return null
-  const to = role === 'administrator' ? PLATFORM[0][0] : AUDITED[0]
-  return (
-    <Link
-      to={to}
-      className="btn btn--ghost btn--icon sidebar__gear"
-      aria-label="Platform settings"
-      title="Platform settings"
-      aria-current={inPlatform ? 'page' : undefined}
-    >
-      <Settings />
-    </Link>
-  )
-}
-
-function AccountMenu() {
-  const session = useSession()
-  const preferences = usePreferences()
-  const save = useSavePreferences()
-  const navigate = useNavigate()
-  const theme = preferences.data?.theme ?? 'system'
-  const name = session.data?.name || session.data?.login || 'You'
-  const nextTheme: Record<Theme, Theme> = {
-    system: 'light',
-    light: 'dark',
-    dark: 'system',
-  }
-  const ThemeIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : SunMoon
-  return (
-    <Menu
-      className="menu--up sidebar__account"
-      triggerClassName="row row--account"
-      trigger={
-        <>
-          <PersonAvatar account={session.data?.id} name={name} />
-          <span className="account__who">
-            <span className="row__label">{name}</span>
-            <span className="faint">
-              {ROLES[session.data?.role ?? 'member']}
-            </span>
-          </span>
-        </>
-      }
-    >
-      <Link to="/you" className="menu__item">
-        <UserRound /> Profile
-      </Link>
-      <button
-        type="button"
-        className="menu__item"
-        onClick={() => {
-          const next = nextTheme[theme]
-          applyTheme(next)
-          if (preferences.data)
-            save.mutate({ ...preferences.data, theme: next })
-        }}
-      >
-        <ThemeIcon /> Theme: {THEMES[theme]}
-      </button>
-      <div className="menu__sep" role="separator" />
-      <button
-        type="button"
-        className="menu__item"
-        onClick={async () => {
-          await signOut()
-          await navigate({ to: '/sign-in' })
-        }}
-      >
-        <LogOut /> Sign out
-      </button>
-    </Menu>
-  )
-}
-
-const ROLES: Record<Schemas['Role'], string> = {
-  administrator: 'Administrator',
-  auditor: 'Auditor',
-  member: 'Member',
-  guest: 'Guest',
-}
-
-const THEMES: Record<Theme, string> = {
-  system: 'Match system',
-  light: 'Light',
-  dark: 'Dark',
 }
 
 export function FavoriteButton({

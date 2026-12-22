@@ -19,7 +19,7 @@ import { api, failure, ok } from '../../api/client'
 import type { AgentSummary } from '../../api/types'
 import { keys, useAgents, useSession } from '../../app/queries'
 import { Cube, moodOf } from '../../components/Cube'
-import { PLATFORM } from '../shell/Sidebar'
+import { settingsPages } from '../shell/settings'
 import {
   Alert,
   confirmAction,
@@ -113,7 +113,7 @@ function Page({
       <header className="page__head">
         <h1>
           {title}
-          {detail && <span className="faint"> · {detail}</span>}
+          {detail && <span className="faint">{detail}</span>}
         </h1>
         {status}
       </header>
@@ -458,7 +458,7 @@ function Setup({ checks }: { checks: Check[] }) {
 
 /** A link to the platform page that changes a check; only pages the console knows. */
 function Review({ to }: { to: string | null | undefined }) {
-  const page = PLATFORM.find(([path]) => path === to)?.[0]
+  const page = settingsPages.find(([path]) => path === to)?.[0]
   if (!page) return null
   return (
     <Link to={page} className="link-btn posture__go">

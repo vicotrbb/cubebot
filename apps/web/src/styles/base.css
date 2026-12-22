@@ -20,7 +20,9 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  font-feature-settings: 'kern';
+  font-feature-settings: 'ss01';
+  font-variant-numeric: tabular-nums;
+  caret-color: var(--ink);
   overscroll-behavior: none;
 }
 
@@ -30,25 +32,25 @@ body > div {
 }
 
 ::selection {
-  background: var(--orange);
-  color: var(--on-paint);
+  background: var(--ink);
+  color: var(--ground);
 }
 
 :focus-visible {
-  outline: 2px solid var(--orange);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgb(var(--shadow) / 0.25) transparent;
+  scrollbar-color: var(--line-strong) transparent;
 }
 *::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 *::-webkit-scrollbar-thumb {
-  background: rgb(var(--shadow) / 0.22);
+  background: var(--line-strong);
   border: 3px solid transparent;
   background-clip: padding-box;
   border-radius: 8px;
@@ -62,8 +64,9 @@ h2,
 h3,
 h4 {
   margin: 0;
-  font-weight: var(--w-head);
-  letter-spacing: -0.012em;
+  /* Rank comes from size, not weight; nothing is bold. */
+  font-weight: var(--w-label);
+  letter-spacing: -0.02em;
   line-height: 1.2;
   text-wrap: balance;
 }
@@ -94,7 +97,7 @@ ol {
 a {
   color: inherit;
   text-decoration: underline;
-  text-decoration-color: rgb(242 106 27 / 0.6);
+  text-decoration-color: var(--line-control);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
 }
@@ -177,12 +180,12 @@ kbd {
 }
 
 :root {
-  --hl-keyword: #a6420a;
+  --hl-keyword: #a8440b;
   --hl-string: #4a6b56;
   --hl-number: #6f5d8f;
   --hl-title: #2f6a8f;
   --hl-attr: #9a4560;
-  --hl-comment: #6f6258;
+  --hl-comment: #6b696b;
   --hl-add: #dfeadf;
   --hl-del: #f6dcd6;
 }
@@ -192,7 +195,7 @@ kbd {
   --hl-number: #b6a6cd;
   --hl-title: #a9cde3;
   --hl-attr: #f0bccb;
-  --hl-comment: #a3968b;
+  --hl-comment: #979597;
   --hl-add: #24332a;
   --hl-del: #3b1f19;
 }
@@ -203,7 +206,7 @@ kbd {
     --hl-number: #b6a6cd;
     --hl-title: #a9cde3;
     --hl-attr: #f0bccb;
-    --hl-comment: #a3968b;
+    --hl-comment: #979597;
     --hl-add: #24332a;
     --hl-del: #3b1f19;
   }
@@ -332,7 +335,7 @@ kbd {
   tab-size: 2;
 }
 .codeblock__scroll:focus-visible {
-  outline: 2px solid var(--orange);
+  outline: 2px solid var(--ink);
   outline-offset: -2px;
 }
 .codeblock__gutter {

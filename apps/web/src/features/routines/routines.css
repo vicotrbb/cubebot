@@ -53,7 +53,7 @@
   gap: 4px;
   padding: 8px 10px;
   border-radius: var(--r-sm);
-  background: var(--orange-wash);
+  background: var(--accent-wash);
 }
 .hook__how {
   display: grid;
@@ -106,8 +106,8 @@
   cursor: pointer;
 }
 .trigger:has(input:checked) {
-  border-color: var(--orange);
-  background: var(--orange-wash);
+  border-color: var(--ink);
+  background: var(--current);
 }
 .trigger > svg {
   flex: none;

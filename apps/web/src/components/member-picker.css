@@ -17,7 +17,7 @@
   box-shadow: 0 -1px 0 var(--line);
 }
 .member:hover {
-  background: rgb(var(--shadow) / 0.035);
+  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
 }
 .member .cube,
 .member-add__option .cube {
@@ -147,7 +147,7 @@
   cursor: pointer;
 }
 .member-add__option[aria-selected='true'] {
-  background: var(--orange);
+  background: var(--current);
 }
 .member-add__option[aria-selected='true'] .member__name,
 .member-add__option[aria-selected='true'] .member__kind {

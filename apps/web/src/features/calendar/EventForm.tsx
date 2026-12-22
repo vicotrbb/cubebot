@@ -141,7 +141,7 @@ function NewItem({ slot, ...context }: Context & { slot: Slot }) {
           <EventForm slot={slot} {...context} />
         ) : (
           <Empty title="No calendar takes new events.">
-            Connect a calendar with write access in Platform › Connections, or
+            Connect a calendar with write access in Settings › Connections, or
             make a routine instead.
           </Empty>
         ))}

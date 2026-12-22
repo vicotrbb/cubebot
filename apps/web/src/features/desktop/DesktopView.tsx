@@ -361,7 +361,7 @@ function ScreenCover({
         </p>
         <p className="desktop-cover__note">
           {reason
-            ? `${reason.replace(/^./, (first) => first.toUpperCase())}. Trying again.`
+            ? `${reason.replace(/^./, (first) => first.toUpperCase()).replace(/\.$/, '')}. Trying again.`
             : 'The first picture arrives in a moment.'}
         </p>
       </div>

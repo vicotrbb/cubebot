@@ -54,8 +54,8 @@
 }
 .mcp-secrets__row input:focus {
   outline: none;
-  border-color: var(--orange);
-  box-shadow: 0 0 0 3px rgb(242 106 27 / 0.2);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
 }
 .mcp-secrets__add {
   justify-self: start;

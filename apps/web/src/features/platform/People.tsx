@@ -48,30 +48,32 @@ export function PlatformPeople() {
   const viewer = useViewer()
   const action = useAdminAction(['accounts', 'invitations', 'standing'])
   return (
-    <div className={viewer.writer ? 'platform' : 'platform platform--wide'}>
-      <div>
-        <p className="platform__lead">
-          Everyone with an account. Suspending someone signs them out and keeps
-          their history; give what they own to someone else so their agents,
-          rooms and teams keep a person in charge.
-        </p>
-        <Alert>{action.error}</Alert>
-        <Status>{action.notice}</Status>
-        {accounts.isPending && <Skeleton lines={4} />}
-        {accounts.isError && <Alert>People could not be loaded.</Alert>}
-        {accounts.data && (
-          <PeopleTable
-            people={accounts.data}
-            groups={groups.data ?? []}
-            viewer={viewer}
-            action={action}
-          />
-        )}
-        <Invitations writer={viewer.writer} action={action} />
-        <MemberPolicy writer={viewer.writer} />
+    <>
+      <p className="platform__lead">
+        Everyone with an account. Suspending someone signs them out and keeps
+        their history; give what they own to someone else so their agents, rooms
+        and teams keep a person in charge.
+      </p>
+      <Alert>{action.error}</Alert>
+      <Status>{action.notice}</Status>
+      {accounts.isPending && <Skeleton lines={4} />}
+      {accounts.isError && <Alert>People could not be loaded.</Alert>}
+      {accounts.data && (
+        <PeopleTable
+          people={accounts.data}
+          groups={groups.data ?? []}
+          viewer={viewer}
+          action={action}
+        />
+      )}
+      <div className={viewer.writer ? 'platform' : 'platform platform--wide'}>
+        <div>
+          <Invitations writer={viewer.writer} action={action} />
+          <MemberPolicy writer={viewer.writer} />
+        </div>
+        {viewer.writer && <NewPeople owner={viewer.owner} action={action} />}
       </div>
-      {viewer.writer && <NewPeople owner={viewer.owner} action={action} />}
-    </div>
+    </>
   )
 }
 

@@ -26,7 +26,7 @@ CUBEBOT_RESTORE_REGION|[ "\${CUBEBOT_RESTORE:-}" = yes ]|text|us-east-1|Bucket r
 CUBEBOT_RESTORE_BUCKET|[ "\${CUBEBOT_RESTORE:-}" = yes ]|text||Bucket name|The bucket the backups were written to.
 CUBEBOT_RESTORE_ACCESS_KEY_ID|[ "\${CUBEBOT_RESTORE:-}" = yes ]|text||Access key ID|A key that can read the bucket.
 CUBEBOT_RESTORE_SECRET_ACCESS_KEY|[ "\${CUBEBOT_RESTORE:-}" = yes ]|secret||Secret access key|Typed twice and never shown; kept in .env.
-CUBEBOT_RESTORE_BACKUP|[ "\${CUBEBOT_RESTORE:-}" = yes ]|text|newest|Which backup?|newest takes the newest verified backup; or give a backup's id, such as 20261107T030000Z, from Platform › Backup.
+CUBEBOT_RESTORE_BACKUP|[ "\${CUBEBOT_RESTORE:-}" = yes ]|text|newest|Which backup?|newest takes the newest verified backup; or give a backup's id, such as 20261107T030000Z, from Settings › Backup.
 CUBEBOT_RESTORE_KEY|[ "\${CUBEBOT_RESTORE:-}" = yes ]|secret||Credential key|The line cubebot key printed on the backed-up installation. Backups never contain it, and the restore stops at once if it does not match.
 CUBEBOT_ADMIN|fresh && [ "\${CUBEBOT_RESTORE:-}" != yes ]|now=Create it now in this terminal;console=At the console, the first account created|$(admin_default)|Administrator|The administrator manages people, agents and providers. Created now, nobody else can claim the console; at the console, the first person to open it becomes the administrator.
 CUBEBOT_BOOTSTRAP_LOGIN|[ "\${CUBEBOT_ADMIN:-}" = now ]|text|admin|Administrator login|You sign in to the console with this login.

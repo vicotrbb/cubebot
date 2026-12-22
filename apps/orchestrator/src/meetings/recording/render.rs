@@ -16,7 +16,7 @@ const DESKTOP: (usize, usize) = (1280, 800);
 const DESKTOP_FPS: u64 = 4;
 const OUTPUT: &str = "recording.mp4";
 const LOG: &str = "ffmpeg.log";
-const FONT: &str = "/usr/share/fonts/cubebot/rubik.woff2";
+const FONT: &str = "/usr/share/fonts/cubebot/geist.woff2";
 const WRAP: &str =
     "{ echo 1000 > /proc/self/oom_score_adj; } 2>/dev/null; exec nice -n 10 ffmpeg \"$@\"";
 const ENCODE: [&str; 20] = [

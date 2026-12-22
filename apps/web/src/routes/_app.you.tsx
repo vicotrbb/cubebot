@@ -24,13 +24,14 @@ import { Security } from '../features/account/Security'
 import { Sessions } from '../features/account/Sessions'
 import { AboutYou, useDisplayName } from '../features/shell/AboutYou'
 import { Notifications } from '../features/shell/Notifications'
+import { SettingsFrame } from '../features/shell/SettingsFrame'
 import '../features/shell/profile.css'
 import '../features/account/account.css'
 
 export const Route = createFileRoute('/_app/you')({ component: You })
 
 const THEMES: [Theme, string][] = [
-  ['system', 'Match system'],
+  ['system', 'System'],
   ['light', 'Light'],
   ['dark', 'Dark'],
 ]
@@ -44,26 +45,23 @@ function You() {
   const theme = preferences.data?.theme ?? 'system'
   const name = useDisplayName()
   return (
-    <div className="page">
-      <header className="page__head">
-        <h1>Profile</h1>
-      </header>
-      <div className="page__body page__body--narrow profile">
-        <section className="profile__card" aria-label="Your profile">
-          <PersonAvatar
-            account={session.data?.id}
-            name={name}
-            className="profile__avatar"
-          />
-          <div className="profile__who">
-            <h2>{name}</h2>
-            <Role installation={installation.data?.name ?? 'Cubebot'} />
-            {session.data && <PictureControls account={session.data.id} />}
-          </div>
-        </section>
+    <SettingsFrame className="profile">
+      <section className="profile__card" aria-label="Your profile">
+        <PersonAvatar
+          account={session.data?.id}
+          name={name}
+          className="profile__avatar"
+        />
+        <div className="profile__who">
+          <h2>{name}</h2>
+          <Role installation={installation.data?.name ?? 'Cubebot'} />
+          {session.data && <PictureControls account={session.data.id} />}
+        </div>
+      </section>
 
-        <AboutYou />
+      <AboutYou />
 
+      <div className="profile__side">
         <section className="profile__section" aria-labelledby="appearance">
           <div>
             <h3 id="appearance">Appearance</h3>
@@ -93,9 +91,7 @@ function You() {
         <Notifications />
 
         <Security />
-
         <Sessions />
-
         <Keys />
         <ManagedGroups />
 
@@ -122,7 +118,7 @@ function You() {
           </button>
         </section>
       </div>
-    </div>
+    </SettingsFrame>
   )
 }
 

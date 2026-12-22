@@ -93,7 +93,7 @@ check(
 
 await row.click()
 await page.waitForURL(/agents\//)
-await page.getByRole('link', { name: 'Details' }).click()
+await page.getByRole('link', { name: 'About', exact: true }).click()
 await page.waitForTimeout(600)
 await shot(page, 'panel-tabs')
 const kbSwitch = page.getByRole('switch', { name: /knowledge base/ })
@@ -107,10 +107,7 @@ await page.waitForTimeout(1500)
 await shot(page, 'files')
 const drop = await page.locator('.file-drop').boundingBox()
 const main = await page.locator('.page__body').boundingBox()
-check(
-  Math.abs(drop.x - main.x - (main.x + main.width - drop.x - drop.width)) < 4,
-  'files column is centered in the pane',
-)
+check(drop.width > main.width - 80, 'files take the width of the page')
 
 await page.route('**/api/provider/models', async (route) => {
   const body = JSON.parse(route.request().postData())
@@ -135,8 +132,8 @@ await page.goto(B + '/platform/providers')
 await page.locator('.provider-card').first().waitFor()
 await shot(page, 'providers-closed')
 check(
-  (await page.locator('.provider-card').count()) === 5,
-  'five provider cards',
+  (await page.locator('.provider-card').count()) === 8,
+  'eight provider cards',
 )
 check(
   (await page.locator('.provider-card').first().innerText()).includes(
@@ -251,11 +248,6 @@ const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
   'base64',
 )
-await page.route('https://images.example/**', (route) =>
-  route.request().url().endsWith('ok.png')
-    ? route.fulfill({ contentType: 'image/png', body: png })
-    : route.fulfill({ status: 404 }),
-)
 const pictures = await page.evaluate(async () => {
   const headers = {
     'content-type': 'application/json',
@@ -275,18 +267,12 @@ const pictures = await page.evaluate(async () => {
   return (await created.json()).id
 })
 await page.goto(`${B}/kb/${pictures}`)
-await page.locator('.kb-image__missing').waitFor()
+await page.locator('.kb-image__missing').first().waitFor()
 check(
-  await page
-    .locator('.kb-image img[alt="ok"]')
-    .evaluate((image) => image.complete && image.naturalWidth > 0),
-  'an outside image renders in a page',
-)
-check(
-  (await page.locator('.kb-image__missing').count()) === 1 &&
-    (await page.locator('.kb-image__missing a').getAttribute('href')) ===
+  (await page.locator('.kb-image__missing').count()) === 2 &&
+    (await page.locator('.kb-image__missing a').last().getAttribute('href')) ===
       'https://images.example/gone.png',
-  'an outside image that fails shows a link to the original',
+  'an outside image is not loaded and links to the original',
 )
 await shot(page, 'kb-images')
 await page.goto(`${B}/kb/${id}`)
@@ -567,6 +553,18 @@ const overflow = await phone.page.evaluate(
   () => globalThis.document.documentElement.scrollWidth - globalThis.innerWidth,
 )
 check(overflow <= 0, 'no sideways scroll on a phone page: ' + overflow)
+await phone.page.goto(B + '/menu')
+await phone.page.locator('.sidebar__head summary').click()
+check(
+  await phone.page
+    .getByRole('button', { name: 'New meeting' })
+    .click({ trial: true, timeout: 3000 })
+    .then(
+      () => true,
+      () => false,
+    ),
+  'the New menu opens over the phone menu page',
+)
 await phone.page.goto(B + '/platform/providers')
 await phone.page.waitForTimeout(1500)
 await shot(phone.page, 'phone-providers')

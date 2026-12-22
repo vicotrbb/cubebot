@@ -35,7 +35,7 @@ function SkillPage() {
         </Link>
         <h1>{skillId === 'new' ? 'New skill' : (skill?.name ?? 'Skill')}</h1>
       </header>
-      <div className="page__body page__body--narrow">
+      <div className="page__body">
         {skillId !== 'new' && skills.isPending && <Skeleton lines={5} />}
         {(skillId === 'new' || skill) && (
           <SkillEditor key={skill?.id ?? 'new'} skill={skill} onDone={done} />

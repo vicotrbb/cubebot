@@ -78,7 +78,7 @@ function AccountsSection({
         {agent.name} acts through the accounts switched on, within each one’s
         permission level, and finds their tools when it needs them.{' '}
         {administrator ? (
-          <Link to="/platform/connections">Connect accounts in Platform</Link>
+          <Link to="/platform/connections">Connect accounts in Settings</Link>
         ) : (
           <Link to="/connections">Connect your own accounts</Link>
         )}
@@ -88,7 +88,7 @@ function AccountsSection({
       {connections.data?.length === 0 && (
         <Empty title="No connected accounts yet.">
           {administrator
-            ? 'Connect a mailbox, calendar, repository or chat under Platform › Connections, and every agent can use it.'
+            ? 'Connect a mailbox, calendar, repository or chat under Settings › Connections, and every agent can use it.'
             : 'An administrator connects them for the whole installation.'}
         </Empty>
       )}
@@ -189,7 +189,7 @@ function McpSection({
         {agent.name} can call the tools of the servers switched on, from its
         next turn.{' '}
         {administrator && (
-          <Link to="/platform/mcp">Add or edit servers in Platform</Link>
+          <Link to="/platform/mcp">Add or edit servers in Settings</Link>
         )}
       </p>
       {servers.isPending && <Skeleton lines={2} />}
@@ -197,7 +197,7 @@ function McpSection({
       {servers.data?.length === 0 && (
         <Empty title="No MCP servers in this installation.">
           {administrator
-            ? 'Add one under Platform › MCP servers and every agent can use it.'
+            ? 'Add one under Settings › MCP servers and every agent can use it.'
             : 'An administrator adds them for the whole installation.'}
         </Empty>
       )}

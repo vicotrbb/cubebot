@@ -1,9 +1,23 @@
+/* What needs you leads; messages and updates stand beside it, under it on a narrow screen. */
 .inbox {
   display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   align-content: start;
+  align-items: start;
+  gap: 32px 40px;
+}
+.inbox > :not(.inbox__section, .inbox__side) {
+  grid-column: 1 / -1;
+}
+.inbox__side {
+  display: grid;
   gap: 32px;
-  padding-top: 24px;
-  padding-bottom: 56px;
+  min-width: 0;
+}
+@media (max-width: 1180px) {
+  .inbox {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .inbox__section {
   display: grid;
@@ -40,7 +54,7 @@
   font-variant-numeric: tabular-nums;
 }
 #needs-you .inbox__count {
-  background: var(--orange);
+  background: var(--accent);
   box-shadow: none;
   color: var(--on-paint);
 }
@@ -56,7 +70,7 @@
   display: grid;
   border: 1px solid var(--line);
   border-radius: var(--r-xl);
-  background: var(--surface);
+  background: var(--raised);
   overflow: hidden;
 }
 .needs > li + li,
@@ -75,7 +89,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--orange);
+  background: var(--accent-line);
 }
 
 .need {
@@ -128,7 +142,7 @@
 }
 .need__name:hover {
   text-decoration: underline;
-  text-decoration-color: var(--orange);
+  text-decoration-color: currentColor;
   text-underline-offset: 3px;
 }
 .need__head time,
@@ -157,15 +171,15 @@
   stroke-width: 2;
 }
 .need[data-kind='attention'] .need__tag {
-  background: var(--orange);
+  background: var(--accent);
   box-shadow: none;
   color: var(--on-paint);
 }
 .need[data-kind='approval_pending'] .need__tag,
 .need[data-kind='login_pending'] .need__tag {
-  background: var(--orange-wash);
+  background: var(--accent-wash);
   box-shadow: none;
-  color: var(--orange-text);
+  color: var(--accent-text);
 }
 .need[data-kind='turn_failed'] .need__tag,
 .need[data-kind='watchdog'] .need__tag {
@@ -210,11 +224,11 @@
   transition: background var(--quick);
 }
 .note {
-  grid-template-columns: 26px minmax(120px, 200px) minmax(0, 1fr) auto;
+  grid-template-columns: 26px minmax(56px, 88px) minmax(0, 1fr) auto;
 }
 .note:hover,
 .update:hover {
-  background: rgb(var(--shadow) / 0.06);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 .note:focus-visible,
 .update:focus-visible {
@@ -237,8 +251,8 @@
   min-width: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--orange-wash);
-  color: var(--orange-text);
+  background: var(--accent-wash);
+  color: var(--accent-text);
   font-size: var(--t-xs);
   font-weight: var(--w-head);
   line-height: 18px;
@@ -283,7 +297,6 @@
 @media (max-width: 640px) {
   .inbox {
     gap: 26px;
-    padding-top: 16px;
   }
   .need {
     grid-template-columns: 30px minmax(0, 1fr);

@@ -27,9 +27,9 @@ function NewAgent() {
       <header className="page__head">
         <h1>New agent</h1>
       </header>
-      <div className="page__body page__body--narrow">
+      <div className="page__body">
         <form
-          className="form"
+          className="form new-agent"
           onSubmit={async (event) => {
             event.preventDefault()
             setBusy(true)
@@ -63,36 +63,38 @@ function NewAgent() {
           }}
         >
           <AvatarBuilder value={avatar} onChange={setAvatar} />
-          <Field label="Name">
-            <input name="name" required maxLength={255} autoFocus />
-          </Field>
-          <Field
-            label="Instructions"
-            hint="The agent reads these at the start of every turn"
-          >
-            <textarea name="instructions" rows={8} maxLength={65536} />
-          </Field>
-          <VoiceChoice
-            value={voice}
-            onChange={(chosen) => chosen && setVoice(chosen)}
-          />
-          <p className="small faint">
-            The agent starts right away and sleeps while it has no work. It
-            needs a provider to answer; its conversation, memory and workspace
-            persist from here on.
-          </p>
-          <Alert>{error}</Alert>
-          <div className="actions">
-            <button className="btn btn--primary" disabled={busy}>
-              {busy ? 'Creating…' : 'Create agent'}
-            </button>
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => void navigate({ to: '/' })}
+          <div className="new-agent__fields">
+            <Field label="Name">
+              <input name="name" required maxLength={255} autoFocus />
+            </Field>
+            <Field
+              label="Instructions"
+              hint="The agent reads these at the start of every turn"
             >
-              Cancel
-            </button>
+              <textarea name="instructions" rows={8} maxLength={65536} />
+            </Field>
+            <VoiceChoice
+              value={voice}
+              onChange={(chosen) => chosen && setVoice(chosen)}
+            />
+            <p className="small faint">
+              The agent starts right away and sleeps while it has no work. It
+              needs a provider to answer; its conversation, memory and workspace
+              persist from here on.
+            </p>
+            <Alert>{error}</Alert>
+            <div className="actions">
+              <button className="btn btn--primary" disabled={busy}>
+                {busy ? 'Creating…' : 'Create agent'}
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => void navigate({ to: '/' })}
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         </form>
       </div>

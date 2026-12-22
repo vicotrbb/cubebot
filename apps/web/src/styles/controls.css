@@ -1,13 +1,13 @@
 .btn {
-  --face: var(--raised);
-  --edge: var(--btn-edge);
+  --face: transparent;
+  --edge: var(--line-strong);
   appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 5px 12px 6px;
+  gap: 8px;
+  min-height: var(--control-h);
+  padding: 0 14px;
   border: 0;
   border-radius: var(--r-md);
   background: var(--face);
@@ -17,75 +17,68 @@
   font-size: var(--t-sm);
   line-height: 1.2;
   cursor: pointer;
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    inset 0 -2px 0 var(--edge),
-    0 1px 1px rgb(var(--shadow) / 0.06);
+  box-shadow: inset 0 0 0 1px var(--edge);
   transition:
-    transform var(--quick) var(--settle),
-    box-shadow var(--quick) var(--settle),
-    background var(--quick);
+    background var(--quick) var(--settle),
+    box-shadow var(--quick) var(--settle);
   white-space: nowrap;
   text-decoration: none;
 }
 .btn:hover {
-  transform: translateY(-1px);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    inset 0 -2px 0 var(--edge),
-    0 5px 12px -6px rgb(var(--shadow) / 0.3);
+  --edge: var(--line-control);
+  background: color-mix(in srgb, var(--face) 92%, var(--ink));
+}
+.btn--primary:hover,
+.btn--danger:hover {
+  --edge: transparent;
 }
 .btn:active {
-  transform: translateY(0.5px);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    inset 0 -1px 0 var(--edge);
+  background: color-mix(in srgb, var(--face) 86%, var(--ink));
 }
 .btn:disabled {
   cursor: default;
-  opacity: 0.5;
-  transform: none;
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    inset 0 -2px 0 var(--edge);
+  opacity: 0.45;
+  background: var(--face);
 }
 .btn--primary {
-  --face: var(--orange);
-  --edge: var(--orange-deep);
-  --line: transparent;
-  color: var(--on-paint);
-  font-weight: var(--w-strong);
+  --face: var(--ink);
+  --edge: transparent;
+  color: var(--ground);
+}
+.btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 86%, var(--ground));
+}
+.btn--primary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 76%, var(--ground));
 }
 .btn--danger {
   --face: var(--danger-wash);
-  --edge: rgb(194 59 34 / 0.45);
-  --line: transparent;
+  --edge: transparent;
   color: var(--danger);
 }
 .btn--ghost {
-  --edge: transparent;
   background: transparent;
   box-shadow: none;
 }
 .btn--ghost:hover {
-  background: rgb(var(--shadow) / 0.06);
+  background: var(--hover);
   box-shadow: none;
-  transform: none;
 }
 .btn--ghost:active {
+  background: var(--current);
   box-shadow: none;
 }
 .btn--sm {
-  min-height: 28px;
-  padding: 4px 10px 5px;
+  min-height: 30px;
+  padding: 0 10px;
   font-size: var(--t-sm);
 }
 .btn--icon {
-  width: 32px;
+  width: var(--control-h);
   padding: 0;
 }
 .btn--icon.btn--sm {
-  width: 28px;
+  width: 30px;
 }
 .btn svg {
   width: 16px;
@@ -107,7 +100,7 @@
   color: var(--ink);
   cursor: pointer;
   text-decoration: underline;
-  text-decoration-color: rgb(242 106 27 / 0.6);
+  text-decoration-color: var(--line-control);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
 }
@@ -117,15 +110,16 @@
 
 .field {
   display: grid;
-  gap: 5px;
+  gap: 6px;
   font-size: var(--t-sm);
   font-weight: var(--w-label);
   color: var(--ink-soft);
 }
 .field > span:first-child {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 8px;
+  gap: 2px 8px;
 }
 .field .hint {
   font-weight: 400;
@@ -137,38 +131,39 @@
 .field textarea,
 .field select {
   width: 100%;
-  min-height: 34px;
-  padding: 6px 10px;
-  border: 1px solid var(--line-strong);
+  min-height: var(--control-h);
+  padding: 6px 12px;
+  border: 1px solid var(--line-control);
   border-radius: var(--r-md);
   background: var(--raised);
   color: var(--ink);
   font: inherit;
   font-size: var(--t-md);
   font-weight: 400;
-  box-shadow: var(--hairline);
   transition:
-    border-color var(--quick),
-    box-shadow var(--quick);
+    border-color var(--quick) var(--settle),
+    box-shadow var(--quick) var(--settle);
 }
 .input:hover,
 .field input:hover,
 .field textarea:hover,
 .field select:hover {
-  border-color: rgb(var(--shadow) / 0.32);
+  border-color: var(--ink-faint);
 }
 .field textarea {
   resize: vertical;
   min-height: 96px;
+  padding-block: 8px;
   line-height: 1.5;
 }
+/* The edge turns to ink; no halo. */
 .input:focus,
 .field input:focus,
 .field textarea:focus,
 .field select:focus {
   outline: none;
-  border-color: var(--orange);
-  box-shadow: 0 0 0 3px rgb(242 106 27 / 0.18);
+  border-color: var(--ink);
+  box-shadow: none;
 }
 .input::placeholder,
 .field input::placeholder,
@@ -177,6 +172,15 @@
 }
 .field input[type='file'] {
   font-weight: 400;
+}
+/* Safari draws its own select at a fixed height, so the box and the chevron are ours. */
+:is(select.input, .field select):not([multiple]) {
+  appearance: none;
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%23808080' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 11px center;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
 }
 .check {
   display: flex;
@@ -189,13 +193,13 @@
 .check input {
   width: 16px;
   height: 16px;
-  accent-color: var(--orange);
+  accent-color: var(--ink);
   margin: 0;
 }
 
 .form {
   display: grid;
-  gap: 16px;
+  gap: 20px;
   max-width: 62ch;
 }
 /* Shares its name with the sidebar's navigation row, whose padding, hover and pointer must not reach it. */
@@ -234,7 +238,7 @@
   color: var(--danger);
 }
 .notice--paint {
-  background: var(--orange-wash);
+  background: var(--accent-wash);
 }
 
 .switch {
@@ -263,14 +267,14 @@
   transition: transform var(--quick) var(--settle);
 }
 .switch[aria-checked='true'] {
-  background: var(--orange);
-  border-color: var(--orange-deep);
+  background: var(--accent);
+  border-color: var(--accent-deep);
 }
 .switch[aria-checked='true'] .switch__thumb {
   transform: translateX(14px);
 }
 .switch:focus-visible {
-  outline: 2px solid var(--orange);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 .switch:disabled {
@@ -298,13 +302,13 @@
   white-space: nowrap;
 }
 .chip--paint {
-  background: var(--orange);
+  background: var(--accent);
   color: var(--on-paint);
   box-shadow: none;
 }
 .chip--sage {
-  background: var(--sage);
-  color: #2b2420;
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  color: var(--success);
   box-shadow: none;
 }
 .chip--danger {
@@ -319,24 +323,26 @@
 
 .dot {
   display: inline-block;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--ink-faint);
   flex: none;
 }
 .dot--working {
-  background: var(--orange);
+  background: var(--accent-line);
   animation: pulse 1.6s ease-in-out infinite;
+}
+.dot--waiting {
+  background: var(--accent-line);
 }
 .dot--dreaming {
   background: var(--plum);
 }
-.dot--idle {
-  background: var(--success);
-}
+/* At rest is no colour: only what moves or needs a person is tinted. */
 .dot--sleeping {
-  background: var(--sleep);
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink-faint);
 }
 .dot--unscheduled {
   background: var(--warn);
@@ -358,37 +364,59 @@
 @keyframes pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgb(242 106 27 / 0.45);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-line) 45%, transparent);
   }
   60% {
-    box-shadow: 0 0 0 5px rgb(242 106 27 / 0);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent-line) 0%, transparent);
   }
 }
 
+/* A table is one raised panel; its rows are the only lines inside it. */
 .table {
   width: 100%;
-  border-collapse: collapse;
+  border: 1px solid var(--line);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--r-xl);
+  background: var(--raised);
   font-size: var(--t-sm);
+}
+.table tbody tr:last-child > :first-child {
+  border-bottom-left-radius: calc(var(--r-xl) - 1px);
+}
+.table tbody tr:last-child > :last-child {
+  border-bottom-right-radius: calc(var(--r-xl) - 1px);
 }
 .table th {
   text-align: left;
   font-weight: var(--w-label);
-  font-size: var(--t-xs);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--ink-faint);
-  padding: 6px 12px;
+  padding: 11px 16px;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
 .table td {
-  padding: 8px 12px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--line);
-  vertical-align: top;
+  vertical-align: middle;
 }
-.table tr:hover td {
-  background: rgb(var(--shadow) / 0.03);
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.table td {
+  transition: background var(--quick) var(--settle);
+}
+.table tbody tr:hover > td {
+  background: var(--hover);
 }
 .table tr.selected td {
-  background: var(--orange-wash);
+  background: var(--current);
+}
+.table tr.selected td:first-child {
+  box-shadow: inset 2px 0 0 var(--ink);
 }
 .table .num {
   text-align: right;
@@ -414,19 +442,24 @@
 
 .entries {
   display: grid;
-  border-top: 1px solid var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--raised);
 }
 .entry {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  min-height: 48px;
-  padding: 8px 6px 8px 8px;
+  min-height: 56px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--line);
 }
+.entry:last-child {
+  border-bottom: 0;
+}
 .entry:hover {
-  background: rgb(var(--shadow) / 0.03);
+  background: var(--hover);
 }
 .entry__icon {
   display: grid;
@@ -485,6 +518,11 @@
   font-size: var(--t-lg);
   font-weight: var(--w-strong);
 }
+.lost {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
 .empty > .cube {
   margin-bottom: 10px;
 }
@@ -495,12 +533,12 @@
 .skeleton {
   display: block;
   height: 14px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   background: linear-gradient(
     90deg,
-    rgb(var(--shadow) / 0.07),
-    rgb(var(--shadow) / 0.12),
-    rgb(var(--shadow) / 0.07)
+    color-mix(in srgb, var(--ink) 7%, transparent),
+    color-mix(in srgb, var(--ink) 13%, transparent),
+    color-mix(in srgb, var(--ink) 7%, transparent)
   );
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
@@ -515,26 +553,26 @@ dialog.dialog {
   border: 0;
   padding: 0;
   border-radius: var(--r-xl);
-  background: var(--surface);
+  background: var(--raised);
   color: var(--ink);
   box-shadow: var(--float);
   width: min(520px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
 }
 dialog.dialog::backdrop {
-  background: rgb(18 14 11 / 0.45);
-  backdrop-filter: blur(3px);
+  background: rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(2px);
 }
 .dialog__body {
-  padding: 18px 20px 20px;
+  padding: 20px 24px 24px;
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 .dialog__actions {
   justify-content: flex-end;
 }
 .dialog__head h2 {
-  font-size: var(--t-xl);
+  font-size: var(--t-2xl);
 }
 .dialog__head {
   display: flex;
@@ -551,7 +589,6 @@ dialog.dialog::backdrop {
 }
 .kv dt {
   color: var(--ink-faint);
-  font-weight: var(--w-label);
 }
 .kv dd {
   margin: 0;
@@ -569,7 +606,7 @@ dialog.dialog::backdrop {
   appearance: none;
   border: 0;
   background: none;
-  padding: 5px 10px;
+  padding: 6px 10px;
   border-radius: var(--r-sm);
   transition:
     background var(--quick),
@@ -586,12 +623,14 @@ dialog.dialog::backdrop {
 }
 .tabs > :hover {
   color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  background: var(--hover);
 }
 .tabs > [aria-current='page'],
 .tabs > [aria-pressed='true'],
+.tabs > [aria-selected='true'],
 .tabs > [aria-checked='true'] {
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  background: var(--current);
+  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--ink);
 }
 
@@ -656,7 +695,7 @@ details.disclosure[open] > summary::before {
   .field select,
   input:not([type='checkbox'], [type='radio'], [type='file']),
   select,
-  textarea,
+  textarea:not(.kb-title),
   .composer__mirror {
     font-size: 1rem !important;
   }
@@ -684,13 +723,11 @@ details.disclosure[open] > summary::before {
 .segmented > button {
   gap: 6px;
   padding: 4px 12px 5px;
-  border-radius: 5px;
+  border-radius: var(--r-sm);
 }
 .segmented > [aria-pressed='true'] {
   background: var(--raised);
-  box-shadow:
-    0 0 0 1px var(--line),
-    0 1px 2px rgb(var(--shadow) / 0.12);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 .segmented svg {
   width: 15px;
@@ -703,4 +740,10 @@ details.disclosure[open] > summary::before {
 .segmented--wide > button {
   flex: 1;
   justify-content: center;
+}
+
+@media (max-width: 640px) {
+  .table :is(th, td) {
+    padding-inline: 9px;
+  }
 }

@@ -212,19 +212,15 @@ async function taskCard(page, tag, phone) {
     `a task's row stays in its column (${tag})`,
   )
   const card = page.locator('.task-card[data-open="true"]')
+  ok(
+    await row.locator('.task-row__meter').isVisible(),
+    `a row has a meter (${tag})`,
+  )
   if (phone) {
-    ok(
-      await row.locator('.task-row__meter').isVisible(),
-      'a phone row has a meter',
-    )
     await page.touchscreen.tap(box.x + box.width / 2, box.y - 400)
     ok((await card.count()) === 0, 'touch opens no card')
     return
   }
-  ok(
-    !(await row.locator('.task-row__meter').isVisible()),
-    `the row's meter is for touch (${tag})`,
-  )
   await row.hover()
   await card.waitFor()
   const text = await card.innerText()
@@ -337,8 +333,8 @@ async function tasks(page, tag, phone) {
 }
 
 async function platform(page, tag) {
-  await page.goto(`${B}/platform/teams`)
-  await page.getByRole('heading', { name: 'Test Team' }).waitFor()
+  await page.goto(`${B}/platform/groups`)
+  await page.getByRole('heading', { name: 'Test Group' }).waitFor()
   const row = page.locator('.access__row', { hasText: 'Ayla' })
   await row.locator('select').selectOption('chat')
   await page.getByText('Can chat on Ayla.').waitFor()
@@ -350,15 +346,15 @@ async function platform(page, tag) {
   await page
     .getByRole('combobox', { name: /Add someone/ })
     .selectOption({ label: 'maria' })
-  await page.getByText('maria joined Test Team.').waitFor()
+  await page.getByText('maria is in Test Group.').waitFor()
   await page.locator('.access__pick', { hasText: 'maria' }).click()
   await page
     .locator('.access__row', { hasText: 'Ayla' })
-    .getByText('Can chat through Test Team')
+    .getByText('Can chat through Test Group')
     .waitFor()
   ok(true, 'a person sees what their team gives them')
   await shot(page, `teams-person-${tag}`)
-  await page.locator('.access__pick', { hasText: 'Test Team' }).click()
+  await page.locator('.access__pick', { hasText: 'Test Group' }).click()
   await shot(page, `teams-${tag}`)
   ok(await noOverflow(page), `teams fits (${tag})`)
   await page.goto(`${B}/platform/tasks`)
@@ -498,8 +494,8 @@ ok(
 const dark = await open({ width: 1440, height: 900 }, 'dark')
 await conversation(dark, 'dark')
 await tasks(dark, 'dark', false)
-await dark.goto(`${B}/platform/teams`)
-await dark.getByRole('heading', { name: 'Test Team' }).waitFor()
+await dark.goto(`${B}/platform/groups`)
+await dark.getByRole('heading', { name: 'Test Group' }).waitFor()
 await shot(dark, 'teams-dark')
 ok(
   dark.errors.length === 0,
@@ -513,12 +509,12 @@ const phone = await open({ width: 390, height: 844 }, 'light', {
 })
 await conversation(phone, 'phone')
 await tasks(phone, 'phone', true)
-await phone.goto(`${B}/`)
+await phone.goto(`${B}/menu`)
 await phone.locator('#task-tree').waitFor()
-ok(true, 'the phone’s Home carries the task tree')
-await shot(phone, 'home-phone')
-await phone.goto(`${B}/platform/teams`)
-await phone.getByRole('heading', { name: 'Test Team' }).waitFor()
+ok(true, 'the phone’s menu carries the task tree')
+await shot(phone, 'menu-phone')
+await phone.goto(`${B}/platform/groups`)
+await phone.getByRole('heading', { name: 'Test Group' }).waitFor()
 await shot(phone, 'teams-phone')
 ok(await noOverflow(phone), 'teams fits a phone')
 await stack(phone, 'phone', true)

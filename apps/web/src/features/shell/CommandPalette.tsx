@@ -11,7 +11,7 @@ import {
 } from '../../app/queries'
 import { Cube, moodOf } from '../../components/Cube'
 import { useApps } from '../apps/api'
-import { AUDITED, PLATFORM } from './Sidebar'
+import { settingsFor } from './settings'
 
 type Hit = {
   key: string
@@ -26,16 +26,6 @@ const CREATE = [
   { what: 'rooms', label: 'New room', to: '/rooms/new' },
   { what: 'teams', label: 'New team', to: '/teams/new' },
 ] as const
-
-/** Administrators reach every Platform page; auditors the ones they can read. */
-function platformPages(role: string | undefined) {
-  if (role === 'administrator') return PLATFORM
-  if (role === 'auditor')
-    return PLATFORM.filter(([to]) =>
-      (AUDITED as readonly string[]).includes(to),
-    )
-  return []
-}
 
 export function CommandPalette({
   open,
@@ -131,7 +121,6 @@ export function CommandPalette({
       { key: 'p:files', label: 'Files', hint: 'Page', go: go('/files') },
       { key: 'p:skills', label: 'Skills', hint: 'Page', go: go('/skills') },
       { key: 'p:kb', label: 'Knowledge base', hint: 'Page', go: go('/kb') },
-      { key: 'p:you', label: 'You', hint: 'Page', go: go('/you') },
       ...(session.data?.administrator
         ? [
             {
@@ -142,12 +131,14 @@ export function CommandPalette({
             },
           ]
         : []),
-      ...platformPages(session.data?.role).map(([to, label]) => ({
-        key: `p:${to}`,
-        label,
-        hint: 'Platform',
-        go: go(to),
-      })),
+      ...settingsFor(session.data?.role)
+        .flatMap(({ pages }) => pages)
+        .map(([to, label]) => ({
+          key: `p:${to}`,
+          label,
+          hint: 'Settings',
+          go: go(to),
+        })),
       ...CREATE.filter(
         ({ what }) => standing.data?.can_create[what] ?? false,
       ).map(({ what, label, to }) => ({

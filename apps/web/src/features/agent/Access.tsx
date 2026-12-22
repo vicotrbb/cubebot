@@ -91,7 +91,7 @@ function useSharingData(target: Target, administrator: boolean) {
   }
 }
 
-/** Who can reach an agent or room and how far, in the same levels as Platform › Groups and access. */
+/** Who can reach an agent or room and how far, in the same levels as Settings › Groups and access. */
 export function Sharing({
   target,
   name,

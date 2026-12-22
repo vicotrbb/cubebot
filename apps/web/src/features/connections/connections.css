@@ -3,7 +3,6 @@
   /* The category chips scroll inside the column instead of widening it on a phone. */
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
-  max-width: 1100px;
 }
 .connectors .platform__lead {
   margin: 0;
@@ -39,12 +38,11 @@
   color: var(--ink);
   font: inherit;
   font-size: var(--t-md);
-  box-shadow: var(--hairline);
 }
 .connectors__search input:focus {
   outline: none;
-  border-color: var(--orange);
-  box-shadow: 0 0 0 3px rgb(242 106 27 / 0.18);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
 }
 .connectors__filters {
   flex: 0 1 auto;
@@ -79,26 +77,17 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    inset 0 -2px 0 var(--btn-edge),
-    0 1px 1px rgb(var(--shadow) / 0.06);
+  box-shadow: inset 0 0 0 1px var(--line);
   transition:
     transform var(--quick) var(--settle),
     box-shadow var(--quick) var(--settle);
 }
 .connector:hover {
-  transform: translateY(-1px);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    inset 0 -2px 0 var(--btn-edge),
-    0 8px 18px -10px rgb(var(--shadow) / 0.35);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 .connector:active {
   transform: translateY(0.5px);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    inset 0 -1px 0 var(--btn-edge);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .connector__head {
   display: flex;
@@ -165,7 +154,7 @@
   height: 34px;
   border-radius: var(--r-md);
   background: #fff;
-  color: #2b2420;
+  color: var(--on-paint);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .mark svg {
@@ -205,7 +194,7 @@ dialog.sheet:not([open]) {
   display: none;
 }
 dialog.sheet::backdrop {
-  background: rgb(18 14 11 / 0.45);
+  background: rgb(18 17 18 / 0.45);
   backdrop-filter: blur(3px);
 }
 @keyframes sheet-in {
@@ -255,7 +244,7 @@ dialog.sheet::backdrop {
   width: 16px;
   height: 16px;
   margin-top: 1px;
-  color: var(--orange-text);
+  color: var(--warn);
 }
 .sheet__section {
   display: grid;
@@ -280,9 +269,7 @@ dialog.sheet::backdrop {
 }
 .setup__methods > [aria-checked='true'] {
   background: var(--raised);
-  box-shadow:
-    0 0 0 1px var(--line),
-    0 1px 2px rgb(var(--shadow) / 0.12);
+  box-shadow: 0 0 0 1px var(--line);
 }
 .guide {
   display: grid;
@@ -303,12 +290,11 @@ dialog.sheet::backdrop {
   width: 24px;
   height: 24px;
   border-radius: var(--r-sm);
-  background: var(--orange);
-  color: var(--on-paint);
+  background: var(--current);
+  color: var(--ink);
   font-size: var(--t-xs);
   font-weight: var(--w-head);
   font-variant-numeric: tabular-nums;
-  box-shadow: inset 0 -2px 0 var(--orange-deep);
 }
 .guide__text {
   display: grid;
@@ -422,7 +408,7 @@ dialog.sheet::backdrop {
   width: 12px;
   height: 12px;
   border: 2px solid var(--line-strong);
-  border-top-color: var(--orange);
+  border-top-color: var(--ink);
   border-radius: 50%;
 }
 
@@ -454,7 +440,7 @@ dialog.sheet::backdrop {
   cursor: pointer;
 }
 .account__summary:hover {
-  background: rgb(var(--shadow) / 0.03);
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
 }
 .account[data-status='sign_in_again'] .account__dot,
 .account[data-status='error'] .account__dot {
@@ -546,9 +532,7 @@ dialog.sheet::backdrop {
 }
 .level > [aria-checked='true'] {
   background: var(--raised);
-  box-shadow:
-    0 0 0 1px var(--line),
-    0 1px 2px rgb(var(--shadow) / 0.12);
+  box-shadow: 0 0 0 1px var(--line);
 }
 .tools {
   display: grid;

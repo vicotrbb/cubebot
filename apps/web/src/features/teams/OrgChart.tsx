@@ -69,7 +69,7 @@ export function OrgChart({
       )}
       {loose.length > 0 && (
         <section className="org__loose" aria-labelledby="org-loose">
-          <h4 id="org-loose">Not in a team</h4>
+          <h3 id="org-loose">Not in a team</h3>
           <ul>
             {loose.map((agent) => (
               <li key={agent.id}>

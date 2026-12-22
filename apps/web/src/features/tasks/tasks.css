@@ -4,12 +4,15 @@
   overflow: auto;
 }
 .tasks__column {
-  width: min(720px, 100%);
-  margin-inline: auto;
-  padding: clamp(32px, 9vh, 88px) 20px 48px;
+  padding: clamp(28px, 6vh, 64px) var(--pad) 48px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 28px;
+}
+.tasks__hello,
+.tasks__ask {
+  width: min(760px, 100%);
+  margin-inline: auto;
 }
 .tasks__hello {
   display: grid;
@@ -18,10 +21,10 @@
   text-align: center;
 }
 .tasks__hello h1 {
-  font-size: clamp(1.625rem, 4vw, 2.125rem);
-  font-weight: var(--w-head);
-  letter-spacing: -0.015em;
-  line-height: 1.15;
+  font-size: var(--t-3xl);
+  font-weight: var(--w-title);
+  letter-spacing: -0.04em;
+  line-height: 1.1;
   text-wrap: balance;
 }
 .tasks__hello p {
@@ -51,44 +54,62 @@
 .tasks__crew-cubes > * + * {
   margin-left: -6px;
 }
+/* Short enough to share the row with Send, on a phone too. */
+.composer__note:has(> .tasks__crew) {
+  order: 0;
+  flex: 1 1 0;
+}
+/* One column per pile, side by side: what needs you, what runs, what is done. */
+.tasks__board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: 28px 24px;
+  margin-top: 12px;
+}
 .tasks__pile {
   display: grid;
   /* Without this a long sentence's unwrapped width pushes its row out of the column. */
   grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
+  gap: 8px;
 }
 .tasks__pile-head {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  padding: 0 10px 4px;
-  font-size: var(--t-xs);
+  padding: 0 2px 2px;
+  font-size: var(--t-lg);
   font-weight: var(--w-strong);
-  color: var(--ink-faint);
+  color: var(--ink);
 }
-.tasks__pile[data-pile='needs_you'] .tasks__pile-head {
-  color: var(--orange-text);
+.tasks__pile-head .tabular {
+  color: var(--ink-faint);
+  font-weight: 400;
+}
+.tasks__pile[data-pile='needs_you'] .tasks__pile-head .tabular {
+  color: var(--accent-text);
 }
 .task-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 6px 10px;
-  border-radius: var(--r-md);
+  gap: 3px 12px;
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--raised);
   color: inherit;
   text-decoration: none;
-  transition: background var(--quick) var(--settle);
+  transition: border-color var(--quick) var(--settle);
 }
 .task-row:hover {
-  background: var(--inset);
+  border-color: var(--line-strong);
 }
 .task-row:focus-visible {
-  outline: 2px solid var(--orange);
+  outline: 2px solid var(--ink);
   outline-offset: -2px;
 }
 .task-row__title {
-  flex: 1 1 40%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -100,36 +121,29 @@
   color: var(--ink-soft);
 }
 .task-row__sentence {
-  flex: 0 1 45%;
+  grid-column: 2;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: right;
   font-size: var(--t-sm);
   color: var(--ink-faint);
 }
 .task-row__cubes {
-  flex: none;
+  grid-row: 1 / span 2;
+  grid-column: 3;
   display: inline-flex;
 }
 .task-row__cubes > * + * {
   margin-left: -6px;
 }
-.task-row__meter {
+.task-row[data-pile='finished'] .task-row__meter {
   display: none;
 }
-@media (hover: none) {
-  .task-row {
-    flex-wrap: wrap;
-  }
-  .task-row__meter {
-    display: block;
-    order: 4;
-    flex-basis: calc(100% - 26px);
-    height: 3px;
-    margin: 2px 0 2px 26px;
-  }
+.task-row .task-row__meter {
+  grid-column: 2 / -1;
+  height: 3px;
+  margin: 6px 0 2px;
 }
 .task-mark {
   flex: none;
@@ -137,10 +151,10 @@
   height: 16px;
 }
 .task-mark[data-state='working'] {
-  color: var(--orange-text);
+  color: var(--accent-text);
 }
 .task-mark[data-state='needs_you'] {
-  color: var(--orange-text);
+  color: var(--accent-text);
 }
 .task-mark[data-state='done'] {
   color: var(--success);
@@ -150,7 +164,6 @@
 }
 .tasks__older {
   justify-self: start;
-  margin-left: 10px;
 }
 
 .task {
@@ -165,7 +178,7 @@
   align-items: center;
   gap: 10px;
   min-height: var(--header-h);
-  padding: 7px 20px;
+  padding: 7px 28px;
   border-bottom: 1px solid var(--line);
 }
 .task__head h1 {
@@ -190,7 +203,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) 340px;
 }
 .task__room {
   min-width: 0;
@@ -228,7 +241,7 @@
   display: block;
   height: 100%;
   border-radius: 2px;
-  background: var(--orange);
+  background: var(--accent-line);
   transform-origin: left;
   transition: transform 240ms var(--settle);
 }
@@ -266,7 +279,7 @@
   color: var(--ink-faint);
 }
 .plan__item[data-status='doing'] svg {
-  color: var(--orange-text);
+  color: var(--accent-text);
 }
 .plan__item[data-status='done'] svg {
   color: var(--success);
@@ -342,18 +355,6 @@
   .tasks__column {
     padding-inline: 16px;
   }
-  .task-row {
-    flex-wrap: wrap;
-  }
-  .task-row__title {
-    flex-basis: calc(100% - 90px);
-  }
-  .task-row__sentence {
-    order: 3;
-    flex-basis: 100%;
-    padding-left: 26px;
-    text-align: left;
-  }
 }
 
 .row-tree {
@@ -383,7 +384,7 @@
   color: var(--ink);
 }
 .row-tree__toggle:focus-visible {
-  outline: 2px solid var(--orange);
+  outline: 2px solid var(--ink);
   outline-offset: -2px;
 }
 .row-tree__toggle svg {
@@ -443,7 +444,7 @@
   color: var(--ink-faint);
 }
 .task-card[data-pile='needs_you'] .task-card__what span {
-  color: var(--orange-text);
+  color: var(--accent-text);
 }
 .task-card__count {
   font-size: var(--t-xs);
@@ -485,7 +486,7 @@
   font-weight: var(--w-label);
 }
 .task-card__item[data-status='doing'] > svg {
-  color: var(--orange-text);
+  color: var(--accent-text);
 }
 .task-card__item[data-status='done'] > svg {
   color: var(--success);
@@ -522,7 +523,6 @@
 .task-card__crew {
   flex: none;
   display: inline-flex;
-  /* A cube draws past its box; this keeps it inside the card's padding. */
   margin-left: 4px;
 }
 .task-card__crew > * + * {
@@ -552,7 +552,7 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--orange);
+  background: var(--accent-line);
 }
 .task-card[data-open='true'] .task-card__dots i {
   animation: task-card-think 1.2s ease-in-out infinite;
@@ -584,7 +584,7 @@
   background: linear-gradient(
     100deg,
     transparent 20%,
-    var(--orange-wash) 50%,
+    var(--accent-wash) 50%,
     transparent 80%
   );
   background-size: 220% 100%;
@@ -667,5 +667,5 @@
 }
 .task__team:hover {
   color: var(--ink);
-  background: var(--orange-wash);
+  background: var(--hover);
 }

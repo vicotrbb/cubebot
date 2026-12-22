@@ -33,6 +33,7 @@ import { Route as AppKbIndexRouteImport } from './routes/_app.kb.index'
 import { Route as AppKbPageIdRouteImport } from './routes/_app.kb.$pageId'
 import { Route as AppMeetingsIndexRouteImport } from './routes/_app.meetings.index'
 import { Route as AppMeetingsMeetingIdRouteImport } from './routes/_app.meetings.$meetingId'
+import { Route as AppPlatformIndexRouteImport } from './routes/_app.platform.index'
 import { Route as AppPlatformAuditRouteImport } from './routes/_app.platform.audit'
 import { Route as AppPlatformBackupRouteImport } from './routes/_app.platform.backup'
 import { Route as AppPlatformConnectionsRouteImport } from './routes/_app.platform.connections'
@@ -193,6 +194,11 @@ const AppMeetingsMeetingIdRoute = AppMeetingsMeetingIdRouteImport.update({
   id: '/meetings/$meetingId',
   path: '/meetings/$meetingId',
   getParentRoute: () => AppRoute,
+} as any)
+const AppPlatformIndexRoute = AppPlatformIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppPlatformRoute,
 } as any)
 const AppPlatformAuditRoute = AppPlatformAuditRouteImport.update({
   id: '/audit',
@@ -450,6 +456,7 @@ export interface FileRoutesByFullPath {
   '/apps/': typeof AppAppsIndexRoute
   '/kb/': typeof AppKbIndexRoute
   '/meetings/': typeof AppMeetingsIndexRoute
+  '/platform/': typeof AppPlatformIndexRoute
   '/skills/': typeof AppSkillsIndexRoute
   '/tasks/': typeof AppTasksIndexRoute
   '/agents/$agentId/about': typeof AppAgentsAgentIdAboutRoute
@@ -480,7 +487,6 @@ export interface FileRoutesByTo {
   '/connections': typeof AppConnectionsRoute
   '/files': typeof AppFilesRoute
   '/menu': typeof AppMenuRoute
-  '/platform': typeof AppPlatformRouteWithChildren
   '/situation': typeof AppSituationRoute
   '/watchdog': typeof AppWatchdogRoute
   '/you': typeof AppYouRoute
@@ -515,6 +521,7 @@ export interface FileRoutesByTo {
   '/apps': typeof AppAppsIndexRoute
   '/kb': typeof AppKbIndexRoute
   '/meetings': typeof AppMeetingsIndexRoute
+  '/platform': typeof AppPlatformIndexRoute
   '/skills': typeof AppSkillsIndexRoute
   '/tasks': typeof AppTasksIndexRoute
   '/agents/$agentId/about': typeof AppAgentsAgentIdAboutRoute
@@ -583,6 +590,7 @@ export interface FileRoutesById {
   '/_app/apps/': typeof AppAppsIndexRoute
   '/_app/kb/': typeof AppKbIndexRoute
   '/_app/meetings/': typeof AppMeetingsIndexRoute
+  '/_app/platform/': typeof AppPlatformIndexRoute
   '/_app/skills/': typeof AppSkillsIndexRoute
   '/_app/tasks/': typeof AppTasksIndexRoute
   '/_app/agents/$agentId/about': typeof AppAgentsAgentIdAboutRoute
@@ -651,6 +659,7 @@ export interface FileRouteTypes {
     | '/apps/'
     | '/kb/'
     | '/meetings/'
+    | '/platform/'
     | '/skills/'
     | '/tasks/'
     | '/agents/$agentId/about'
@@ -681,7 +690,6 @@ export interface FileRouteTypes {
     | '/connections'
     | '/files'
     | '/menu'
-    | '/platform'
     | '/situation'
     | '/watchdog'
     | '/you'
@@ -716,6 +724,7 @@ export interface FileRouteTypes {
     | '/apps'
     | '/kb'
     | '/meetings'
+    | '/platform'
     | '/skills'
     | '/tasks'
     | '/agents/$agentId/about'
@@ -783,6 +792,7 @@ export interface FileRouteTypes {
     | '/_app/apps/'
     | '/_app/kb/'
     | '/_app/meetings/'
+    | '/_app/platform/'
     | '/_app/skills/'
     | '/_app/tasks/'
     | '/_app/agents/$agentId/about'
@@ -981,6 +991,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/meetings/$meetingId'
       preLoaderRoute: typeof AppMeetingsMeetingIdRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/_app/platform/': {
+      id: '/_app/platform/'
+      path: '/'
+      fullPath: '/platform/'
+      preLoaderRoute: typeof AppPlatformIndexRouteImport
+      parentRoute: typeof AppPlatformRoute
     }
     '/_app/platform/audit': {
       id: '/_app/platform/audit'
@@ -1300,6 +1317,7 @@ interface AppPlatformRouteChildren {
   AppPlatformSpeechRoute: typeof AppPlatformSpeechRoute
   AppPlatformTasksRoute: typeof AppPlatformTasksRoute
   AppPlatformVaultRoute: typeof AppPlatformVaultRoute
+  AppPlatformIndexRoute: typeof AppPlatformIndexRoute
 }
 
 const AppPlatformRouteChildren: AppPlatformRouteChildren = {
@@ -1318,6 +1336,7 @@ const AppPlatformRouteChildren: AppPlatformRouteChildren = {
   AppPlatformSpeechRoute: AppPlatformSpeechRoute,
   AppPlatformTasksRoute: AppPlatformTasksRoute,
   AppPlatformVaultRoute: AppPlatformVaultRoute,
+  AppPlatformIndexRoute: AppPlatformIndexRoute,
 }
 
 const AppPlatformRouteWithChildren = AppPlatformRoute._addFileChildren(

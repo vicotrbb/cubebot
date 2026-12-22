@@ -75,7 +75,7 @@ services:
       OTEL_TRACES_SAMPLER: ${OTEL_TRACES_SAMPLER:-}
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-}
       CUBEBOT_METRICS_BIND_ADDR: ${CUBEBOT_METRICS_BIND_ADDR:-}
-      # Backups (Platform › Backup shows each value set here as read-only); empty is unset.
+      # Backups (Settings › Backup shows each value set here as read-only); empty is unset.
       CUBEBOT_BACKUP_ENDPOINT: ${CUBEBOT_BACKUP_ENDPOINT:-}
       CUBEBOT_BACKUP_REGION: ${CUBEBOT_BACKUP_REGION:-}
       CUBEBOT_BACKUP_BUCKET: ${CUBEBOT_BACKUP_BUCKET:-}
