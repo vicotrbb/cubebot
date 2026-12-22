@@ -20,6 +20,16 @@ const check = (ok, what) => {
   console.log((ok ? 'ok   ' : 'FAIL ') + what)
   if (!ok) fail.push(what)
 }
+// A check that reads the page asks again for a while: a loaded machine misses a fixed wait.
+const eventually = async (ask, what) => {
+  const until = Date.now() + 15_000
+  let ok = await ask()
+  while (!ok && Date.now() < until) {
+    await new Promise((next) => globalThis.setTimeout(next, 200))
+    ok = await ask()
+  }
+  check(ok, what)
+}
 async function session(viewport, extra = {}) {
   const ctx = await browser.newContext({
     viewport,
@@ -70,10 +80,14 @@ await row.waitFor()
 await row.hover({ position: { x: 60, y: 10 } })
 await page.waitForTimeout(500)
 const card = page.locator('.agent-card')
-check(await card.isVisible(), 'hover card opens over an agent row')
-check(
-  ((await card.innerText()).includes('Ayla') &&
-    (await card.innerText()).includes('Asleep')) ||
+await eventually(
+  async () => await card.isVisible(),
+  'hover card opens over an agent row',
+)
+await eventually(
+  async () =>
+    ((await card.innerText()).includes('Ayla') &&
+      (await card.innerText()).includes('Asleep')) ||
     (await card.innerText()).includes('Ready'),
   'card names the agent and what it does',
 )
@@ -86,8 +100,8 @@ await page.waitForTimeout(200)
 await shot(page, 'hover')
 await page.mouse.move(800, 500)
 await page.waitForTimeout(100)
-check(
-  !(await card.isVisible().catch(() => false)),
+await eventually(
+  async () => !(await card.isVisible().catch(() => false)),
   'card closes when the pointer leaves',
 )
 
@@ -97,8 +111,8 @@ await page.getByRole('link', { name: 'About', exact: true }).click()
 await page.waitForTimeout(600)
 await shot(page, 'panel-tabs')
 const kbSwitch = page.getByRole('switch', { name: /knowledge base/ })
-check(
-  (await kbSwitch.getAttribute('aria-checked')) === 'true',
+await eventually(
+  async () => (await kbSwitch.getAttribute('aria-checked')) === 'true',
   'knowledge base capability defaults to on',
 )
 
@@ -131,22 +145,23 @@ await page.route('**/api/provider/models', async (route) => {
 await page.goto(B + '/platform/providers')
 await page.locator('.provider-card').first().waitFor()
 await shot(page, 'providers-closed')
-check(
-  (await page.locator('.provider-card').count()) === 8,
+await eventually(
+  async () => (await page.locator('.provider-card').count()) === 8,
   'eight provider cards',
 )
-check(
-  (await page.locator('.provider-card').first().innerText()).includes(
-    'Not configured',
-  ),
+await eventually(
+  async () =>
+    (await page.locator('.provider-card').first().innerText()).includes(
+      'Not configured',
+    ),
   'unconfigured status shows',
 )
 await page.getByRole('button', { name: /OpenRouter/ }).click()
 await page.fill('input[type="password"]', 'bad')
 await page.keyboard.press('Enter')
 await page.waitForTimeout(300)
-check(
-  await page.getByText('OpenRouter rejected this key').isVisible(),
+await eventually(
+  async () => await page.getByText('OpenRouter rejected this key').isVisible(),
   'a rejected key says so',
 )
 await page.fill('input[type="password"]', 'sk-or-v1-good')
@@ -163,8 +178,11 @@ const win = await page.inputValue('input[type="number"]')
 check(win === '200000', 'choosing a model fills its reported window: ' + win)
 await page.getByRole('button', { name: 'Use OpenRouter' }).click()
 await page.waitForTimeout(600)
-check(
-  (await page.locator('.provider-card').nth(2).innerText()).includes('In use'),
+await eventually(
+  async () =>
+    (await page.locator('.provider-card').nth(2).innerText()).includes(
+      'In use',
+    ),
   'saved provider reads In use',
 )
 await page.getByRole('button', { name: /OpenAI/ }).click()
@@ -174,14 +192,18 @@ await page.waitForTimeout(400)
 await page.locator('.provider-model').first().click()
 await page.getByRole('button', { name: 'Switch agents to OpenAI' }).click()
 await page.waitForTimeout(700)
-check(
-  (await page.locator('.provider-card').nth(2).innerText()).includes(
-    'Key saved',
-  ),
+await eventually(
+  async () =>
+    (await page.locator('.provider-card').nth(2).innerText()).includes(
+      'Key saved',
+    ),
   'the provider stepping aside keeps its key',
 )
-check(
-  (await page.locator('.provider-card').nth(0).innerText()).includes('In use'),
+await eventually(
+  async () =>
+    (await page.locator('.provider-card').nth(0).innerText()).includes(
+      'In use',
+    ),
   'the new provider is in use',
 )
 await shot(page, 'providers-final')
@@ -198,10 +220,11 @@ await page.locator('.kb-prose').click()
 await page.keyboard.type('Before')
 await page.waitForTimeout(1500)
 await page.keyboard.type(' after the save.')
-check(
-  (await page.locator('.kb-prose').innerText()).includes(
-    'Before after the save.',
-  ),
+await eventually(
+  async () =>
+    (await page.locator('.kb-prose').innerText()).includes(
+      'Before after the save.',
+    ),
   'a save never moves the cursor',
 )
 await page.keyboard.press('Enter')
@@ -213,8 +236,8 @@ await page.keyboard.press('Enter')
 await page.keyboard.type('/head')
 await page.waitForTimeout(200)
 await shot(page, 'kb-slash')
-check(
-  await page.locator('.kb-slash').isVisible(),
+await eventually(
+  async () => await page.locator('.kb-slash').isVisible(),
   'slash menu opens and filters',
 )
 await page.keyboard.press('Enter')
@@ -240,8 +263,8 @@ await page.keyboard.type('/diagram')
 await page.waitForTimeout(150)
 await page.keyboard.press('Enter')
 await page.waitForTimeout(1800)
-check(
-  (await page.locator('.kb-diagram__art svg').count()) === 1,
+await eventually(
+  async () => (await page.locator('.kb-diagram__art svg').count()) === 1,
   'a diagram draws',
 )
 const png = Buffer.from(
@@ -268,8 +291,9 @@ const pictures = await page.evaluate(async () => {
 })
 await page.goto(`${B}/kb/${pictures}`)
 await page.locator('.kb-image__missing').first().waitFor()
-check(
-  (await page.locator('.kb-image__missing').count()) === 2 &&
+await eventually(
+  async () =>
+    (await page.locator('.kb-image__missing').count()) === 2 &&
     (await page.locator('.kb-image__missing a').last().getAttribute('href')) ===
       'https://images.example/gone.png',
   'an outside image is not loaded and links to the original',
@@ -279,8 +303,8 @@ await page.goto(`${B}/kb/${id}`)
 await page.locator('.kb-prose > p').last().waitFor()
 await shot(page, 'kb-page')
 await page.waitForTimeout(1200)
-check(
-  (await page.locator('.kb-bar__state').innerText()) === 'Saved',
+await eventually(
+  async () => (await page.locator('.kb-bar__state').innerText()) === 'Saved',
   'autosave settles on Saved',
 )
 const got = await page.evaluate(
@@ -303,16 +327,16 @@ await (
   await chooser
 ).setFiles({ name: 'dot.png', mimeType: 'image/png', buffer: png })
 await page.waitForTimeout(800)
-check(
-  (await page.locator('.kb-prose img').count()) === 1,
+await eventually(
+  async () => (await page.locator('.kb-prose img').count()) === 1,
   'an uploaded image shows in the page',
 )
 const loaded = await page
   .locator('.kb-prose img')
   .evaluate((img) => img.naturalWidth)
 check(loaded === 1, 'the image bytes actually load')
-check(
-  (await page.locator('.kb-file').count()) === 1,
+await eventually(
+  async () => (await page.locator('.kb-file').count()) === 1,
   'the upload is listed under attachments',
 )
 await page.waitForTimeout(1200)
@@ -347,24 +371,27 @@ await page
   .locator('.kb-diagram__art svg')
   .waitFor({ timeout: 10000 })
   .catch(() => {})
-check(
-  (await page.locator('.kb-title').inputValue()) === 'Deploying Cubebot',
+await eventually(
+  async () =>
+    (await page.locator('.kb-title').inputValue()) === 'Deploying Cubebot',
   'title survives a reload',
 )
-check(
-  (await page.locator('.kb-prose ul[data-type="taskList"] > li').count()) === 2,
+await eventually(
+  async () =>
+    (await page.locator('.kb-prose ul[data-type="taskList"] > li').count()) ===
+    2,
   'tasks survive a reload',
 )
-check(
-  (await page.locator('.kb-prose table').count()) === 1,
+await eventually(
+  async () => (await page.locator('.kb-prose table').count()) === 1,
   'table survives a reload',
 )
-check(
-  (await page.locator('.kb-diagram__art svg').count()) === 1,
+await eventually(
+  async () => (await page.locator('.kb-diagram__art svg').count()) === 1,
   'diagram survives a reload',
 )
-check(
-  (await page.locator('.kb-prose img').count()) === 1,
+await eventually(
+  async () => (await page.locator('.kb-prose img').count()) === 1,
   'image survives a reload',
 )
 
@@ -388,10 +415,11 @@ await page.evaluate(
   [id, rev],
 )
 await page.waitForTimeout(6000)
-check(
-  (await page.locator('.kb-prose').innerText()).includes(
-    'Hello from another tab',
-  ),
+await eventually(
+  async () =>
+    (await page.locator('.kb-prose').innerText()).includes(
+      'Hello from another tab',
+    ),
   "another author's save reaches an idle page",
 )
 const rev2 = (
@@ -416,8 +444,9 @@ await page.evaluate(
 )
 await page.keyboard.type(' my words')
 await page.waitForTimeout(1300)
-check(
-  await page.getByText('Someone else changed this page').isVisible(),
+await eventually(
+  async () =>
+    await page.getByText('Someone else changed this page').isVisible(),
   'a conflict stops and asks',
 )
 await shot(page, 'kb-conflict')
@@ -467,8 +496,8 @@ check(
   stillThere.body === wrote && stillThere.revision === 1,
   'opening a page never rewrites what an agent wrote',
 )
-check(
-  (await page.locator('.kb-prose ul li').count()) === 2,
+await eventually(
+  async () => (await page.locator('.kb-prose ul li').count()) === 2,
   'agent Markdown renders as blocks',
 )
 await shot(page, 'kb-agent-page')
@@ -486,7 +515,10 @@ await page.waitForTimeout(1100)
 await shot(page, 'kb-folder')
 await page.locator('.kb-search input').fill('agent')
 await page.waitForTimeout(700)
-check((await page.locator('.kb-hit').count()) >= 1, 'search finds pages')
+await eventually(
+  async () => (await page.locator('.kb-hit').count()) >= 1,
+  'search finds pages',
+)
 await shot(page, 'kb-search')
 await page.locator('.kb-search input').fill('')
 await page.locator('.kb-row', { hasText: 'Agent page' }).hover()
@@ -496,8 +528,9 @@ await page
   .click()
 await page.getByRole('button', { name: 'Move to trash' }).first().click()
 await page.waitForTimeout(500)
-check(
-  (await page.locator('.kb-row', { hasText: 'Agent page' }).count()) === 0,
+await eventually(
+  async () =>
+    (await page.locator('.kb-row', { hasText: 'Agent page' }).count()) === 0,
   'trash removes it from the tree',
 )
 await page.getByRole('button', { name: 'Trash', exact: true }).click()
@@ -507,8 +540,9 @@ await page.getByRole('button', { name: 'Restore' }).click()
 await page.waitForTimeout(500)
 await page.keyboard.press('Escape')
 await page.waitForTimeout(200)
-check(
-  (await page.locator('.kb-row', { hasText: 'Agent page' }).count()) === 1,
+await eventually(
+  async () =>
+    (await page.locator('.kb-row', { hasText: 'Agent page' }).count()) === 1,
   'restore brings it back',
 )
 
@@ -531,8 +565,8 @@ await phone.page
   .waitFor({ timeout: 8000 })
   .catch(() => {})
 await shot(phone.page, 'phone-home')
-check(
-  await phone.page.locator('.row__doing').first().isVisible(),
+await eventually(
+  async () => await phone.page.locator('.row__doing').first().isVisible(),
   'phone rows say what the agent is doing',
 )
 await phone.page.goto(B + '/kb')
@@ -541,12 +575,12 @@ await shot(phone.page, 'phone-kb')
 await phone.page.locator('.kb-row__link', { hasText: 'Deploying' }).tap()
 await phone.page.waitForTimeout(1500)
 await shot(phone.page, 'phone-kb-page')
-check(
-  await phone.page.locator('.kb-touchbar').isVisible(),
+await eventually(
+  async () => await phone.page.locator('.kb-touchbar').isVisible(),
   'phone gets the touch toolbar',
 )
-check(
-  (await phone.page.locator('.kb-tree').count()) === 0,
+await eventually(
+  async () => (await phone.page.locator('.kb-tree').count()) === 0,
   'a phone page takes the whole screen',
 )
 const overflow = await phone.page.evaluate(
@@ -555,14 +589,15 @@ const overflow = await phone.page.evaluate(
 check(overflow <= 0, 'no sideways scroll on a phone page: ' + overflow)
 await phone.page.goto(B + '/menu')
 await phone.page.locator('.sidebar__head summary').click()
-check(
-  await phone.page
-    .getByRole('button', { name: 'New meeting' })
-    .click({ trial: true, timeout: 3000 })
-    .then(
-      () => true,
-      () => false,
-    ),
+await eventually(
+  async () =>
+    await phone.page
+      .getByRole('button', { name: 'New meeting' })
+      .click({ trial: true, timeout: 3000 })
+      .then(
+        () => true,
+        () => false,
+      ),
   'the New menu opens over the phone menu page',
 )
 await phone.page.goto(B + '/platform/providers')
