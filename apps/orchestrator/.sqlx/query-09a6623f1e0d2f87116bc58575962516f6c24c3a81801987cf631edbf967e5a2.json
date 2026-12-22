@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH kept AS (SELECT NOT $10 AND url IS NOT DISTINCT FROM $6 AS sign_in FROM mcp_servers WHERE id=$1)\n            UPDATE mcp_servers\n            SET name=$2, transport=$3, command=$4, args=$5, url=$6,\n                ciphertext=COALESCE($7, ciphertext), secret_names=COALESCE($8, secret_names),\n                access=$9, updated_at=clock_timestamp(),\n                oauth=CASE WHEN kept.sign_in THEN oauth END,\n                oauth_credential=CASE WHEN kept.sign_in THEN oauth_credential END,\n                expires_at=CASE WHEN kept.sign_in THEN expires_at END,\n                refresh_after=CASE WHEN kept.sign_in THEN refresh_after END,\n                problem=CASE WHEN kept.sign_in THEN problem END\n            FROM kept\n            WHERE id=$1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Bytea",
+        "Jsonb",
+        "Jsonb",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "09a6623f1e0d2f87116bc58575962516f6c24c3a81801987cf631edbf967e5a2"
+}

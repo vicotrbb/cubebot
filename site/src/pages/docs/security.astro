@@ -29,6 +29,7 @@ import { docs } from '../../data/site'
   <ul>
     <li>Provider keys, plan tokens, connection credentials, MCP secrets, vault items and the single sign-on secret are encrypted with AES-256-GCM. The key is a file kept outside the database, and the orchestrator refuses to start with a key that cannot read what is stored.</li>
     <li>Refresh tokens, client secrets and app keys never leave the orchestrator. Agents fetch a short-lived credential per call, outside the shell's reach, and every result is scrubbed of it.</li>
+    <li>A personal account, MCP server or vault item works only on agents its owner manages and chose. Administrators can take one away, never use it. Anyone who can use an agent can act through what it was given.</li>
     <li>Vault secrets are typed into the agent's desktop for it; the text never returns to the model.</li>
     <li>Passwords are hashed with Argon2id, and sign-in is limited to 10 tries a minute per account.</li>
     <li>No API response, journal entry or audit record ever carries a secret.</li>

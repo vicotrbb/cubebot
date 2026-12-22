@@ -7,6 +7,6 @@ export const Route = createFileRoute('/_app/agents/$agentId/vault')({
 })
 
 function VaultTab() {
-  const { agent, session } = useAgentScreen()
-  return <Vault agent={agent} administrator={session.administrator} />
+  const { agent } = useAgentScreen()
+  return <Vault agent={agent} />
 }

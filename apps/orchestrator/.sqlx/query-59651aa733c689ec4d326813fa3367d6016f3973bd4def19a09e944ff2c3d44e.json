@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT v.id, v.name, v.site AS \"site!\",\n            COALESCE(GREATEST(v.last_used_at, v.last_tried_at) >= t.created_at, false) AS \"filled!\"\n        FROM agent_vault_items($1) u JOIN vault_items v ON v.id=u.id, chat_turns t\n        WHERE t.id=$2 AND v.kind='login'\n        ORDER BY v.agent_id IS NULL, v.personal, v.name\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "site!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "filled!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "59651aa733c689ec4d326813fa3367d6016f3973bd4def19a09e944ff2c3d44e"
+}

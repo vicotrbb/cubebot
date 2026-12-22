@@ -58,7 +58,10 @@ pub mod web_search;
 pub mod whoop;
 pub mod zoom;
 
-pub use context::{ATTACH, Attachment, Context, Credential, FILE, LARGEST, file, input};
+pub use context::{
+    ATTACH, Attachment, Context, Credential, FILE, LARGEST, file, input, private_literal,
+    public_http,
+};
 pub use manifest::{
     Auth, Category, Choice, ClientCredentials, EventSpec, Field, FieldKind, Level, Manifest,
     OAuth2, PRIVATE_ADDRESS, Product, Risk, Scope, Step, ToolSpec,

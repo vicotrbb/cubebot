@@ -3,8 +3,10 @@ import { ClipboardPaste, ExternalLink, LogIn } from 'lucide-react'
 import { useContext, useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, failure } from '../../api/client'
 import type { Schemas } from '../../api/types'
+import { useSession } from '../../app/queries'
 import { Alert, CopyButton, Field } from '../../components/primitives'
 import { answer, CONNECTIONS_KEY, Personal } from './api'
+import { Audience } from './Reach'
 import {
   AUTH_LABEL,
   type Auth,
@@ -219,6 +221,8 @@ function Settings({
 }) {
   const client = useQueryClient()
   const personal = useContext(Personal)
+  const offers = useOffers(replacing)
+  const [everyone, setEveryone] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const taken = all.map((c) => c.slug)
@@ -242,7 +246,7 @@ function Settings({
         form,
         fields,
         callback,
-        access: personal ? PERSONAL_START : {},
+        personal: personal && !everyone,
       })
       if (result.kind === 'saved') {
         await client.invalidateQueries({ queryKey: CONNECTIONS_KEY })
@@ -273,6 +277,7 @@ function Settings({
         <Linked connections={linkable} product={auth.product} />
       )}
       {!replacing && <Products manifest={manifest} />}
+      {offers && <Audience everyone={everyone} onChange={setEveryone} />}
       <Alert>{error}</Alert>
       <div className="actions">
         <button
@@ -284,14 +289,27 @@ function Settings({
           ) : null}
           {busy ? 'Checking…' : action(auth, replacing)}
         </button>
-        <span className="small faint">
-          {replacing
-            ? ''
-            : `Starts at ${manifest.level === 'full' ? 'Full, so agents can send' : manifest.level === 'write' ? 'Read and write' : 'Read'}; change it after connecting.`}
-        </span>
+        {!replacing && (
+          <span className="small faint">
+            Starts at {START[manifest.level]}; change it after connecting.
+          </span>
+        )}
       </div>
     </form>
   )
+}
+
+const START = {
+  full: 'Full, so agents can send',
+  write: 'Read and write',
+  read: 'Read',
+}
+
+/** An administrator adding from their own page may add for everyone instead. */
+function useOffers(replacing: Connection | null) {
+  const personal = useContext(Personal)
+  const administrator = useSession().data?.administrator === true
+  return !replacing && personal && administrator
 }
 
 function action(auth: Auth, replacing: Connection | null) {
@@ -404,11 +422,6 @@ function Products({ manifest }: { manifest: Manifest }) {
   )
 }
 
-/** A personal connection starts granted to none of its owner's agents. */
-const PERSONAL_START = {
-  access: { mode: 'explicit_grants' as const, agents: [] as string[] },
-}
-
 type Saved =
   | { kind: 'saved'; connection: Connection }
   | { kind: 'started'; started: Started }
@@ -422,10 +435,10 @@ async function save(
     form: FormData
     fields: Setting[]
     callback: boolean
-    access: typeof PERSONAL_START | Record<string, never>
+    personal: boolean
   },
 ): Promise<Saved> {
-  const { access } = input
+  const { personal } = input
   const { config, secrets } = collect(input.fields, input.form)
   const products = input.form.getAll('__products').map(String)
   if (manifest.products.length > 0 && !replacing) {
@@ -450,7 +463,7 @@ async function save(
       secrets,
       callback: input.callback,
       connection: replacing?.id ?? null,
-      ...(replacing ? {} : access),
+      ...(replacing ? {} : { personal }),
     }
     const started = await answer(
       api.POST('/api/connections/sign-ins', { body }),
@@ -465,7 +478,7 @@ async function save(
     config: config as Record<string, never>,
     secrets,
     linked: linked ? String(linked) : null,
-    ...access,
+    personal,
   }
   const connection = await answer(api.POST('/api/connections', { body }))
   return { kind: 'saved', connection: connection as Connection }
@@ -496,37 +509,34 @@ function Finish({
   onDone: Done
   onRestart: () => void
 }) {
+  const client = useQueryClient()
   if (started.kind === 'device')
     return <Device started={started} onDone={onDone} onRestart={onRestart} />
-  const callback = !started.redirect_uri.startsWith('http://127.0.0.1')
+  const callback = lands(started.redirect_uri)
+  const paste = async (url: string) => {
+    const params = { path: { sign_in: started.sign_in } }
+    const saved = await answer(
+      api.POST('/api/connections/sign-ins/{sign_in}', {
+        params,
+        body: { url },
+      }),
+    )
+    await client.invalidateQueries({ queryKey: CONNECTIONS_KEY })
+    onDone(saved ?? null)
+  }
   return (
     <div className="finish">
       <ol className="finish__steps">
         <li>
           {started.kind === 'form' ? (
             <GithubForm url={started.url} manifest={started.manifest} />
-          ) : callback ? (
-            <a className="btn btn--primary" href={started.url}>
-              <LogIn /> Continue to sign in
-            </a>
           ) : (
-            <a
-              className="btn btn--primary"
-              href={started.url}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <ExternalLink /> Open the sign-in page
-            </a>
+            <ConsentLink url={started.url} callback={callback} />
           )}
         </li>
         {!callback && (
           <li>
-            <Paste
-              sign_in={started.sign_in}
-              redirect={started.redirect_uri}
-              onDone={onDone}
-            />
+            <Paste redirect={started.redirect_uri} onPaste={paste} />
           </li>
         )}
       </ol>
@@ -552,16 +562,38 @@ function GithubForm({ url, manifest }: { url: string; manifest: string }) {
   )
 }
 
-function Paste({
-  sign_in,
-  redirect,
-  onDone,
+/** The vendor returns the browser here itself; otherwise its address is pasted back. */
+export function lands(redirect: string) {
+  return !redirect.startsWith('http://127.0.0.1:1457/')
+}
+
+export function ConsentLink({
+  url,
+  callback,
 }: {
-  sign_in: string
-  redirect: string
-  onDone: Done
+  url: string
+  callback: boolean
 }) {
-  const client = useQueryClient()
+  if (callback)
+    return (
+      <a className="btn btn--primary" href={url}>
+        <LogIn /> Continue to sign in
+      </a>
+    )
+  return (
+    <a className="btn btn--primary" href={url} target="_blank" rel="noreferrer">
+      <ExternalLink /> Open the sign-in page
+    </a>
+  )
+}
+
+export function Paste({
+  redirect,
+  onPaste,
+}: {
+  redirect: string
+  onPaste: (url: string) => Promise<void>
+}) {
   const [landed, setLanded] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -570,15 +602,7 @@ function Paste({
     setBusy(true)
     setError('')
     try {
-      const params = { path: { sign_in } }
-      const saved = await answer(
-        api.POST('/api/connections/sign-ins/{sign_in}', {
-          params,
-          body: { url: landed.trim() },
-        }),
-      )
-      await client.invalidateQueries({ queryKey: CONNECTIONS_KEY })
-      onDone(saved ?? null)
+      await onPaste(landed.trim())
     } catch (caught) {
       setError(failure(caught))
     } finally {

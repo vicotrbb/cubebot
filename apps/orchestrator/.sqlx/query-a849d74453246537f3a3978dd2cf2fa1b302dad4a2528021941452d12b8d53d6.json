@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT s.id AS \"id!\", s.kind AS \"kind!\", s.name AS \"name!\", s.sort AS \"sort!\",\n                array_agg(g.id ORDER BY g.name, g.id) AS \"agents!\"\n            FROM agents g CROSS JOIN LATERAL (\n                SELECT id, 'connection' AS kind, slug AS name, connector AS sort FROM connections\n                WHERE NOT personal AND agent_may_use(access, personal, created_by, g.id)\n                UNION ALL\n                SELECT m.id, 'mcp_server', m.name, m.transport FROM agent_mcp_servers(g.id) u JOIN mcp_servers m ON m.id = u.id\n                WHERE NOT m.personal\n                UNION ALL\n                SELECT v.id, 'vault_item', v.name, v.kind FROM agent_vault_items(g.id) u JOIN vault_items v ON v.id = u.id\n                WHERE NOT v.personal AND v.agent_id IS NULL\n            ) s\n            WHERE g.desired_state <> 'retired' AND EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id = $1\n                AND p.scope_kind = 'agent' AND p.scope_id = g.id AND p.capability = 'agent.manage')\n            GROUP BY s.id, s.kind, s.name, s.sort\n            ORDER BY s.kind, s.name\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "sort!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "agents!",
+        "type_info": "UuidArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "a849d74453246537f3a3978dd2cf2fa1b302dad4a2528021941452d12b8d53d6"
+}

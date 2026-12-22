@@ -82,7 +82,8 @@ impl Work {
                 JOIN agents g ON g.id=f.agent_id
                 JOIN vault_items v ON v.id=f.item_id
                 WHERE f.status='pending'
-                  AND (a.role='administrator' OR (v.agent_id IS NOT NULL AND EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='agent' AND p.scope_id=g.id AND p.capability='browser.control')))
+                  AND (CASE WHEN v.personal THEN v.created_by=a.id
+                       ELSE a.role='administrator' OR (v.agent_id IS NOT NULL AND EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='agent' AND p.scope_id=g.id AND p.capability='browser.control')) END)
                 UNION ALL
                 SELECT 'approval_pending', g.id, NULL, x.turn_id, x.created_at,
                        CASE WHEN x.tool='git_push' THEN format('Asks to push to %s', x.input->>'repo')
@@ -102,10 +103,14 @@ impl Work {
                 WHERE a.role='administrator' AND v.accepted_by IS NULL AND v.revoked_by IS NULL AND v.expires_at > clock_timestamp()
                 UNION ALL
                 SELECT 'connection_paused', NULL, NULL, NULL, c.paused_at,
-                       format('Your account %s stopped working for %s: only agents you manage can use it', c.slug,
+                       format('Your %s stopped working for %s: only agents you manage can use it', c.what,
                            (SELECT string_agg(g.name, ', ' ORDER BY g.name) FROM agents g WHERE g.id=ANY(c.paused))), NULL
-                FROM connections c
-                WHERE c.personal AND c.created_by=a.id AND c.paused <> '{}'
+                FROM (
+                    SELECT 'account '||slug AS what, created_by, paused, paused_at FROM connections WHERE personal
+                    UNION ALL SELECT 'MCP server '||name, created_by, paused, paused_at FROM mcp_servers WHERE personal
+                    UNION ALL SELECT 'vault item '||name, created_by, paused, paused_at FROM vault_items WHERE personal
+                ) c
+                WHERE c.created_by=a.id AND c.paused <> '{}'
                 UNION ALL
                 SELECT CASE WHEN r.turn_id IS NULL THEN 'dream_published_skill' ELSE 'agent_published_skill' END,
                        g.id, NULL, r.turn_id, r.created_at,

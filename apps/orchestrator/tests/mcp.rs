@@ -34,7 +34,7 @@ async fn servers_keep_their_secrets_and_reach_only_agents_with_access() {
         token,
     };
 
-    let github = json!({"name":"github","transport":"stdio","command":"npx",
+    let github = json!({"name":"github","personal":false,"transport":"stdio","command":"npx",
         "args":["-y","@modelcontextprotocol/server-github"],"secrets":{"GITHUB_TOKEN":TOKEN}});
     let bad = json!({"name":"a__b","transport":"stdio","command":"npx","secrets":{}});
     let refused = api.send("POST", "/api/mcp-servers", Some(bad)).await;

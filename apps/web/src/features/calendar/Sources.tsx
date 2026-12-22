@@ -16,12 +16,10 @@ type Toggles = {
 export function Sources({
   sources,
   agents,
-  administrator,
   ...toggles
 }: Toggles & {
   sources: Source[]
   agents: AgentSummary[]
-  administrator: boolean
 }) {
   const accounts = new Map<string, Source[]>()
   for (const source of sources.filter((each) => each.kind === 'calendar')) {
@@ -34,7 +32,7 @@ export function Sources({
     <div className="cal-sources">
       <section aria-labelledby="cal-calendars">
         <h2 id="cal-calendars">Calendars</h2>
-        {accounts.size === 0 && <NoCalendars administrator={administrator} />}
+        {accounts.size === 0 && <NoCalendars />}
         {[...accounts.values()].map((group) => (
           <Account key={group[0]?.connection} group={group} {...toggles} />
         ))}
@@ -81,18 +79,11 @@ export function Sources({
   )
 }
 
-export function NoCalendars({ administrator }: { administrator: boolean }) {
-  if (!administrator)
-    return (
-      <p className="cal-sources__note">
-        Your agents&rsquo; routines show here. Calendars come from connections,
-        and an administrator adds those.
-      </p>
-    )
+export function NoCalendars() {
   return (
     <p className="cal-sources__note">
       Show your own events beside your agents&rsquo; work.{' '}
-      <Link to="/platform/connections">Connect a calendar</Link>
+      <Link to="/connections">Connect a calendar</Link>
     </p>
   )
 }

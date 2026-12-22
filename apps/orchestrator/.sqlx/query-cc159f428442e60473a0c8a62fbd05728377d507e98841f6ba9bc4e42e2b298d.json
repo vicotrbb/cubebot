@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT name FROM vault_items WHERE agent_id IS NULL AND personal = ($1::uuid IS NOT NULL) AND ($1 IS NULL OR created_by = $1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cc159f428442e60473a0c8a62fbd05728377d507e98841f6ba9bc4e42e2b298d"
+}

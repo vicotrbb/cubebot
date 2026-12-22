@@ -2,7 +2,7 @@ import { ShieldAlert } from 'lucide-react'
 import { useState } from 'react'
 import { api, ApiError, failure, ok, type VaultItem } from '../../api/client'
 import type { components } from '../../api/schema'
-import type { AgentSummary } from '../../api/types'
+import type { AgentSummary, Schemas } from '../../api/types'
 import { Alert, Field } from '../../components/primitives'
 import {
   brandOf,
@@ -16,6 +16,11 @@ import {
 /** What the desktop can type: printable ASCII and spaces. */
 export const TYPABLE = /^[\x20-\x7e]*$/
 type Kind = VaultItem['kind']
+/** What a form needs of the item it edits, from either listing. */
+type Existing = Pick<
+  Schemas['AgentVaultItem'],
+  'id' | 'kind' | 'name' | 'site' | 'username' | 'brand' | 'last4' | 'expires'
+>
 type FillField = components['schemas']['VaultField']
 
 const KIND_LABELS: Record<Kind, string> = {
@@ -26,15 +31,13 @@ const KIND_LABELS: Record<Kind, string> = {
 
 export function ItemForm({
   agent,
-  administrator = false,
   existing,
   site,
   fill,
   onDone,
 }: {
   agent: AgentSummary
-  administrator?: boolean
-  existing?: VaultItem | undefined
+  existing?: Existing | undefined
   site?: string
   fill?: boolean
   onDone: () => void
@@ -103,7 +106,6 @@ export function ItemForm({
       ) : (
         <SecretField kind={kind} existing={existing} />
       )}
-      {!existing && administrator && <ScopeFields agentName={agent.name} />}
       <Alert>{error}</Alert>
       <div className="actions">
         <button className="btn btn--primary btn--sm" disabled={busy}>
@@ -140,7 +142,7 @@ export function SecretField({
   existing,
 }: {
   kind: Kind
-  existing: VaultItem | undefined
+  existing: Existing | undefined
 }) {
   return (
     <>
@@ -181,7 +183,7 @@ export function SecretField({
   )
 }
 
-export function CardFields({ existing }: { existing: VaultItem | undefined }) {
+export function CardFields({ existing }: { existing: Existing | undefined }) {
   const [number, setNumber] = useState('')
   const [expiry, setExpiry] = useState('')
   const required = !existing
@@ -255,7 +257,7 @@ export function CardFields({ existing }: { existing: VaultItem | undefined }) {
 export function cardOf(
   data: FormData,
   kind: Kind,
-  existing: VaultItem | undefined,
+  existing: Existing | undefined,
 ): CardInput | null | string {
   if (kind !== 'card') return null
   const card: CardInput = {
@@ -273,7 +275,7 @@ export function LoginFields({
   existing,
   site,
 }: {
-  existing: VaultItem | undefined
+  existing: Existing | undefined
   site: string | undefined
 }) {
   return (
@@ -300,53 +302,28 @@ export function LoginFields({
   )
 }
 
-function ScopeFields({ agentName }: { agentName: string }) {
-  return (
-    <div className="row">
-      <Field label="Scope">
-        <select name="scope" defaultValue="agent">
-          <option value="agent">This agent only</option>
-          <option value="installation">Installation</option>
-        </select>
-      </Field>
-      <Field label="Installation access">
-        <select name="access" defaultValue="all">
-          <option value="all">All agents</option>
-          <option value="this">Only {agentName}</option>
-        </select>
-      </Field>
-    </div>
-  )
-}
-
 function itemBody(
   data: FormData,
   kind: Kind,
   agent: string,
-  existing: VaultItem | undefined,
+  existing: Existing | undefined,
 ) {
   const text = (name: string) => String(data.get(name) ?? '')
   const [secret, username] = [text('secret'), text('username')]
   if (!TYPABLE.test(secret) || !TYPABLE.test(username)) return null
-  const installation = !existing && text('scope') === 'installation'
-  const access =
-    text('access') === 'all'
-      ? { mode: 'all_agents' as const }
-      : { mode: 'explicit_grants' as const, agents: [agent] }
   return {
-    agent: existing || installation ? null : agent,
+    agent: existing ? null : agent,
     kind,
     name: text('name'),
     site: kind === 'card' ? null : text('site').trim() || null,
     username: kind === 'login' ? username : null,
     secret: secret || null,
-    access: installation ? access : null,
     card: null as CardInput | null,
   }
 }
 
 function saveItem(
-  existing: VaultItem | undefined,
+  existing: Existing | undefined,
   body: NonNullable<ReturnType<typeof itemBody>>,
 ) {
   if (!existing) return ok(api.POST('/api/vault', { body }))

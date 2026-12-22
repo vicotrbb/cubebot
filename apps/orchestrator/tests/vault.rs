@@ -94,7 +94,7 @@ async fn a_fill_types_the_secret_without_it_reaching_the_ledger_or_records() {
     };
     let untypable = json!({"kind":"login","name":"GitHub","site":"github.com","username":"octocat","secret":"pässword"});
     assert_eq!(save(untypable).await.unwrap().status(), 400);
-    let saved = save(json!({"kind":"login","name":"GitHub","site":"github.com","username":"octocat","secret":PASSWORD}))
+    let saved = save(json!({"kind":"login","name":"GitHub","personal":false,"site":"github.com","username":"octocat","secret":PASSWORD}))
         .await
         .unwrap();
     assert_eq!(saved.status(), 200);
@@ -105,12 +105,13 @@ async fn a_fill_types_the_secret_without_it_reaching_the_ledger_or_records() {
         .unwrap()
         .parse()
         .unwrap();
-    let deploy = save(json!({"kind":"secret","name":"Deploy token","secret":PASSWORD}))
-        .await
-        .unwrap()
-        .text()
-        .await
-        .unwrap();
+    let deploy =
+        save(json!({"kind":"secret","name":"Deploy token","personal":false,"secret":PASSWORD}))
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
     let deploy: Uuid = serde_json::from_str::<Value>(&deploy).unwrap()["id"]
         .as_str()
         .unwrap()
@@ -325,6 +326,7 @@ async fn a_login_the_vault_holds_is_filled_before_a_person_is_asked() {
         admin.id,
         &cubebot_orchestrator::connections::SaveVaultItem {
             agent: None,
+            personal: Some(false),
             kind: cubebot_protocol::runtime::VaultKind::Login,
             name: "GitHub".into(),
             site: Some("github.com".into()),
@@ -410,6 +412,7 @@ async fn an_import_seals_new_logins_once_and_refuses_a_file_with_an_invalid_one(
         secret: PASSWORD.into(),
     };
     let file = ImportVault {
+        personal: Some(false),
         access: None,
         logins: vec![
             login("https://github.com/login", "octocat"),
@@ -422,6 +425,7 @@ async fn an_import_seals_new_logins_once_and_refuses_a_file_with_an_invalid_one(
     let again = vault.import_vault_items(admin.id, &file).await.unwrap();
     assert_eq!((again.imported, again.skipped), (0, 3));
     let invalid = ImportVault {
+        personal: Some(false),
         access: None,
         logins: vec![
             login("https://example.com", "me"),
@@ -429,7 +433,7 @@ async fn an_import_seals_new_logins_once_and_refuses_a_file_with_an_invalid_one(
         ],
     };
     assert!(vault.import_vault_items(admin.id, &invalid).await.is_err());
-    let items = vault.installation_vault().await.unwrap();
+    let items = vault.vault(admin.id).await.unwrap();
     let sites: Vec<_> = items
         .iter()
         .filter_map(|item| item.site.as_deref())
@@ -455,13 +459,14 @@ async fn an_import_names_two_accounts_on_one_site_apart() {
         secret: PASSWORD.into(),
     };
     let file = ImportVault {
+        personal: Some(false),
         access: None,
         logins: vec![login("work"), login("home")],
     };
     let done = vault.import_vault_items(admin.id, &file).await.unwrap();
     assert_eq!((done.imported, done.skipped), (2, 0));
     let names: Vec<_> = vault
-        .installation_vault()
+        .vault(admin.id)
         .await
         .unwrap()
         .into_iter()
@@ -493,6 +498,7 @@ async fn a_card_is_typed_only_after_a_person_approves_that_payment() {
     let vault = Connections::new(f.pool.clone(), Credentials::new([7; 32]));
     let save = |number: &str| SaveVaultItem {
         agent: None,
+        personal: Some(false),
         kind: VaultKind::Card,
         name: "Team card".into(),
         site: None,
@@ -653,6 +659,7 @@ async fn an_app_gets_a_secret_only_for_its_site() {
     let vault = Connections::new(f.pool.clone(), Credentials::new([7; 32]));
     let save = |kind, name: &str, site: Option<&str>| SaveVaultItem {
         agent: None,
+        personal: Some(false),
         kind,
         name: name.into(),
         site: site.map(str::to_owned),

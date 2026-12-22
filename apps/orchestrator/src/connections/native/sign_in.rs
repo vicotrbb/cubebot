@@ -5,9 +5,12 @@ use super::{
     ConnectError, ConnectionSummary, Draft, LOOPBACK, Sealed, callback, connector, method,
     settings, slug,
 };
-use crate::connections::{
-    Connections, ProviderAccess,
-    subscriptions::{self, Failure, Flow, Grant, SignInError, Waiting},
+use crate::{
+    connections::{
+        Connections, ProviderAccess,
+        subscriptions::{self, Failure, Flow, Grant, SignInError, Waiting},
+    },
+    identity::{Creation, members::may_create},
 };
 use cubebot_connectors::{Auth, Credential, Level, OAuth2, github};
 use openidconnect::{CsrfToken, PkceCodeChallenge};
@@ -33,6 +36,9 @@ pub struct StartSignIn {
     /// The client secret, when the person's OAuth client has one.
     #[serde(default)]
     pub secrets: BTreeMap<String, String>,
+    /// As for `SaveConnection`; a connection signing in again stays as it is.
+    #[serde(default)]
+    pub personal: Option<bool>,
     #[serde(default)]
     pub access: Option<ProviderAccess>,
     #[serde(default)]
@@ -223,9 +229,9 @@ impl Connections {
                 slug: input.slug.clone(),
                 auth: auth.kind(),
                 config,
-                access: input.access.clone().unwrap_or_default(),
+                access: input.access.clone(),
                 level: input.level.unwrap_or(manifest.level),
-                personal: self.connects_own(actor).await?,
+                personal: self.personal(actor, input.personal).await?,
             };
             return Ok((draft, input.secrets.clone(), None));
         };
@@ -251,7 +257,7 @@ impl Connections {
             slug: String::new(),
             auth: auth.kind(),
             config,
-            access: ProviderAccess::default(),
+            access: None,
             level: manifest.level,
             personal: stored.owner.is_some(),
         };
@@ -558,6 +564,7 @@ impl Connections {
         signed: Signed,
     ) -> Result<ConnectionSummary, ConnectError> {
         let Some(id) = sign_in.replacing else {
+            may_create(&self.pool, actor, Creation::Connection).await?;
             let draft = Draft {
                 config: signed.config,
                 ..sign_in.draft.copy()
@@ -565,7 +572,7 @@ impl Connections {
             let account = (signed.account, signed.expires_in, signed.problem);
             return self.insert(actor, draft, &signed.sealed, account).await;
         };
-        self.manages_connection(actor, id).await?;
+        self.manages(actor, id).await?;
         let mut tx = self.pool.begin().await?;
         let credential = self.seal_connection(&mut *tx, id, &signed.sealed).await?;
         sqlx::query!(

@@ -625,7 +625,10 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Every server with whether this agent may use it; needs `agent.manage` on the agent. */
+    /**
+     * The shared servers and the caller's own with whether this agent may use each, and the names of
+     *     other people's it was given; needs `agent.manage` on the agent.
+     */
     get: operations['agent_mcp_servers']
     put?: never
     post?: never
@@ -644,8 +647,10 @@ export interface paths {
     }
     get?: never
     /**
-     * Grants or withdraws the agent's use of a server with explicit grants, for administrators;
-     *     409 for a server every agent may use, whose access is changed on the server.
+     * Grants or withdraws the agent's use of a server with explicit grants: a shared one for
+     *     administrators, a personal one for its owner, on agents they manage. An administrator may
+     *     withdraw someone's personal one. 409 for a server every agent may use, whose access is changed on
+     *     the server; 422 when the agent already uses a server of that name.
      */
     put: operations['grant_mcp_server']
     post?: never
@@ -711,9 +716,34 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** The items the agent may fill: its own, then the installation's it has access to. */
+    /**
+     * The agent's own items, the shared and personal ones it was given, and those the caller could
+     *     give it. Someone else's personal item is only named.
+     */
     get: operations['agent_vault']
     put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/agents/{id}/vault/{item}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Gives the agent an item with explicit grants or takes it away: a shared one for
+     *     administrators, a personal one for its owner, on agents they manage. An administrator may take
+     *     someone's personal one away. 409 for an item every agent may use, whose access is changed on
+     *     the item; 422 when the agent already uses a secret of that name.
+     */
+    put: operations['grant_vault_item']
     post?: never
     delete?: never
     options?: never
@@ -732,7 +762,7 @@ export interface paths {
     put?: never
     /**
      * Types the field at the desktop's focus for the caller, who must hold control; a refusal is
-     *     409 with the arbiter's reason.
+     *     409 with the arbiter's reason. Someone else's personal item is not found.
      */
     post: operations['fill_vault_item']
     delete?: never
@@ -2580,10 +2610,31 @@ export interface paths {
       path?: never
       cookie?: never
     }
+    /** The caller's own servers, and the shared ones for administrators. */
     get: operations['list_mcp_servers']
     put?: never
-    /** 409 when another server has the name. */
+    /**
+     * Adds a server of the caller's own, or a shared one for administrators. 409 when one of the same
+     *     owner has the name; 422 when an agent already uses a server of that name.
+     */
     post: operations['create_mcp_server']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/mcp-servers/sign-ins/{sign_in}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Finishes with the pasted address the browser landed on. */
+    post: operations['finish_mcp_sign_in']
     delete?: never
     options?: never
     head?: never
@@ -2598,10 +2649,31 @@ export interface paths {
       cookie?: never
     }
     get?: never
-    /** 409 when another server has the name. */
+    /**
+     * 409 when one of the same owner has the name; 422 when an agent already uses a server of that
+     *     name.
+     */
     put: operations['update_mcp_server']
     post?: never
+    /** An administrator may delete someone's personal server too. */
     delete: operations['delete_mcp_server']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/mcp-servers/{server}/sign-in': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Starts signing in to an HTTP server with OAuth and answers the consent page to open. */
+    post: operations['start_mcp_sign_in']
+    delete?: never
     options?: never
     head?: never
     patch?: never
@@ -3179,6 +3251,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/shared-services': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The shared accounts, MCP servers and vault items the caller's agents may use: names and kinds,
+     *     never settings or secrets.
+     */
+    get: operations['shared_services']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/situation': {
     parameters: {
       query?: never
@@ -3380,9 +3472,13 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Installation items, for administrators. */
+    /** The caller's own items, and the shared ones for administrators. */
     get: operations['list_vault']
     put?: never
+    /**
+     * Saves an item of the caller's own, an agent's, or a shared one for administrators. 409 when
+     *     one of the same owner has the name; 422 when an agent already uses a secret of that name.
+     */
     post: operations['create_vault_item']
     delete?: never
     options?: never
@@ -3416,6 +3512,7 @@ export interface paths {
     get?: never
     put: operations['update_vault_item']
     post?: never
+    /** An administrator may delete someone's personal item too. */
     delete: operations['delete_vault_item']
     options?: never
     head?: never
@@ -3653,6 +3750,11 @@ export interface components {
        * @description The highest turn sequence in the agent's conversation, 0 without turns.
        */
       last_sequence: number
+      /**
+       * @description The caller owns the agent or was given Manage on it, which being an administrator is not:
+       *     their own accounts, MCP servers and vault items may serve it.
+       */
+      manages: boolean
       name: string
       /**
        * Format: int64
@@ -3710,9 +3812,16 @@ export interface components {
       all_agents: boolean
       /** @description This agent may use it. */
       enabled: boolean
+      /** @description This agent uses another server of the same name instead. */
+      hidden: boolean
       /** Format: uuid */
       id: string
       name: string
+      /** Format: uuid */
+      owner: string
+      /** @description It was granted, but its owner does not manage this agent now, so it stopped working. */
+      paused: boolean
+      personal: boolean
       transport: components['schemas']['McpTransport']
     }
     /** @enum {string} */
@@ -3787,6 +3896,33 @@ export interface components {
        */
       turns: number
       week: components['schemas']['Spend']
+    }
+    /** @description An item as one agent's Vault and Connections tabs show it. */
+    AgentVaultItem: {
+      /** @description Every agent may use it; access is changed on the item, not per agent. */
+      all_agents: boolean
+      brand?: string | null
+      /** @description This agent may use it. */
+      enabled: boolean
+      expires?: string | null
+      /** @description This agent's apps use another secret of the same name instead. */
+      hidden: boolean
+      /** Format: uuid */
+      id: string
+      kind: components['schemas']['VaultKind']
+      last4?: string | null
+      last_used_at?: string | null
+      name: string
+      /** @description The agent's own item. */
+      own: boolean
+      /** Format: uuid */
+      owner?: string | null
+      /** @description It was granted, but its owner does not manage this agent now, so it stopped working. */
+      paused: boolean
+      personal: boolean
+      /** @description `None` too for someone else's personal item, as are the username and card details. */
+      site?: string | null
+      username?: string | null
     }
     App: {
       /** Format: uuid */
@@ -4047,6 +4183,11 @@ export interface components {
       domain: string
       last4?: string | null
       name: string
+      /**
+       * Format: uuid
+       * @description Whose personal card it is: only they approve or decline. `None` for a shared or agent's own.
+       */
+      owner?: string | null
     }
     /** @description Every connector, and the addresses an OAuth client must allow. */
     Catalog: {
@@ -4692,6 +4833,12 @@ export interface components {
       /** @description The address the browser landed on; absent while a device sign-in waits. */
       url?: string | null
     }
+    /** @description An agent that was given something personal. */
+    GivenTo: {
+      /** Format: uuid */
+      id: string
+      name: string
+    }
     GoogleSettings: {
       admin_email?: string | null
       /** @description A credential key is configured, so a service account key can be stored. */
@@ -4811,6 +4958,8 @@ export interface components {
     ImportVault: {
       access?: null | components['schemas']['ProviderAccess']
       logins: components['schemas']['ImportedLogin'][]
+      /** @description As for `SaveVaultItem`. */
+      personal?: boolean | null
     }
     ImportedLogin: {
       name: string
@@ -4989,11 +5138,31 @@ export interface components {
       access: components['schemas']['ProviderAccess']
       args: string[]
       command?: string | null
+      /** @description When the current access token expires. */
+      expires_at?: string | null
+      /** @description The agents that use another server of the same name instead of this one. */
+      hidden: string[]
       /** Format: uuid */
       id: string
       name: string
+      /**
+       * Format: uuid
+       * @description Who added it.
+       */
+      owner: string
+      /**
+       * @description The agents a personal server was granted to and no longer serves, because its owner
+       *     stopped managing them or may not own things now.
+       */
+      paused: string[]
+      /** @description One person's own server, usable only by agents they manage. */
+      personal: boolean
+      /** @description Why the sign-in stopped working or is being retried. */
+      problem?: string | null
       /** @description The environment variable or header names; their values are never returned. */
       secret_names: string[]
+      /** @description It signs in with OAuth; the orchestrator renews its token. */
+      signed_in: boolean
       transport: components['schemas']['McpTransport']
       url?: string | null
     }
@@ -5383,13 +5552,13 @@ export interface components {
      * @enum {string}
      */
     Owned: 'agent' | 'room' | 'team'
-    /** @description One agent, room, team or connection and its owner. */
+    /** @description One agent, room, team, connection, MCP server or vault item and its owner. */
     OwnedResource: {
-      /** @description A connection's connector, such as `google`. */
-      connector?: string | null
+      /** @description The agents something personal was given to. */
+      agents: components['schemas']['GivenTo'][]
       /** Format: uuid */
       id: string
-      /** @description `agent`, `room`, `team` or `connection`. */
+      /** @description `agent`, `room`, `team`, `connection`, `mcp_server` or `vault_item`. */
       kind: string
       name: string
       /** Format: uuid */
@@ -5397,13 +5566,15 @@ export interface components {
       /** @description False when the owner is suspended: the resource needs a new owner. */
       owner_active: boolean
       owner_login: string
-      /** @description A personal connection; installation connections are shared by administrators. */
+      /** @description One person's own connection, MCP server or vault item, not one shared with everyone. */
       personal: boolean
       /**
        * Format: int64
-       * @description Grants that share it with people or groups; for a personal connection, agents it is given to.
+       * @description Grants that share it with people or groups.
        */
       shares: number
+      /** @description A connection's connector, such as `google`; an MCP server's transport; a vault item's kind. */
+      sort?: string | null
     }
     /** @description One person's agents' model spend over the period asked for. */
     OwnerSpend: {
@@ -5527,6 +5698,7 @@ export interface components {
       /** @description Members may add their own AI provider keys and plans for their own agents. */
       members_bring_providers: boolean
       members_create_agents: boolean
+      /** @description Their own accounts and MCP servers. */
       members_create_connections: boolean
       members_create_rooms: boolean
       members_create_teams: boolean
@@ -5946,6 +6118,11 @@ export interface components {
        * @description A linked sign-in's connection, such as the Google account Email signs in with.
        */
       linked?: string | null
+      /**
+       * @description The person's own account, for agents they manage and choose, unless false: then it is shared
+       *     with everyone, which only administrators do.
+       */
+      personal?: boolean | null
       /** @description The sign-in method's secret fields; never returned. */
       secrets?: {
         [key: string]: string
@@ -5972,6 +6149,11 @@ export interface components {
       command?: string | null
       /** @description Letters, digits or hyphens, at most 32; the server's tools are offered as `<name>__<tool>`. */
       name: string
+      /**
+       * @description The person's own server, for agents they manage and choose, unless false: then it is shared
+       *     with everyone, which only administrators do. An update keeps it as it is.
+       */
+      personal?: boolean | null
       /**
        * @description Environment variables (stdio) or request headers (HTTP), stored encrypted. Required on
        *     create, where it may be empty; an update without it keeps the current ones, unless the
@@ -6063,13 +6245,17 @@ export interface components {
       access?: null | components['schemas']['ProviderAccess']
       /**
        * Format: uuid
-       * @description On create, the agent whose own item this is; an installation item when absent. An update
-       *     keeps the item's scope.
+       * @description On create, the agent whose own item this is. An update keeps whose it is.
        */
       agent?: string | null
       card?: null | components['schemas']['CardDetails']
       kind: components['schemas']['VaultKind']
       name: string
+      /**
+       * @description Without an agent, the person's own item, for agents they manage and choose, unless false:
+       *     then it is shared with everyone, which only administrators do.
+       */
+      personal?: boolean | null
       /** @description Required on create; an update without it keeps the current secret. */
       secret?: string | null
       site?: string | null
@@ -6189,6 +6375,18 @@ export interface components {
     ShareKind: 'user' | 'group' | 'agent'
     /** @enum {string} */
     SharePermission: 'read' | 'write'
+    /** @description A shared account, MCP server or vault item, as someone whose agents may use it sees it. */
+    SharedService: {
+      /** @description The caller's agents that may use it. */
+      agents: string[]
+      /** Format: uuid */
+      id: string
+      /** @description `connection`, `mcp_server` or `vault_item`. */
+      kind: string
+      name: string
+      /** @description The connector, such as `google`; an MCP server's transport; a vault item's kind. */
+      sort: string
+    }
     SignInStarted:
       | {
           /** @enum {string} */
@@ -6402,6 +6600,8 @@ export interface components {
       connection?: string | null
       connector: string
       level?: null | components['schemas']['Level']
+      /** @description As for `SaveConnection`; a connection signing in again stays as it is. */
+      personal?: boolean | null
       /** @description The client secret, when the person's OAuth client has one. */
       secrets?: {
         [key: string]: string
@@ -6842,6 +7042,10 @@ export interface components {
       | 'expiry_month'
       | 'expiry_year'
       | 'cvc'
+    VaultGrant: {
+      /** @description Whether the agent may use the item. */
+      enabled: boolean
+    }
     VaultImported: {
       imported: number
       skipped: number
@@ -6852,17 +7056,34 @@ export interface components {
       access: components['schemas']['ProviderAccess']
       /**
        * Format: uuid
-       * @description The agent whose own item this is; an installation item when absent.
+       * @description The agent whose own item this is.
        */
       agent?: string | null
       brand?: string | null
       expires?: string | null
+      /** @description The agents whose apps use another secret of the same name instead of this one. */
+      hidden: string[]
       /** Format: uuid */
       id: string
       kind: components['schemas']['VaultKind']
       last4?: string | null
       last_used_at?: string | null
       name: string
+      /**
+       * Format: uuid
+       * @description Who saved it; `None` when an agent did.
+       */
+      owner?: string | null
+      /**
+       * @description The agents a personal item was granted to and no longer serves, because its owner stopped
+       *     managing them or may not own things now.
+       */
+      paused: string[]
+      /**
+       * @description One person's own item, usable only by agents they manage. Neither an agent's nor personal is
+       *     shared.
+       */
+      personal: boolean
       site?: string | null
       username?: string | null
     }
@@ -8113,6 +8334,12 @@ export interface operations {
         }
         content?: never
       }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
     }
   }
   revisions: {
@@ -8198,8 +8425,44 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['VaultSummary'][]
+          'application/json': components['schemas']['AgentVaultItem'][]
         }
+      }
+    }
+  }
+  grant_vault_item: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+        item: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VaultGrant']
+      }
+    }
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
     }
   }
@@ -11580,6 +11843,49 @@ export interface operations {
         }
         content?: never
       }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  finish_mcp_sign_in: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        sign_in: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FinishSignIn']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['McpServerSummary']
+        }
+      }
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
     }
   }
   update_mcp_server: {
@@ -11611,6 +11917,12 @@ export interface operations {
         }
         content?: never
       }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
     }
   }
   delete_mcp_server: {
@@ -11625,6 +11937,39 @@ export interface operations {
     requestBody?: never
     responses: {
       204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  start_mcp_sign_in: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        server: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SignInStarted']
+        }
+      }
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
         headers: {
           [name: string]: unknown
         }
@@ -12890,6 +13235,25 @@ export interface operations {
       }
     }
   }
+  shared_services: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SharedService'][]
+        }
+      }
+    }
+  }
   situation: {
     parameters: {
       query?: never
@@ -13294,6 +13658,18 @@ export interface operations {
           'application/json': components['schemas']['VaultSummary']
         }
       }
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
     }
   }
   import_vault: {
@@ -13347,6 +13723,18 @@ export interface operations {
         content: {
           'application/json': components['schemas']['VaultSummary']
         }
+      }
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
     }
   }

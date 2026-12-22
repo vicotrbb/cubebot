@@ -1,85 +1,36 @@
-import { useEffect, useState } from 'react'
-import { api, failure, ok, type VaultItem } from '../../api/client'
-import type { AgentSummary } from '../../api/types'
-import { Alert, Empty, when } from '../../components/primitives'
-import { ItemDetail } from './InstallationVault'
+import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { type ReactNode, useState } from 'react'
+import { api, failure, ok } from '../../api/client'
+import type { AgentSummary, Schemas } from '../../api/types'
+import { useSession } from '../../app/queries'
+import { Alert, Empty, Skeleton, when } from '../../components/primitives'
 import { agentVault, ItemForm } from './ItemForm'
+import { ItemDetail } from './VaultItems'
 
-export function Vault({
-  agent,
-  administrator,
-}: {
-  agent: AgentSummary
-  administrator: boolean
-}) {
-  const [items, setItems] = useState<VaultItem[]>([])
-  const [installation, setInstallation] = useState<VaultItem[]>([])
-  const [editing, setEditing] = useState<VaultItem | 'new' | null>(null)
+type Item = Schemas['AgentVaultItem']
+
+/** The agent's own items; what people give it is switched on its Connections tab. */
+export function Vault({ agent }: { agent: AgentSummary }) {
+  const items = useQuery({
+    queryKey: ['agent-vault', agent.id],
+    queryFn: () => agentVault(agent.id),
+  })
+  const [editing, setEditing] = useState<Item | 'new' | null>(null)
   const [error, setError] = useState('')
-  async function load() {
-    setItems(await agentVault(agent.id))
-    if (administrator) setInstallation(await ok(api.GET('/api/vault')))
-  }
-  useEffect(() => {
-    const failed = (error: unknown) => setError(failure(error))
-    void agentVault(agent.id).then(setItems).catch(failed)
-    if (administrator)
-      void ok(api.GET('/api/vault')).then(setInstallation).catch(failed)
-  }, [agent.id, administrator])
-  async function remove(item: VaultItem) {
+  const edits = agent.capabilities.includes('browser_control')
+  const own = items.data?.filter((item) => item.own) ?? []
+  const given = items.data?.filter((item) => !item.own && item.enabled) ?? []
+  async function remove(item: Item) {
     setError('')
     try {
-      await ok(
-        api.DELETE('/api/vault/{item}', {
-          params: { path: { item: item.id } },
-        }),
-      )
-      await load()
+      const params = { path: { item: item.id } }
+      await ok(api.DELETE('/api/vault/{item}', { params }))
+      await items.refetch()
     } catch (error) {
       setError(failure(error))
     }
   }
-  const shown = (item: VaultItem) =>
-    item.agent || !installation.some((other) => other.id === item.id)
-  const list = (items: VaultItem[]) => (
-    <ul className="list">
-      {items.map((item) => (
-        <li key={item.id}>
-          <div className="title">
-            {item.name}
-            <span className="chip">{item.kind}</span>
-          </div>
-          {item.kind !== 'secret' && (
-            <p className="small muted">
-              <ItemDetail item={item} />
-            </p>
-          )}
-          <p className="small faint">
-            {item.agent ? 'This agent only' : accessLabel(item)}
-            {item.last_used_at
-              ? `, last filled ${when(item.last_used_at)}`
-              : ', never filled'}
-          </p>
-          <div className="actions" style={{ marginTop: 6 }}>
-            <button
-              type="button"
-              className="link-btn small"
-              onClick={() => setEditing(item)}
-            >
-              Edit
-            </button>
-            <button
-              type="button"
-              className="link-btn small"
-              onClick={() => void remove(item)}
-            >
-              Delete
-            </button>
-          </div>
-        </li>
-      ))}
-    </ul>
-  )
   return (
     <>
       <section className="panel__section">
@@ -89,7 +40,7 @@ export function Vault({
           are never shown again after saving, and a card is typed only after a
           person approves each payment.
         </p>
-        {!editing && (
+        {!editing && edits && (
           <div className="actions">
             <button
               type="button"
@@ -103,33 +54,87 @@ export function Vault({
         {editing && (
           <ItemForm
             agent={agent}
-            administrator={administrator}
             existing={editing === 'new' ? undefined : editing}
             onDone={() => {
               setEditing(null)
-              void load().catch((error) => setError(failure(error)))
+              void items.refetch()
             }}
           />
         )}
-        <Alert>{error}</Alert>
+        <Alert>{items.error ? failure(items.error) : error}</Alert>
       </section>
       <section className="panel__section">
-        <h3>Available to {agent.name}</h3>
-        {items.length === 0 && <Empty title="No items yet." />}
-        {list(items.filter(shown))}
+        <h3>{agent.name}’s own</h3>
+        {items.isPending && <Skeleton lines={2} />}
+        {items.data && own.length === 0 && (
+          <Empty title="No items of its own yet." />
+        )}
+        <ul className="list">
+          {own.map((item) => (
+            <Row key={item.id} item={item}>
+              {edits && (
+                <div className="actions" style={{ marginTop: 6 }}>
+                  <button
+                    type="button"
+                    className="link-btn small"
+                    onClick={() => setEditing(item)}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="link-btn small"
+                    onClick={() => void remove(item)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              )}
+            </Row>
+          ))}
+        </ul>
       </section>
-      {administrator && installation.length > 0 && (
-        <section className="panel__section">
-          <h3>Installation items</h3>
-          {list(installation)}
-        </section>
-      )}
+      <section className="panel__section">
+        <h3>Given to {agent.name}</h3>
+        <p className="panel__lead">
+          Items people and administrators let it use.{' '}
+          <Link
+            to="/agents/$agentId/connections"
+            params={{ agentId: agent.id }}
+          >
+            Choose them in Connections
+          </Link>
+        </p>
+        <ul className="list">
+          {given.map((item) => (
+            <Row key={item.id} item={item} />
+          ))}
+        </ul>
+      </section>
     </>
   )
 }
 
-function accessLabel(item: VaultItem) {
-  return item.access.mode === 'all_agents'
-    ? 'Installation, all agents'
-    : `Installation, ${item.access.agents.length} agent(s)`
+function Row({ item, children }: { item: Item; children?: ReactNode }) {
+  const me = useSession().data?.id
+  const theirs = item.owner === me ? 'Yours' : 'Someone’s own'
+  const from = item.personal ? theirs : 'Shared'
+  return (
+    <li>
+      <div className="title">
+        {item.name}
+        <span className="chip">{item.kind}</span>
+      </div>
+      {(item.site || item.last4) && item.kind !== 'secret' && (
+        <p className="small muted">
+          <ItemDetail item={item} />
+        </p>
+      )}
+      <p className="small faint">
+        {item.own ? 'This agent only' : from}
+        {item.last_used_at && `, last filled ${when(item.last_used_at)}`}
+      </p>
+      {children}
+    </li>
+  )
 }

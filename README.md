@@ -45,6 +45,7 @@ Most agent tools hand you a session on someone else's servers. It forgets when i
 - **Native connectors.** 45 of them, including GitHub, GitLab, Google, Microsoft 365, Slack, Notion, Linear, Devin, Jira, Home Assistant, Proxmox and Prometheus, plus any MCP server.
 - **A console that tells you what needs you.** Questions, approvals and logins come first in Activity and as push notifications in the installable app. Every reply has a trace of each model and tool call with its time and cost.
 - **Your own observability.** OpenTelemetry traces, metrics and logs pushed to your collector, with every agent run as a trace of its model and tool calls, and a Prometheus endpoint. Cubebot stores none of it.
+- **Your own accounts.** Everyone connects their own accounts, MCP servers and vault, and chooses which of the agents they manage use them. Administrators share others with everyone.
 - **You stay in control.** Grants per agent and connection, approvals for sensitive actions, a vault whose passwords the model never sees and whose API keys apps use without holding them, an audit log, roles and groups, two-factor sign-in, single sign-on with OpenID Connect, daily and monthly budgets per agent, a watchdog that reports odd behavior, and backups to S3.
 
 The [feature tour](https://cubebot.io/docs/features/) lists everything that runs today and what does not yet.

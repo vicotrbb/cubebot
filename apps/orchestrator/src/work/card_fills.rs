@@ -8,7 +8,7 @@ use crate::{
     },
 };
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 const APPROVAL_MINUTES: i32 = 15;
@@ -34,7 +34,19 @@ pub struct DeclineCardFill {
     pub reason: String,
 }
 
+/// Administrators and auditors read the audit log, so where someone's personal card pays, and how
+/// much, stays out of it.
+fn with_payment(mut detail: Value, personal: bool, domain: &str, amount: &str) -> Value {
+    if !personal {
+        detail["domain"] = domain.into();
+        detail["amount"] = amount.into();
+    }
+    detail
+}
+
 impl Work {
+    /// An approval covers a card at a site for a while. Of someone's own card it covers only the
+    /// payment they saw: that amount, for whoever asked for it.
     #[tracing::instrument(skip_all, fields(agent = %actor.agent.0, item = %ask.item, call = %ask.call))]
     pub async fn card_gate(
         &self,
@@ -52,12 +64,18 @@ impl Work {
         .ok_or(IdentityError::NotFound)?;
         let approved = sqlx::query_scalar!(
             "
-            SELECT domain
-            FROM card_fills
-            WHERE agent_id=$1 AND item_id=$2 AND status='approved' AND approved_until > clock_timestamp()
+            SELECT f.domain
+            FROM card_fills f
+            JOIN vault_items v ON v.id=f.item_id
+            JOIN chat_turns asked ON asked.id=f.turn_id
+            WHERE f.agent_id=$1 AND f.item_id=$2 AND f.status='approved' AND f.approved_until > clock_timestamp()
+                AND (NOT v.personal OR (f.amount=$3 AND asked.actor_id IS NOT DISTINCT FROM
+                    (SELECT actor_id FROM chat_turns WHERE id=$4 AND conversation_id=$1)))
             ",
             actor.agent.0,
             ask.item,
+            ask.amount,
+            ask.turn,
         )
         .fetch_all(&mut *tx)
         .await?;
@@ -111,7 +129,12 @@ impl Work {
                 ask.name
             )));
         };
-        let detail = json!({"agent": actor.agent.0, "name": ask.name, "domain": domain, "amount": ask.amount, "request": id});
+        let personal =
+            sqlx::query_scalar!("SELECT personal FROM vault_items WHERE id=$1", ask.item)
+                .fetch_one(&mut *tx)
+                .await?;
+        let detail = json!({"agent": actor.agent.0, "name": ask.name, "request": id});
+        let detail = with_payment(detail, personal, &domain, ask.amount);
         record(
             &mut *tx,
             &Event::by_agent(actor.agent.0, "vault.card_request")
@@ -158,7 +181,7 @@ impl Work {
                 approved_until=CASE WHEN $4::text IS NULL THEN clock_timestamp() + make_interval(mins => $5) END
             FROM chat_turns t, vault_items v
             WHERE f.id=$1 AND f.agent_id=$2 AND f.status='pending' AND t.id=f.turn_id AND v.id=f.item_id
-            RETURNING f.item_id, f.card_name, f.domain, f.amount, t.actor_id, v.card_last4
+            RETURNING f.item_id, f.card_name, f.domain, f.amount, t.actor_id, v.card_last4, v.personal
             ",
             request,
             agent.0,
@@ -173,11 +196,19 @@ impl Work {
             Some(last4) => format!("{} ending {last4}", settled.card_name),
             None => settled.card_name.clone(),
         };
+        let covers = if settled.personal {
+            format!(
+                "this payment only, with the amount given as {}",
+                settled.amount
+            )
+        } else {
+            "this card".into()
+        };
         let (kind, message) = match declined {
             None => (
                 "vault.card_approve",
                 format!(
-                    "A person approved paying {} with the card {card} on {}. Fill it now with vault_fill, one field per call: click each field first, then take a screenshot to check. The approval covers this card on {} for {APPROVAL_MINUTES} minutes. If the bank asks for a 3-D Secure check, call request_login for {} so a person completes it.",
+                    "A person approved paying {} with the card {card} on {}. Fill it now with vault_fill, one field per call: click each field first, then take a screenshot to check. The approval covers {covers} on {} for {APPROVAL_MINUTES} minutes. If the bank asks for a 3-D Secure check, call request_login for {} so a person completes it.",
                     settled.amount, settled.domain, settled.domain, settled.domain
                 ),
             ),
@@ -189,7 +220,11 @@ impl Work {
                 ),
             ),
         };
-        let detail = json!({"agent": agent.0, "name": settled.card_name, "domain": settled.domain, "amount": settled.amount, "request": request, "reason": declined});
+        let detail = json!({"agent": agent.0, "name": settled.card_name, "request": request});
+        let mut detail = with_payment(detail, settled.personal, &settled.domain, &settled.amount);
+        if !settled.personal {
+            detail["reason"] = json!(declined);
+        }
         record(
             &mut *tx,
             &Event::by(person, kind).on(settled.item_id).detail(detail),

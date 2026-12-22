@@ -130,7 +130,7 @@ impl Work {
                 approved_until=CASE WHEN $4::text IS NULL THEN clock_timestamp() + make_interval(mins => $5) END
             FROM chat_turns t, connections c
             WHERE a.id=$1 AND a.agent_id=$2 AND a.status='pending' AND t.id=a.turn_id AND c.id=a.connection_id
-            RETURNING a.connection_id, a.tool, a.input, c.slug, t.actor_id
+            RETURNING a.connection_id, a.tool, a.input, c.slug, c.personal, t.actor_id
             ",
             request,
             agent.0,
@@ -165,11 +165,15 @@ impl Work {
                 ),
             ),
         };
+        let mut detail = json!({"agent": agent.0, "tool": settled.tool, "request": request});
+        if !settled.personal {
+            detail["reason"] = json!(declined);
+        }
         record(
             &mut *tx,
             &Event::by(person, kind)
                 .on(settled.connection_id)
-                .detail(json!({"agent": agent.0, "tool": settled.tool, "request": request, "reason": declined})),
+                .detail(detail),
         )
         .await?;
         super::wake(&mut tx, agent).await?;

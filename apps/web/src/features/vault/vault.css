@@ -11,6 +11,10 @@
 .vault-page__head .platform__lead {
   margin-bottom: 0;
 }
+.vault-page__head .actions {
+  flex: none;
+  flex-wrap: nowrap;
+}
 .vault-filled {
   min-width: 13ch;
   text-align: right;

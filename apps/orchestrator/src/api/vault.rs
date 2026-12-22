@@ -2,10 +2,11 @@
 use crate::{
     agents::{AgentId, sandbox::Desktop},
     connections::{
-        Connections, ImportVault, MOST_IMPORTED, SaveVaultItem, VaultImported, VaultSummary,
+        AgentVaultItem, ConnectError, Connections, ImportVault, ItemScope, Kind, MOST_IMPORTED,
+        SaveVaultItem, VaultImported, VaultSummary,
     },
     identity::{
-        Actor, Identity, IdentityError,
+        Actor, Identity, IdentityError, Role,
         access::{Capability, Scope},
         audit::Event,
     },
@@ -36,6 +37,13 @@ pub(super) struct FillVaultItem {
     field: VaultField,
 }
 
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct VaultGrant {
+    /// Whether the agent may use the item.
+    enabled: bool,
+}
+
 #[derive(utoipa::OpenApi)]
 #[openapi(paths(
     list,
@@ -44,6 +52,7 @@ pub(super) struct FillVaultItem {
     update,
     delete,
     agent_items,
+    grant,
     fill,
     approve_card,
     decline_card
@@ -59,6 +68,7 @@ pub(super) fn router(identity: Identity, connections: Connections, pool: sqlx::P
         )
         .route("/api/vault/{item}", put(update).delete(delete))
         .route("/api/agents/{id}/vault", get(agent_items))
+        .route("/api/agents/{id}/vault/{item}", put(grant))
         .route("/api/agents/{id}/vault/{item}/fill", post(fill))
         .route(
             "/api/agents/{id}/card-fills/{request}/approve",
@@ -79,50 +89,60 @@ pub(super) fn router(identity: Identity, connections: Connections, pool: sqlx::P
 async fn allowed(
     api: &Api,
     actor: &Actor,
-    agent: Option<AgentId>,
+    agent: AgentId,
     capability: Capability,
 ) -> Result<(), IdentityError> {
-    match agent {
-        Some(agent) => {
-            let scope = Scope::Agent { id: agent.0 };
-            api.identity.authorize(actor, scope, capability).await
-        }
-        None if actor.administrator => Ok(()),
-        None => Err(IdentityError::Forbidden),
-    }
+    let scope = Scope::Agent { id: agent.0 };
+    api.identity.authorize(actor, scope, capability).await
 }
 
-async fn item_scope(
-    api: &Api,
-    actor: &Actor,
-    item: Uuid,
-) -> Result<Option<AgentId>, IdentityError> {
+/// Whoever controls an agent's desktop changes its own items, administrators the shared ones and
+/// everyone their personal ones.
+async fn editor(api: &Api, actor: &Actor, item: Uuid) -> Result<ItemScope, IdentityError> {
     let scope = api.connections.vault_scope(item).await?;
-    let scope = scope.ok_or(IdentityError::NotFound)?;
-    allowed(api, actor, scope, Capability::BrowserControl).await?;
+    match scope {
+        ItemScope::Agent(agent) => {
+            allowed(api, actor, agent, Capability::BrowserControl).await?;
+        }
+        ItemScope::Shared | ItemScope::Personal(_) => {
+            api.connections.manages(actor.id, item).await?;
+        }
+    }
     Ok(scope)
 }
 
-/// Installation items, for administrators.
+/// Members and administrators keep items of their own; guests and auditors none.
+fn keeper(actor: &Actor) -> Result<(), IdentityError> {
+    matches!(actor.role, Role::Administrator | Role::Member)
+        .then_some(())
+        .ok_or(IdentityError::Forbidden)
+}
+
+/// The caller's own items, and the shared ones for administrators.
 #[utoipa::path(get, path = "/api/vault", operation_id = "list_vault", responses((status = 200, body = Vec<VaultSummary>)))]
 async fn list(
     State(api): State<Api>,
     headers: HeaderMap,
 ) -> Result<Json<Vec<VaultSummary>>, IdentityError> {
     let actor = super::identity::actor(&api.identity, &headers).await?;
-    allowed(&api, &actor, None, Capability::BrowserControl).await?;
-    Ok(Json(api.connections.installation_vault().await?))
+    Ok(Json(api.connections.vault(actor.id).await?))
 }
 
-#[utoipa::path(post, path = "/api/vault", operation_id = "create_vault_item", request_body = SaveVaultItem, responses((status = 200, body = VaultSummary)))]
+/// Saves an item of the caller's own, an agent's, or a shared one for administrators. 409 when
+/// one of the same owner has the name; 422 when an agent already uses a secret of that name.
+#[utoipa::path(post, path = "/api/vault", operation_id = "create_vault_item", request_body = SaveVaultItem, responses((status = 200, body = VaultSummary), (status = 409), (status = 422)))]
 async fn create(
     State(api): State<Api>,
     headers: HeaderMap,
     Json(input): Json<SaveVaultItem>,
-) -> Result<Json<VaultSummary>, IdentityError> {
+) -> Result<Json<VaultSummary>, ConnectError> {
     let actor = super::identity::actor(&api.identity, &headers).await?;
-    let agent = input.agent.map(AgentId);
-    allowed(&api, &actor, agent, Capability::BrowserControl).await?;
+    match input.agent {
+        Some(agent) => {
+            allowed(&api, &actor, AgentId(agent), Capability::BrowserControl).await?;
+        }
+        None => keeper(&actor)?,
+    }
     let item = api.connections.create_vault_item(actor.id, &input).await?;
     audit(&api, &actor, "vault.create", &item).await;
     Ok(Json(item))
@@ -135,7 +155,7 @@ async fn import(
     Json(input): Json<ImportVault>,
 ) -> Result<Json<VaultImported>, IdentityError> {
     let actor = super::identity::actor(&api.identity, &headers).await?;
-    allowed(&api, &actor, None, Capability::BrowserControl).await?;
+    keeper(&actor)?;
     let done = api.connections.import_vault_items(actor.id, &input).await?;
     let detail = json!({"imported": done.imported, "skipped": done.skipped});
     let event = Event::by(actor.id, "vault.import").detail(detail);
@@ -143,29 +163,31 @@ async fn import(
     Ok(Json(done))
 }
 
+/// Administrators and auditors read this, so a personal item's site stays out.
 async fn audit(api: &Api, actor: &Actor, kind: &'static str, item: &VaultSummary) {
-    let detail =
-        json!({"name": item.name, "site": item.site, "kind": item.kind, "agent": item.agent});
+    let mut detail = json!({"name": item.name, "kind": item.kind, "agent": item.agent});
+    if !item.personal {
+        detail["site"] = json!(item.site);
+    }
     let event = Event::by(actor.id, kind).on(item.id).detail(detail);
     api.identity.audit(event).await;
 }
 
-#[utoipa::path(put, path = "/api/vault/{item}", operation_id = "update_vault_item", params(("item" = Uuid, Path)), request_body = SaveVaultItem, responses((status = 200, body = VaultSummary)))]
+#[utoipa::path(put, path = "/api/vault/{item}", operation_id = "update_vault_item", params(("item" = Uuid, Path)), request_body = SaveVaultItem, responses((status = 200, body = VaultSummary), (status = 409), (status = 422)))]
 async fn update(
     State(api): State<Api>,
     headers: HeaderMap,
     Path(item): Path<Uuid>,
     Json(input): Json<SaveVaultItem>,
-) -> Result<Json<VaultSummary>, IdentityError> {
+) -> Result<Json<VaultSummary>, ConnectError> {
     let actor = super::identity::actor(&api.identity, &headers).await?;
-    if item_scope(&api, &actor, item).await?.is_some() && input.access.is_some() {
-        return Err(IdentityError::InvalidInput);
-    }
+    editor(&api, &actor, item).await?;
     let item = api.connections.update_vault_item(item, &input).await?;
     audit(&api, &actor, "vault.update", &item).await;
     Ok(Json(item))
 }
 
+/// An administrator may delete someone's personal item too.
 #[utoipa::path(delete, path = "/api/vault/{item}", operation_id = "delete_vault_item", params(("item" = Uuid, Path)), responses((status = 204)))]
 async fn delete(
     State(api): State<Api>,
@@ -173,28 +195,60 @@ async fn delete(
     Path(item): Path<Uuid>,
 ) -> Result<StatusCode, IdentityError> {
     let actor = super::identity::actor(&api.identity, &headers).await?;
-    let agent = item_scope(&api, &actor, item).await?;
+    let agent = match api.connections.vault_scope(item).await? {
+        ItemScope::Personal(_) => {
+            api.connections.authority(actor.id, item).await?;
+            None
+        }
+        _ => match editor(&api, &actor, item).await? {
+            ItemScope::Agent(agent) => Some(agent.0),
+            _ => None,
+        },
+    };
     let name = api.connections.delete_vault_item(item).await?;
-    let detail = json!({"name": name, "agent": agent.map(|agent| agent.0)});
+    let detail = json!({"name": name, "agent": agent});
     let event = Event::by(actor.id, "vault.delete").on(item).detail(detail);
     api.identity.audit(event).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The items the agent may fill: its own, then the installation's it has access to.
-#[utoipa::path(get, path = "/api/agents/{id}/vault", operation_id = "agent_vault", params(("id" = Uuid, Path)), responses((status = 200, body = Vec<VaultSummary>)))]
+/// The agent's own items, the shared and personal ones it was given, and those the caller could
+/// give it. Someone else's personal item is only named.
+#[utoipa::path(get, path = "/api/agents/{id}/vault", operation_id = "agent_vault", params(("id" = Uuid, Path)), responses((status = 200, body = Vec<AgentVaultItem>)))]
 async fn agent_items(
     State(api): State<Api>,
     headers: HeaderMap,
     Path(agent): Path<AgentId>,
-) -> Result<Json<Vec<VaultSummary>>, IdentityError> {
+) -> Result<Json<Vec<AgentVaultItem>>, IdentityError> {
     let actor = super::identity::actor(&api.identity, &headers).await?;
-    allowed(&api, &actor, Some(agent), Capability::BrowserView).await?;
-    Ok(Json(api.connections.agent_vault(agent).await?))
+    allowed(&api, &actor, agent, Capability::BrowserView).await?;
+    let listed = api.connections.agent_vault(agent, Some(actor.id)).await?;
+    Ok(Json(listed))
+}
+
+/// Gives the agent an item with explicit grants or takes it away: a shared one for
+/// administrators, a personal one for its owner, on agents they manage. An administrator may take
+/// someone's personal one away. 409 for an item every agent may use, whose access is changed on
+/// the item; 422 when the agent already uses a secret of that name.
+#[utoipa::path(put, path = "/api/agents/{id}/vault/{item}", operation_id = "grant_vault_item", params(("id" = Uuid, Path), ("item" = Uuid, Path)), request_body = VaultGrant, responses((status = 204), (status = 409), (status = 422)))]
+async fn grant(
+    State(api): State<Api>,
+    headers: HeaderMap,
+    Path((agent, item)): Path<(AgentId, Uuid)>,
+    Json(input): Json<VaultGrant>,
+) -> Result<StatusCode, ConnectError> {
+    let actor = super::identity::actor(&api.identity, &headers).await?;
+    api.connections
+        .give(actor.id, (Kind::VaultItem, item), agent, input.enabled)
+        .await?;
+    let detail = json!({"agent": agent.0, "enabled": input.enabled});
+    let event = Event::by(actor.id, "vault.grant").on(item).detail(detail);
+    api.identity.audit(event).await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Types the field at the desktop's focus for the caller, who must hold control; a refusal is
-/// 409 with the arbiter's reason.
+/// 409 with the arbiter's reason. Someone else's personal item is not found.
 #[utoipa::path(post, path = "/api/agents/{id}/vault/{item}/fill", operation_id = "fill_vault_item", params(("id" = Uuid, Path), ("item" = Uuid, Path)), request_body = FillVaultItem, responses((status = 204), (status = 409)))]
 #[tracing::instrument(skip_all, fields(agent = %agent.0, item = %item))]
 async fn fill(
@@ -205,7 +259,7 @@ async fn fill(
     Json(input): Json<FillVaultItem>,
 ) -> Result<Response, IdentityError> {
     let actor = super::identity::actor(&api.identity, &headers).await?;
-    allowed(&api, &actor, Some(agent), Capability::BrowserControl).await?;
+    allowed(&api, &actor, agent, Capability::BrowserControl).await?;
     let Some(Extension(desktop)) = desktop else {
         return Err(IdentityError::NotFound);
     };
@@ -224,6 +278,7 @@ async fn fill(
     }
 }
 
+/// Only its owner approves or declines a payment with a personal card.
 async fn card_settler(
     api: &Api,
     headers: &HeaderMap,
@@ -231,9 +286,9 @@ async fn card_settler(
     request: Uuid,
 ) -> Result<Actor, IdentityError> {
     let actor = super::identity::actor(&api.identity, headers).await?;
-    allowed(api, &actor, Some(agent), Capability::BrowserView).await?;
+    allowed(api, &actor, agent, Capability::BrowserView).await?;
     let item = api.work.card_fill_item(agent, request).await?;
-    item_scope(api, &actor, item).await?;
+    editor(api, &actor, item).await?;
     Ok(actor)
 }
 

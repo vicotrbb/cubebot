@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT s.id, s.name, command, args AS \"args!: sqlx::types::Json<Vec<String>>\", url, ciphertext, oauth_credential\n            FROM agent_mcp_servers($1) u JOIN mcp_servers s ON s.id = u.id\n            WHERE u.used AND (expires_at IS NULL OR expires_at > clock_timestamp())\n            ORDER BY s.name\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "command",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "args!: sqlx::types::Json<Vec<String>>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 4,
+        "name": "url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "ciphertext",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 6,
+        "name": "oauth_credential",
+        "type_info": "Bytea"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "7fa34579a3297950426f332d469d1c00d1717152240969d009033bf5f089c30b"
+}

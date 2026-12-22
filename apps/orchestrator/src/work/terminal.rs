@@ -53,6 +53,8 @@ pub struct CardRequest {
     pub name: String,
     pub brand: Option<String>,
     pub last4: Option<String>,
+    /// Whose personal card it is: only they approve or decline. `None` for a shared or agent's own.
+    pub owner: Option<Uuid>,
     pub domain: String,
     pub amount: String,
     pub approved_until: Option<String>,
@@ -178,7 +180,7 @@ pub(super) async fn tool_progress(
             COALESCE(q.id, f.id, x.id) AS "request?",
             CASE WHEN q.status='approved' AND q.created_id IS NULL THEN 'approving' WHEN x.status='used' THEN 'approved' ELSE COALESCE(q.status, f.status, x.status) END AS "approval?",
             COALESCE(q.outcome, f.reason, x.reason) AS "approval_note?",
-            CASE WHEN f.id IS NOT NULL THEN jsonb_build_object('name', f.card_name, 'brand', v.card_brand, 'last4', v.card_last4, 'domain', f.domain, 'amount', f.amount, 'approved_until', f.approved_until) END AS "card?",
+            CASE WHEN f.id IS NOT NULL THEN jsonb_build_object('name', f.card_name, 'brand', v.card_brand, 'last4', v.card_last4, 'owner', CASE WHEN v.personal THEN v.created_by END, 'domain', f.domain, 'amount', f.amount, 'approved_until', f.approved_until) END AS "card?",
             CASE WHEN x.id IS NOT NULL THEN jsonb_build_object('connection', xc.slug, 'tool', x.tool, 'input', x.input, 'approved_until', x.approved_until) END AS "action?"
         FROM turn_events c
         JOIN chat_turns t ON t.id=c.turn_id

@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT g.name AS \"agent!\", o.whose AS \"whose!\"\n        FROM agents g CROSS JOIN LATERAL (\n            SELECT CASE WHEN s.personal THEN 'someone''s personal' ELSE 'the shared' END AS whose\n            FROM agent_mcp_servers(g.id) u JOIN mcp_servers s ON s.id = u.id\n            WHERE $1 = 'mcp_server' AND u.name = $3 AND u.id <> $2\n            UNION ALL\n            SELECT CASE WHEN v.agent_id IS NOT NULL THEN 'its own' WHEN v.personal THEN 'someone''s personal' ELSE 'the shared' END\n            FROM agent_vault_items(g.id) u JOIN vault_items v ON v.id = u.id\n            WHERE $1 = 'secret' AND u.kind = 'secret' AND u.name = $3 AND u.id <> $2\n        ) o\n        WHERE g.id = ANY($4) LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "agent!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "whose!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "41348ab42fffecdd6c9ecb0bddb5bc8128c0f864c8f72464ad072fe96e038e66"
+}

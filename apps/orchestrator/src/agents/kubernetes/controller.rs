@@ -177,9 +177,10 @@ impl Controller {
                 stop.clone(),
             ))
         });
-        let refresher = connections.clone().map(|connections| {
-            tokio::spawn(crate::connections::keep_fresh(connections, stop.clone()))
-        });
+        let (end, ended) = watch::channel(false);
+        let refresher = connections
+            .clone()
+            .map(|connections| tokio::spawn(crate::connections::keep_fresh(connections, ended)));
         let coordinator = connections.map(|connections| {
             tokio::spawn(crate::work::coordinate(
                 self.pool.clone(),
@@ -205,13 +206,19 @@ impl Controller {
         if let Some(tasks) = tasks {
             tasks.abort();
         }
-        if let Some(refresher) = refresher {
-            refresher.abort();
-        }
         routines.abort();
         prices.abort();
         push.abort();
         watchdog.abort();
+        // A renewal cut off here could lose the refresh token a vendor just replaced.
+        let _ = end.send(true);
+        if let Some(mut refresher) = refresher
+            && tokio::time::timeout(Duration::from_secs(20), &mut refresher)
+                .await
+                .is_err()
+        {
+            refresher.abort();
+        }
         result
     }
     async fn reconcile_all(&mut self, mut stop: watch::Receiver<bool>) -> Result<(), Error> {

@@ -1,9 +1,9 @@
 import { FileUp } from 'lucide-react'
 import { useState } from 'react'
-import { api, failure, ok, type VaultItem } from '../../api/client'
-import { notRetired, useAgents } from '../../app/queries'
+import { api, failure } from '../../api/client'
 import { Alert } from '../../components/primitives'
-import { AccessChoice } from './InstallationVault'
+import { answer } from '../connections/api'
+import { Reach, useReach } from '../connections/Reach'
 import {
   browserLogins,
   type Login,
@@ -26,7 +26,13 @@ const EXPORTS = [
   ['Safari', 'File › Export › Passwords'],
 ] as const
 
-export function ImportLogins({ onDone }: { onDone: () => void }) {
+export function ImportLogins({
+  personal,
+  onDone,
+}: {
+  personal: boolean
+  onDone: (everyone: boolean) => void
+}) {
   const [read, setRead] = useState<Read | null>(null)
   const [error, setError] = useState('')
   async function choose(file: File | undefined) {
@@ -40,7 +46,12 @@ export function ImportLogins({ onDone }: { onDone: () => void }) {
     setRead({ file: file.name, ...found })
   }
   return read ? (
-    <Review read={read} onBack={() => setRead(null)} onDone={onDone} />
+    <Review
+      read={read}
+      personal={personal}
+      onBack={() => setRead(null)}
+      onDone={onDone}
+    />
   ) : (
     <div className="form vault-import">
       <p className="small muted">
@@ -79,35 +90,28 @@ export function ImportLogins({ onDone }: { onDone: () => void }) {
 
 function Review({
   read,
+  personal,
   onBack,
   onDone,
 }: {
   read: Read
+  personal: boolean
   onBack: () => void
-  onDone: () => void
+  onDone: (everyone: boolean) => void
 }) {
-  const agents = useAgents()
-  const [access, setAccess] = useState<VaultItem['access']>({
-    mode: 'all_agents',
-  })
+  const reach = useReach(personal)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState<{ imported: number; skipped: number }>()
   const left = Object.entries(read.skipped) as [Skip, number][]
   const total = left.reduce((sum, [, count]) => sum + count, 0)
   async function save() {
-    if (access.mode === 'explicit_grants' && access.agents.length === 0)
-      return setError('Choose at least one agent, or allow all agents.')
     setBusy(true)
     setError('')
     try {
-      setDone(
-        await ok(
-          api.POST('/api/vault/import', {
-            body: { access, logins: read.logins },
-          }),
-        ),
-      )
+      const body = { ...reach.body, logins: read.logins }
+      const saved = await answer(api.POST('/api/vault/import', { body }))
+      if (saved) setDone(saved)
     } catch (caught) {
       setError(failure(caught))
     } finally {
@@ -123,7 +127,11 @@ function Review({
             ` ${plural(done.skipped, 'login')} the vault already held ${done.skipped === 1 ? 'was' : 'were'} left as they were.`}
         </p>
         <div className="actions">
-          <button type="button" className="btn btn--primary" onClick={onDone}>
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => onDone(reach.everyone)}
+          >
             Done
           </button>
         </div>
@@ -151,11 +159,7 @@ function Review({
         </div>
       )}
       {read.logins.length > 0 && (
-        <AccessChoice
-          access={access}
-          agents={notRetired(agents.data)}
-          onChange={setAccess}
-        />
+        <Reach {...reach} legend="Who may fill them" />
       )}
       <Alert>{error}</Alert>
       <div className="actions">

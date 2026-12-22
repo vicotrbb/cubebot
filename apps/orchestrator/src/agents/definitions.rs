@@ -129,6 +129,9 @@ pub struct Agent {
     /// The caller's capabilities on this agent and its conversation as grant names, such as
     /// `conversation_send`.
     pub capabilities: Vec<String>,
+    /// The caller owns the agent or was given Manage on it, which being an administrator is not:
+    /// their own accounts, MCP servers and vault items may serve it.
+    pub manages: bool,
     #[schema(value_type = Avatar)]
     pub avatar: sqlx::types::Json<Avatar>,
     /// `None` inherits the installation's speech settings.
@@ -305,6 +308,7 @@ impl Agents {
                    ELSE 'idle'
                END AS "activity!",
                c.names AS "capabilities!",
+               personal_usable(a.id, g.id) AS "manages!",
                g.avatar AS "avatar: sqlx::types::Json<Avatar>",
                g.stt_provider AS "stt_provider: crate::speech::Provider",
                g.tts_provider AS "tts_provider: crate::speech::Provider",
@@ -327,7 +331,8 @@ impl Agents {
                      AND h.status = 'pending'
                ) AS "pending_login!",
                (SELECT count(*) FROM creation_requests q WHERE q.agent_id = g.id AND q.status = 'pending')
-                   + (SELECT count(*) FROM card_fills f WHERE f.agent_id = g.id AND f.status = 'pending')
+                   + (SELECT count(*) FROM card_fills f JOIN vault_items v ON v.id = f.item_id
+                       WHERE f.agent_id = g.id AND f.status = 'pending' AND (NOT v.personal OR v.created_by = a.id))
                    + (SELECT count(*) FROM connection_actions x WHERE x.agent_id = g.id AND x.status = 'pending')
                    AS "pending_creations!",
                CASE WHEN 'conversation_read' = ANY(c.names) THEN tool.name END AS "current_tool?",

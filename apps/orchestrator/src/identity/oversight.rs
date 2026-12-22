@@ -1,14 +1,21 @@
 //! What administrators and auditors see across everyone: who owns what, and who spends what.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{Actor, Identity, IdentityError};
 
-/// One agent, room, team or connection and its owner.
+/// An agent that was given something personal.
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct GivenTo {
+    pub id: Uuid,
+    pub name: String,
+}
+
+/// One agent, room, team, connection, MCP server or vault item and its owner.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct OwnedResource {
-    /// `agent`, `room`, `team` or `connection`.
+    /// `agent`, `room`, `team`, `connection`, `mcp_server` or `vault_item`.
     pub kind: String,
     pub id: Uuid,
     pub name: String,
@@ -16,12 +23,15 @@ pub struct OwnedResource {
     pub owner_login: String,
     /// False when the owner is suspended: the resource needs a new owner.
     pub owner_active: bool,
-    /// Grants that share it with people or groups; for a personal connection, agents it is given to.
+    /// Grants that share it with people or groups.
     pub shares: i64,
-    /// A personal connection; installation connections are shared by administrators.
+    /// One person's own connection, MCP server or vault item, not one shared with everyone.
     pub personal: bool,
-    /// A connection's connector, such as `google`.
-    pub connector: Option<String>,
+    /// A connection's connector, such as `google`; an MCP server's transport; a vault item's kind.
+    pub sort: Option<String>,
+    /// The agents something personal was given to.
+    #[schema(value_type = Vec<GivenTo>)]
+    pub agents: sqlx::types::Json<Vec<GivenTo>>,
 }
 
 /// One person's agents' model spend over the period asked for.
@@ -44,21 +54,26 @@ impl Identity {
             OwnedResource,
             r#"
             WITH owned AS (
-                SELECT 'agent' AS kind, id, name, created_by AS owner, false AS personal, NULL AS connector
+                SELECT 'agent' AS kind, id, name, created_by AS owner, false AS personal, NULL AS sort, NULL::jsonb AS access
                 FROM agents WHERE desired_state <> 'retired'
                 UNION ALL
-                SELECT 'room', r.id, r.name, r.created_by, false, NULL
+                SELECT 'room', r.id, r.name, r.created_by, false, NULL, NULL
                 FROM rooms r
                 WHERE NOT r.task AND NOT r.archived AND NOT EXISTS(SELECT 1 FROM teams t WHERE t.room_id = r.id)
                 UNION ALL
-                SELECT 'team', id, name, created_by, false, NULL FROM teams WHERE deleted_at IS NULL
+                SELECT 'team', id, name, created_by, false, NULL, NULL FROM teams WHERE deleted_at IS NULL
                 UNION ALL
-                SELECT 'connection', id, slug, created_by, personal, connector FROM connections
+                SELECT 'connection', id, slug, created_by, personal, connector, access FROM connections
+                UNION ALL
+                SELECT 'mcp_server', id, name, created_by, personal, transport, access FROM mcp_servers
+                UNION ALL
+                SELECT 'vault_item', id, name, created_by, personal, kind, access FROM vault_items WHERE agent_id IS NULL
             )
             SELECT o.kind AS "kind!", o.id AS "id!", o.name AS "name!", o.owner AS "owner!",
-                   h.login AS "owner_login!", h.active AS "owner_active!", o.personal AS "personal!", o.connector,
-                   CASE WHEN o.personal THEN (SELECT jsonb_array_length(c.access->'agents') FROM connections c WHERE c.id = o.id)
-                       ELSE (SELECT count(*) FROM access_grants g WHERE g.scope_id = o.id AND g.revoked_at IS NULL) END AS "shares!"
+                   h.login AS "owner_login!", h.active AS "owner_active!", o.personal AS "personal!", o.sort,
+                   (SELECT count(*) FROM access_grants g WHERE g.scope_id = o.id AND g.revoked_at IS NULL) AS "shares!",
+                   (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name) ORDER BY g.name, g.id), '[]')
+                       FROM agents g WHERE o.personal AND o.access->'agents' @> jsonb_build_array(g.id)) AS "agents!: _"
             FROM owned o JOIN human_accounts h ON h.id = o.owner
             ORDER BY h.active, o.kind, lower(o.name)
             "#,

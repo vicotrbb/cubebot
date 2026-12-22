@@ -99,6 +99,33 @@ export const admin = {
   inventory: () => ok(api.GET('/api/identity/inventory')),
   removeConnection: (id: string) =>
     ok(api.DELETE('/api/connections/{id}', { params: { path: { id } } })),
+  removeMcpServer: (server: string) =>
+    ok(
+      api.DELETE('/api/mcp-servers/{server}', { params: { path: { server } } }),
+    ),
+  removeVaultItem: (item: string) =>
+    ok(api.DELETE('/api/vault/{item}', { params: { path: { item } } })),
+  withdrawConnection: (connection: string, id: string) =>
+    ok(
+      api.PUT('/api/agents/{id}/connections/{connection}', {
+        params: { path: { id, connection } },
+        body: { enabled: false },
+      }),
+    ),
+  withdrawMcpServer: (server: string, id: string) =>
+    ok(
+      api.PUT('/api/agents/{id}/mcp-servers/{server}', {
+        params: { path: { id, server } },
+        body: { enabled: false },
+      }),
+    ),
+  withdrawVaultItem: (item: string, id: string) =>
+    ok(
+      api.PUT('/api/agents/{id}/vault/{item}', {
+        params: { path: { id, item } },
+        body: { enabled: false },
+      }),
+    ),
   spend: (days = 30) =>
     ok(api.GET('/api/identity/spend', { params: { query: { days } } })),
   directory: () => ok(api.GET('/api/identity/directory')),

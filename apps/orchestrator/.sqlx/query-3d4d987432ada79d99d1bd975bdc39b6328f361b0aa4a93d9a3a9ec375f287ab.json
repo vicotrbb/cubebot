@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO vault_items (id, kind, name, site, username, ciphertext, access, created_by, personal)\n                VALUES ($1, 'login', $2, $3, $4, $5, $6, $7, $8)\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Jsonb",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3d4d987432ada79d99d1bd975bdc39b6328f361b0aa4a93d9a3a9ec375f287ab"
+}

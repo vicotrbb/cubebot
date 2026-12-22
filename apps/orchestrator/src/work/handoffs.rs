@@ -217,12 +217,9 @@ async fn unfilled_login(
         r#"
         SELECT v.id, v.name, v.site AS "site!",
             COALESCE(GREATEST(v.last_used_at, v.last_tried_at) >= t.created_at, false) AS "filled!"
-        FROM vault_items v, chat_turns t
+        FROM agent_vault_items($1) u JOIN vault_items v ON v.id=u.id, chat_turns t
         WHERE t.id=$2 AND v.kind='login'
-            AND (v.agent_id=$1
-                OR (v.agent_id IS NULL AND (v.access->>'mode' = 'all_agents'
-                    OR v.access->'agents' @> jsonb_build_array($1::uuid))))
-        ORDER BY v.agent_id IS NULL, v.name
+        ORDER BY v.agent_id IS NULL, v.personal, v.name
         "#,
         agent.0,
         turn,

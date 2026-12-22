@@ -1,6 +1,7 @@
 import { CircleAlert, Plus, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Account } from './Account'
+import { Personal } from './api'
 import { Mark } from './Mark'
 import type { Catalog, Connection, Manifest } from './model'
 import { Setup } from './Setup'
@@ -12,6 +13,7 @@ export function Sheet({
   connections,
   all,
   focus,
+  onShared,
   onClose,
 }: {
   catalog: Catalog
@@ -19,8 +21,11 @@ export function Sheet({
   connections: Connection[]
   all: Connection[]
   focus: string | undefined
+  /** An administrator added one for everyone from their own page. */
+  onShared: (connection: Connection) => void
   onClose: () => void
 }) {
+  const personal = useContext(Personal)
   const ref = useRef<HTMLDialogElement>(null)
   const [expanded, setExpanded] = useState<string | null>(
     focus ?? (connections.length === 1 ? (connections[0]?.id ?? null) : null),
@@ -33,6 +38,7 @@ export function Sheet({
     if (dialog && !dialog.open) dialog.showModal()
   }, [])
   const done = (saved: Connection | null) => {
+    if (saved && personal && !saved.personal) return onShared(saved)
     setAdding(null)
     if (saved) setExpanded(saved.id)
   }

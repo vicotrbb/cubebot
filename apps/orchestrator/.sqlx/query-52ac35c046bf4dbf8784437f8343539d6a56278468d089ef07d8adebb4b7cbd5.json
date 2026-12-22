@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE mcp_servers\n            SET problem = $2, refresh_after = CASE WHEN $3 THEN clock_timestamp()\n                + LEAST(interval '1 hour', GREATEST(interval '1 minute', clock_timestamp() - expires_at)) END\n            WHERE id = $1 AND oauth_credential = $4\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "52ac35c046bf4dbf8784437f8343539d6a56278468d089ef07d8adebb4b7cbd5"
+}

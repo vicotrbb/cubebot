@@ -1,7 +1,7 @@
 //! Native connections (docs/adr/identity.md#native-connectors). Their tools run here, in the
 //! agent's own process and never as the tool user, with a short-lived credential this runtime
-//! fetches and renews itself. The model never sees a credential: every result is struck of it,
-//! a connection offers only the tools its permission level allows, and its sends and destructive
+//! asks the orchestrator for at every use. The model never sees a credential: every result is struck
+//! of it, a connection offers only the tools its permission level allows, and its sends and destructive
 //! tools wait for a person unless it runs freely (docs/adr/identity.md#a-person-approves-sends-and-deletes).
 use crate::{
     control::MemoryClient,
@@ -15,7 +15,7 @@ use cubebot_protocol::{
     terminal::Outcome,
 };
 use serde_json::{Value, json};
-use std::{collections::HashMap, sync::Mutex, time::Duration};
+use std::{sync::Mutex, time::Duration};
 use tokio::io::AsyncReadExt;
 use uuid::Uuid;
 
@@ -25,8 +25,6 @@ pub const PUSH: &str = "git_push";
 const ASKED: &str = "A person was asked to approve this call; it has not run. End this turn now with a short note; a new message tells you when they approve or decline.";
 /// The most tools one search loads.
 const FOUND: usize = 12;
-/// A credential this close to expiry is fetched again.
-const RENEW_WITHIN: i64 = 90;
 /// A vendor call that takes longer is reported as not answered.
 const CALL_LIMIT: Duration = Duration::from_secs(120);
 const FOLDER: &str = "downloads";
@@ -67,8 +65,6 @@ pub struct Connections {
     /// The turn a call that waits for a person belongs to; none for an app's calls, which cannot ask.
     turn: Option<Uuid>,
     offered: Vec<Offered>,
-    /// Fetched credentials for this turn; a revoked grant takes effect at the next turn's fetch.
-    held: Mutex<HashMap<Uuid, (Credential, Option<i64>)>>,
     on_demand: Mutex<Vec<cubebot_providers::Tool>>,
 }
 
@@ -95,7 +91,6 @@ impl Connections {
             client,
             turn: None,
             offered,
-            held: Mutex::default(),
             on_demand: Mutex::default(),
         }
     }
@@ -508,47 +503,18 @@ impl Connections {
             .map_err(|_| format!("The {slug} connection has no token for git."))
     }
 
-    #[cfg(test)]
-    pub(crate) fn holding(self, credential: Credential) -> Self {
-        for offered in &self.offered {
-            let held = (credential.clone(), None);
-            self.held
-                .lock()
-                .unwrap()
-                .insert(offered.connection.id, held);
-        }
-        self
-    }
-
-    /// The connection's credential, fetched once a turn and again before it expires.
+    /// The connection's credential, asked for at every use: the orchestrator checks the grant each
+    /// time, so a withdrawn one stops here, under a running turn and a background git alike.
     async fn credential(&self, connection: &Connection) -> Result<Credential, &'static str> {
-        let now = now();
-        let held = self
-            .held
-            .lock()
-            .map_err(|_| "credential cache poisoned")?
-            .get(&connection.id)
-            .cloned();
-        let current = |(_, expires): &(Credential, Option<i64>)| {
-            expires.is_none_or(|at| at - now > RENEW_WITHIN)
-        };
-        if let Some((credential, _)) = held.filter(current) {
-            return Ok(credential);
-        }
         let client = self.client.as_ref().ok_or("no orchestrator to ask")?;
         let answer = client.connection_credential(connection.id).await;
         let fetched = match answer {
             Ok(Ok(fetched)) => fetched,
             Ok(Err(404)) => return Err("this agent may no longer use it"),
-            Ok(Err(_)) => return Err("it needs an administrator to sign in again"),
+            Ok(Err(_)) => return Err("whoever connected it needs to sign in again"),
             Err(_) => return Err("the orchestrator could not be reached"),
         };
-        let credential: Credential = serde_json::from_value(fetched.credential)
-            .map_err(|_| "its credential is not usable")?;
-        if let Ok(mut held) = self.held.lock() {
-            held.insert(connection.id, (credential.clone(), fetched.expires_at));
-        }
-        Ok(credential)
+        serde_json::from_value(fetched.credential).map_err(|_| "its credential is not usable")
     }
 }
 
@@ -711,12 +677,6 @@ fn failed(output: String) -> Outcome {
         code: Some(1),
         output,
     }
-}
-
-fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs() as i64)
 }
 
 #[cfg(test)]

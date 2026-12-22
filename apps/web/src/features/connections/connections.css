@@ -516,13 +516,6 @@ dialog.sheet::backdrop {
   justify-content: space-between;
   gap: 12px;
 }
-.account__paused {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0;
-}
 .account__agents {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
@@ -672,4 +665,50 @@ dialog.sheet::backdrop {
   .account__chevron {
     transition: none;
   }
+}
+.yours {
+  display: grid;
+  gap: 20px;
+}
+.yours__shared {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+.yours__shared .entry:hover {
+  background: none;
+}
+.audience,
+.my-agents {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.audience legend,
+.my-agents legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.audience__about {
+  display: block;
+}
+.my-agents .notice {
+  margin: 0;
+}
+.my-agents__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 6px 14px;
+}
+.my-agents__stopped {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }

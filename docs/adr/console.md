@@ -66,13 +66,13 @@ This decision does not select threading, a component library or a fixed pixel la
 
 ## A lean frame with one settings area
 
-Accepted 2026-12-21. The user asked for a complete redesign of the console that is lean, clean and simple, with no new features and with agents still drawn as cubes.
+Accepted 2026-12-21. Amended 2026-12-22: everyone's own things come first, and shared ones say so ([Personal connections, MCP servers and vault items](identity.md#personal-connections-mcp-servers-and-vault-items)). The user asked for a complete redesign of the console that is lean, clean and simple, with no new features and with agents still drawn as cubes.
 
 **Decision.** The console has one frame: a sidebar that folds to a rail, a top bar with a breadcrumb, search, New and the account menu, and one full-width page. Color is a signal, not decoration.
 
 *Chosen here:*
 
-- **One Settings area.** Settings holds a person's own pages (Profile at `/you`, Your connections at `/connections`) and the installation's (`/platform/*`) in one grouped menu: You, Access, Agents and System. Each role sees only the pages it can use. URLs did not change, except that `/platform` now opens `/you`.
+- **One Settings area.** Settings holds a person's own pages (Profile at `/you`, Your connections at `/connections`) and the installation's (`/platform/*`) in one grouped menu: You, Shared with everyone, Access, Agents and System. Each role sees only the pages it can use. Your connections has tabs for accounts, MCP servers and the vault, for administrators too; what they share is under Shared accounts, Shared MCP servers and Shared vault. URLs did not change, except that `/platform` now opens `/you`.
 - **Orange means something is happening.** It marks an agent at work, unread items, something waiting for the person, a switch that is on, and today or now. Primary buttons, focus and selection are ink. Danger is crimson and warnings are yellow, so neither reads as the signal.
 - **Home puts people first.** Agents waiting for the person come first, then those working, then the rest.
 - **Geist and Geist Mono** replace Rubik in the console, self-hosted under the Open Font License. The public site keeps Rubik and its own look.

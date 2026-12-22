@@ -108,7 +108,23 @@ static HTTP: LazyLock<reqwest::Client> =
 static PUBLIC_HTTP: LazyLock<reqwest::Client> =
     LazyLock::new(|| builder(true).build().unwrap_or_default());
 
-const PRIVATE: &str = "that address is private; only an administrator's connection may reach it";
+const PRIVATE: &str =
+    "that address is private; only a connection shared with everyone may reach it";
+
+/// A client for an address a person chose, such as their MCP server's sign-in: names that resolve
+/// to a private address are refused, and redirects are not followed. Names only: check a literal
+/// address with [`private_literal`].
+pub fn public_http() -> reqwest::Client {
+    PUBLIC_HTTP.clone()
+}
+
+/// The URL names a private address literally, which no resolver sees.
+pub fn private_literal(url: &Url) -> bool {
+    url.host_str()
+        .map(|host| host.trim_start_matches('[').trim_end_matches(']'))
+        .and_then(|host| host.parse::<IpAddr>().ok())
+        .is_some_and(|ip| !public(ip))
+}
 
 fn public(ip: IpAddr) -> bool {
     match ip {
@@ -118,8 +134,12 @@ fn public(ip: IpAddr) -> bool {
 }
 
 fn public_v4(ip: Ipv4Addr) -> bool {
-    let [a, b, ..] = ip.octets();
-    let reserved = a == 0 || a >= 240 || (a == 100 && (64..128).contains(&b));
+    let [a, b, c, _] = ip.octets();
+    let reserved = a == 0
+        || a >= 240
+        || (a == 100 && (64..128).contains(&b))
+        || (a == 198 && (18..20).contains(&b))
+        || (a, b, c) == (192, 0, 0);
     !(reserved
         || ip.is_private()
         || ip.is_loopback()
@@ -129,7 +149,18 @@ fn public_v4(ip: Ipv4Addr) -> bool {
 }
 
 fn public_v6(ip: Ipv6Addr) -> bool {
-    !(ip.is_loopback()
+    // NAT64, 6to4, Teredo and the old IPv4-compatible form carry an IPv4 address that a gateway
+    // would reach; fec0::/10 is the old site-local range.
+    let carries_v4 = matches!(
+        ip.segments(),
+        [0x64, 0xff9b, ..]
+            | [0x2002, ..]
+            | [0x2001, 0, ..]
+            | [0xfec0..=0xfeff, ..]
+            | [0, 0, 0, 0, 0, 0, ..]
+    );
+    !(carries_v4
+        || ip.is_loopback()
         || ip.is_unspecified()
         || ip.is_multicast()
         || ip.is_unique_local()
@@ -261,11 +292,7 @@ impl Context {
 
     pub fn url(&self, url: &str) -> Result<Url, Error> {
         let parsed = Url::parse(url).map_err(|_| Error::Invalid("not a valid address".into()))?;
-        let literal = parsed
-            .host_str()
-            .map(|host| host.trim_start_matches('[').trim_end_matches(']'))
-            .and_then(|host| host.parse::<IpAddr>().ok());
-        if self.public && literal.is_some_and(|ip| !public(ip)) {
+        if self.public && private_literal(&parsed) {
             return Err(Error::Invalid(PRIVATE.into()));
         }
         let Some(origin) = self.origin.as_ref() else {
@@ -525,6 +552,13 @@ mod tests {
             "http://[::1]/",
             "http://[::ffff:192.168.1.1]/",
             "http://100.64.0.1/",
+            "http://[64:ff9b::a00:1]/",
+            "http://[2002:a00:1::]/",
+            "http://[::10.0.0.1]/",
+            "http://[2001:0:a00:1::]/",
+            "http://[fec0::1]/",
+            "http://198.18.0.1/",
+            "http://192.0.0.1/",
         ] {
             assert_eq!(cx.url(url), Err(Error::Invalid(PRIVATE.into())), "{url}");
         }

@@ -296,6 +296,7 @@ fn refused(status: StatusCode, message: &str) -> Response<Body> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::control::MemoryClient;
     use cubebot_connectors::Credential;
     use cubebot_protocol::runtime::Connection;
 
@@ -385,6 +386,28 @@ mod tests {
         origin
     }
 
+    /// An orchestrator that hands out one token until the grant is `withdrawn`.
+    async fn orchestrator(withdrawn: Arc<std::sync::atomic::AtomicBool>) -> MemoryClient {
+        use axum::{Json, Router, routing::get};
+        let credential = move || async move {
+            if withdrawn.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(axum::http::StatusCode::NOT_FOUND);
+            }
+            let credential = Credential::Token {
+                token: "ghs_secret".into(),
+            };
+            Ok(Json(
+                serde_json::json!({"credential": credential, "expires_at": null}),
+            ))
+        };
+        let path = "/api/runtime/connections/{id}/credential";
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let router = Router::new().route(path, get(credential));
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        MemoryClient::at(&origin)
+    }
+
     fn github(level: &str) -> Connection {
         Connection {
             id: uuid::Uuid::new_v4(),
@@ -454,10 +477,9 @@ mod tests {
     #[tokio::test]
     async fn the_connection_token_is_added_and_a_push_needs_the_send_level() {
         let (git, config, client) = started().await;
-        let credential = Credential::Token {
-            token: "ghs_secret".into(),
-        };
-        let full = Connections::new(None, &[github("full")]).holding(credential.clone());
+        let withdrawn = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let client_of = orchestrator(withdrawn.clone()).await;
+        let full = Connections::new(Some(client_of.clone()), &[github("full")]);
         let committer = Committer {
             name: "Ada".into(),
             email: "ada@cubebot.lan".into(),
@@ -482,7 +504,7 @@ mod tests {
             text.contains("Basic eC1hY2Nlc3MtdG9rZW46Z2hzX3NlY3JldA=="),
             "{text}"
         );
-        let write = Connections::new(None, &[github("write")]).holding(credential);
+        let write = Connections::new(Some(client_of), &[github("write")]);
         git.turn(write, Some(&committer));
         let answer = client.post(&push).send().await.unwrap();
         assert_eq!(answer.status(), 403, "write level offers no push_files");
@@ -499,6 +521,11 @@ mod tests {
             text.contains("Basic "),
             "a fetch still uses the read credential: {text}"
         );
+        // Withdrawn after the turn: a git left running gets nothing more.
+        withdrawn.store(true, std::sync::atomic::Ordering::SeqCst);
+        let answer = client.post(&fetch).send().await.unwrap();
+        assert_eq!(answer.status(), 403);
+        assert!(answer.text().await.unwrap().contains("no longer use it"));
         std::fs::remove_dir_all(config.parent().unwrap()).unwrap();
     }
 
@@ -507,10 +534,8 @@ mod tests {
         let (git, config, client) = started().await;
         let mut asking = github("full");
         asking.free = false;
-        let credential = Credential::Token {
-            token: "ghs_secret".into(),
-        };
-        git.turn(Connections::new(None, &[asking]).holding(credential), None);
+        let orchestrator = orchestrator(Arc::default()).await;
+        git.turn(Connections::new(Some(orchestrator), &[asking]), None);
         let push = format!("{}acme/api/git-receive-pack", git.base);
         let answer = client
             .post(&push)

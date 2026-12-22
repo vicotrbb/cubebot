@@ -16,7 +16,8 @@ pub enum Role {
     Administrator,
     /// Reads everything and changes nothing.
     Auditor,
-    /// Creates and shares their own agents, rooms, teams and connections, as the policy allows.
+    /// Creates and shares their own agents, rooms and teams and connects their own accounts and MCP
+    /// servers, as the policy allows, and keeps their own vault items.
     Member,
     /// Uses only what is shared with them.
     Guest,
@@ -60,6 +61,7 @@ pub struct Policy {
     pub members_create_agents: bool,
     pub members_create_rooms: bool,
     pub members_create_teams: bool,
+    /// Their own accounts and MCP servers.
     pub members_create_connections: bool,
     /// Members may add their own AI provider keys and plans for their own agents.
     pub members_bring_providers: bool,

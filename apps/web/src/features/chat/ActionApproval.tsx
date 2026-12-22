@@ -10,6 +10,7 @@ import {
 import { useState } from 'react'
 import { api, ApiError, type Turn } from '../../api/client'
 import type { AgentSummary } from '../../api/types'
+import { useSession } from '../../app/queries'
 import { Alert } from '../../components/primitives'
 import { DeclineForm } from '../agent/CreationRequests'
 
@@ -31,7 +32,7 @@ export const isActionAsk = (tool: Tool) =>
 function refusal(card: boolean, status: number) {
   if (status === 403)
     return card
-      ? "Only someone who may control this agent's desktop can settle this; an installation card needs an administrator."
+      ? "Only someone who may control this agent's desktop can settle this; a shared card needs an administrator, and someone’s own card needs them."
       : 'Only someone who may message this agent can settle this.'
   if (status === 404)
     return card
@@ -80,6 +81,7 @@ export function ActionApproval({
   const [reason, setReason] = useState(tool.approval_note ?? '')
   const [error, setError] = useState('')
   const card = cardOf(tool)
+  const settles = useMaySettle(card, canSettle)
   const action = tool.action
   if (!tool.request || !isActionAsk(tool)) return null
   const request = tool.request
@@ -92,7 +94,7 @@ export function ActionApproval({
     setState('pending')
     setError(refusal(!!card, response.status))
   }
-  const asking = state === 'pending' && canSettle
+  const asking = state === 'pending' && settles
   const panel = `action-${tool.id}`
   return (
     <div
@@ -117,7 +119,7 @@ export function ActionApproval({
             onApprove={() => void settle(false)}
           />
         ) : (
-          <StateMark state={state} card={card} />
+          <StateMark state={state} card={card} canSettle={canSettle} />
         )}
       </div>
       <Explained name={agent.name} card={card} action={action} />
@@ -146,6 +148,12 @@ export function ActionApproval({
       )}
     </div>
   )
+}
+
+/** Only the owner of a personal card settles a payment with it. */
+function useMaySettle(card: Card | null | undefined, canSettle: boolean) {
+  const me = useSession().data?.id
+  return canSettle && (!card?.owner || card.owner === me)
 }
 
 function Decide({
@@ -249,9 +257,12 @@ function Explained({
           ({card.brand} ending {card.last4})
         </span>
       )}
-      . Approving lets it fill this card on {card.domain} for the next 15
-      minutes. The amount is what {name} read on the page; check it there before
-      you approve.
+      .{' '}
+      {card.owner
+        ? `Approving lets it make this payment on ${card.domain} in the next 15 minutes; another amount asks again.`
+        : `Approving lets it fill this card on ${card.domain} for the next 15 minutes.`}{' '}
+      The amount is what {name} read on the page; check it there before you
+      approve.
     </p>
   )
 }
@@ -290,9 +301,11 @@ function What({ action }: { action: Action }) {
 function StateMark({
   state,
   card,
+  canSettle,
 }: {
   state: State
   card: Card | null | undefined
+  canSettle: boolean
 }) {
   if (state === 'settling')
     return (
@@ -315,7 +328,9 @@ function StateMark({
     )
   return (
     <span className="ask__state" data-state="pending">
-      Waiting for a person
+      {card?.owner && canSettle
+        ? 'Waiting for the card’s owner'
+        : 'Waiting for a person'}
     </span>
   )
 }

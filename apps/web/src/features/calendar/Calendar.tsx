@@ -190,7 +190,6 @@ function CalendarPage({
               <Sources
                 sources={sources}
                 agents={agents.data ?? []}
-                administrator={Boolean(session.data?.administrator)}
                 hidden={hidden}
                 onToggle={toggle}
                 paint={(id) => paints.get(id) ?? 'var(--ink-faint)'}
@@ -208,7 +207,6 @@ function CalendarPage({
           <Notices
             calendar={calendar}
             noCalendars={noCalendars && !pane.shown}
-            administrator={Boolean(session.data?.administrator)}
           />
           {view === 'month' ? (
             <>
@@ -355,11 +353,9 @@ function newSlot(date: string, now: { day: string; minute: number }): Slot {
 function Notices({
   calendar,
   noCalendars,
-  administrator,
 }: {
   calendar: ReturnType<typeof useCalendar>
   noCalendars: boolean
-  administrator: boolean
 }) {
   return (
     <>
@@ -380,7 +376,7 @@ function Notices({
       )}
       {noCalendars && (
         <div className="notice calendar__notice">
-          <NoCalendars administrator={administrator} />
+          <NoCalendars />
         </div>
       )}
     </>

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import type { VaultItem } from '../../api/client'
 import type { components } from '../../api/schema'
-import type { AgentSummary } from '../../api/types'
+import type { AgentSummary, Schemas } from '../../api/types'
+import { useSession } from '../../app/queries'
 import { agentVault, fillItem } from './ItemForm'
+
+type Item = Schemas['AgentVaultItem']
 
 export function FillPicker({
   agent,
@@ -11,17 +13,26 @@ export function FillPicker({
   agent: AgentSummary
   holding: boolean
 }) {
-  const [items, setItems] = useState<VaultItem[]>([])
+  const me = useSession().data?.id
+  const [items, setItems] = useState<Item[]>([])
   const [choice, setChoice] = useState('')
   const [status, setStatus] = useState('')
   useEffect(() => {
     void agentVault(agent.id)
       // A secret with a site goes to that site through apps and is never typed.
       .then((items) =>
-        setItems(items.filter((item) => item.kind !== 'secret' || !item.site)),
+        setItems(
+          items.filter(
+            (item) =>
+              item.enabled &&
+              // Someone else's own item is typed by the agent, never by another person.
+              (!item.personal || item.owner === me) &&
+              (item.kind !== 'secret' || !item.site),
+          ),
+        ),
       )
       .catch(() => setItems([]))
-  }, [agent.id])
+  }, [agent.id, me])
   if (!holding || items.length === 0) return null
   async function fill() {
     const [item, field] = choice.split(':') as [string, FillField]
@@ -66,7 +77,7 @@ export function FillPicker({
 
 type FillField = components['schemas']['VaultField']
 
-const FIELDS: Record<VaultItem['kind'], [FillField, string][]> = {
+const FIELDS: Record<Item['kind'], [FillField, string][]> = {
   login: [
     ['username', 'username'],
     ['secret', 'password'],

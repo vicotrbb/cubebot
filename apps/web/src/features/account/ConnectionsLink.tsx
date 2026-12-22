@@ -1,27 +1,17 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
-import { useSession } from '../../app/queries'
 
-/** Where someone connects their own accounts; administrators connect for everyone instead. */
+/** From the profile to the person's own accounts, MCP servers and vault. */
 export function ConnectionsLink() {
-  const session = useSession()
-  const administrator = session.data?.administrator === true
   return (
     <section className="profile__section" aria-labelledby="your-connections">
       <div className="profile__text">
-        <h3 id="your-connections">
-          {administrator ? 'Installation connections' : 'Your connections'}
-        </h3>
+        <h3 id="your-connections">Your connections</h3>
         <p className="faint small">
-          {administrator
-            ? 'As an administrator, the accounts you connect serve the whole installation.'
-            : 'Your own accounts, such as GitHub or Google, for the agents you manage.'}
+          Your own accounts, MCP servers and vault, for the agents you manage.
         </p>
       </div>
-      <Link
-        to={administrator ? '/platform/connections' : '/connections'}
-        className="btn btn--sm"
-      >
+      <Link to="/connections" className="btn btn--sm">
         Open <ArrowRight />
       </Link>
     </section>

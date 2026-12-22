@@ -145,6 +145,11 @@ async fn a_send_runs_once_and_only_after_a_person_approves_that_exact_call() {
     .fetch_one(&f.pool)
     .await
     .unwrap();
+    // Why someone declined their own account's action is between them and the agent.
+    sqlx::query("UPDATE connections SET personal = true, access = '{\"mode\":\"explicit_grants\",\"agents\":[]}'")
+        .execute(&f.pool)
+        .await
+        .unwrap();
     work.settle_action(
         admin.id,
         AgentId(agent),
@@ -158,6 +163,9 @@ async fn a_send_runs_once_and_only_after_a_person_approves_that_exact_call() {
         message.contains("declined your gmail-work__gmail_send call: Eve is not a customer"),
         "{message}"
     );
+    let told = "SELECT count(*) FROM audit_log WHERE detail::text LIKE '%not a customer%'";
+    let told: i64 = sqlx::query_scalar(told).fetch_one(&f.pool).await.unwrap();
+    assert_eq!(told, 0);
     let audited: Vec<String> = sqlx::query_scalar!(
         r#"SELECT kind AS "kind!" FROM audit_log WHERE resource_id=$1 ORDER BY sequence"#,
         connection,

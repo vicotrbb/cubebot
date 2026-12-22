@@ -23,15 +23,21 @@ const KINDS = [
   { id: 'agent', label: 'Agents' },
   { id: 'room', label: 'Rooms' },
   { id: 'team', label: 'Teams' },
-  { id: 'connection', label: 'Connections' },
+  { id: 'connection', label: 'Accounts' },
+  { id: 'mcp_server', label: 'MCP servers' },
+  { id: 'vault_item', label: 'Vault items' },
 ] as const
 
 const KIND: Record<string, string> = {
   agent: 'Agent',
   room: 'Room',
   team: 'Team',
-  connection: 'Connection',
+  connection: 'Account',
+  mcp_server: 'MCP server',
+  vault_item: 'Vault item',
 }
+
+const OWNED: Record<string, true> = { agent: true, room: true, team: true }
 
 export function PlatformOwnership() {
   const inventory = useQuery({
@@ -42,13 +48,20 @@ export function PlatformOwnership() {
   const viewer = useViewer()
   const action = useAdminAction(['inventory', 'accounts'])
   const items = inventory.data ?? []
-  const orphans = items.filter((item) => !item.owner_active)
+  // Something personal cannot change hands: it stopped with its owner.
+  const orphans = items.filter(
+    (item) => !item.owner_active && item.kind in OWNED,
+  )
   const give = viewer.writer ? (accounts.data ?? []) : null
   return (
     <div className="ownership">
       <p className="platform__lead">
-        Every agent, room, team and connection, and the person in charge of it.
-        An owner decides who else can reach what they own.
+        Every agent, room, team, account, MCP server and vault item, and the
+        person in charge of it. Something personal shows only its name, type and
+        owner
+        {viewer.writer
+          ? '; you can take it from an agent or delete it, but never use it.'
+          : '.'}
       </p>
       <Alert>{action.error}</Alert>
       <Status>{action.notice}</Status>
@@ -134,8 +147,8 @@ function AllItems({
       </div>
       {items.length === 0 ? (
         <Empty title="Nobody owns anything yet.">
-          Agents, rooms, teams and personal connections appear here as people
-          create them.
+          Agents, rooms, teams and what people connect appear here as they add
+          them.
         </Empty>
       ) : (
         <Inventory items={shown} give={give} action={action} />
@@ -177,9 +190,7 @@ function Inventory({
             <td>{item.name}</td>
             <td>
               {KIND[item.kind] ?? item.kind}
-              {item.connector && (
-                <span className="faint"> · {item.connector}</span>
-              )}
+              {item.sort && <span className="faint"> · {item.sort}</span>}
             </td>
             <td>
               {item.owner_login}
@@ -189,7 +200,9 @@ function Inventory({
                 </span>
               )}
             </td>
-            <td className="tabular">{shared(item)}</td>
+            <td className="tabular">
+              <Shared item={item} action={give && action} />
+            </td>
             {give && (
               <td>
                 <GiveTo item={item} people={give} action={action} />
@@ -202,12 +215,47 @@ function Inventory({
   )
 }
 
-function shared(item: Item) {
-  if (item.kind === 'connection' && !item.personal) return 'Installation'
-  if (item.personal)
-    return `${item.shares} ${item.shares === 1 ? 'agent' : 'agents'}`
-  if (item.shares === 0) return <span className="faint">Not shared</span>
-  return `${item.shares} ${item.shares === 1 ? 'grant' : 'grants'}`
+const WITHDRAW: Record<
+  string,
+  (item: string, agent: string) => Promise<unknown>
+> = {
+  connection: admin.withdrawConnection,
+  mcp_server: admin.withdrawMcpServer,
+  vault_item: admin.withdrawVaultItem,
+}
+
+function Shared({ item, action }: { item: Item; action: Action | null }) {
+  if (!(item.kind in OWNED) && !item.personal) return 'Everyone'
+  if (!item.personal) {
+    if (item.shares === 0) return <span className="faint">Not shared</span>
+    return `${item.shares} ${item.shares === 1 ? 'grant' : 'grants'}`
+  }
+  if (item.agents.length === 0) return <span className="faint">No agents</span>
+  return (
+    <ul className="ownership__agents">
+      {item.agents.map((agent) => (
+        <li key={agent.id}>
+          {agent.name}
+          {action && (
+            <button
+              type="button"
+              className="link-btn small"
+              aria-label={`Take ${item.owner_login}’s ${item.name} from ${agent.name}`}
+              disabled={action.busy}
+              onClick={() =>
+                void action.run(
+                  async () => WITHDRAW[item.kind]?.(item.id, agent.id),
+                  `${agent.name} no longer uses ${item.owner_login}’s ${item.name}.`,
+                )
+              }
+            >
+              Take away
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 function GiveTo({
@@ -219,7 +267,7 @@ function GiveTo({
   people: Account[]
   action: Action
 }) {
-  if (item.kind === 'connection')
+  if (!(item.kind in OWNED))
     return item.personal ? (
       <TakeAway item={item} action={action} />
     ) : (
@@ -253,17 +301,23 @@ function GiveTo({
   )
 }
 
-/** A personal connection holds its owner's own credentials: it cannot change hands, only go. */
+const REMOVE: Record<string, (item: string) => Promise<unknown>> = {
+  connection: admin.removeConnection,
+  mcp_server: admin.removeMcpServer,
+  vault_item: admin.removeVaultItem,
+}
+
+/** Something personal holds its owner's own credentials: it cannot change hands, only go. */
 function TakeAway({ item, action }: { item: Item; action: Action }) {
   const remove = async () => {
     const yes = await confirmAction({
       title: `Delete ${item.owner_login}’s ${item.name}?`,
-      body: 'Their agents lose its tools from their next call. To stop one agent only, switch it off on that agent’s Connections tab.',
+      body: 'Every agent they gave it to loses it. To stop one agent only, take it away from that agent instead.',
       action: 'Delete',
     })
     if (yes)
       await action.run(
-        () => admin.removeConnection(item.id),
+        async () => REMOVE[item.kind]?.(item.id),
         `${item.name} is deleted.`,
       )
   }
