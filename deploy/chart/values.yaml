@@ -15,7 +15,7 @@ publicOrigin: ''
 # The cluster's DNS domain; sandboxes reach the orchestrator at
 # orchestrator-control.<namespace>.svc.<clusterDomain>.
 clusterDomain: cluster.local
-# Shown across the console until an administrator renames it under Platform › General.
+# Shown across the console until an administrator renames it under Settings › General.
 installationName: ''
 
 # The first administrator, created when the orchestrator starts and only while the installation
@@ -72,7 +72,7 @@ storage:
   size: 10Gi
   storageClass: ''
   # Bytes; empty keeps 10 GiB. The orchestrator never applies more than 90% of the volume, and
-  # an administrator may change it under Platform › General.
+  # an administrator may change it under Settings › General.
   quotaBytes: ''
 
 # Hard ceilings on one agent response and on a request's run (the response and all work
@@ -89,7 +89,7 @@ ceilings:
 
 uploads:
   # The largest file one upload may store, in bytes (25 MiB); empty means no limit. An
-  # administrator may change it under Platform › General.
+  # administrator may change it under Settings › General.
   maxBytes: 26214400
 
 sandbox:
@@ -131,7 +131,7 @@ credentials:
   existingSecret: ''
 
 # Backups to an S3-compatible bucket (deploy/README.md). Each value set here shows read-only under
-# Platform › Backup; one left empty an administrator may set there.
+# Settings › Backup; one left empty an administrator may set there.
 backup:
   # The S3 API address, such as http://minio.storage:9000; AWS S3 in region when empty.
   endpoint: ''
@@ -140,7 +140,7 @@ backup:
   bucket: ''
   # A Secret in this namespace with access-key-id and secret-access-key keys.
   existingSecret: ''
-  # daily (the default) or off; Platform › Backup can always start one.
+  # daily (the default) or off; Settings › Backup can always start one.
   schedule: ''
   # Newest backup of each of the newest days and weeks kept; 7 and 4 when empty.
   keepDaily: ''

@@ -616,7 +616,7 @@ export const releases = [
     date: '2026-11-06',
     title: 'Native connections',
     items: [
-      'Platform › Connections and each agent’s connected accounts',
+      'Settings › Connections and each agent’s connected accounts',
       'Email, Google, Microsoft 365, CalDAV and CardDAV, GitHub, Notion, Slack, Telegram and a generic HTTP API',
       'Read, Read and write, and Full permission levels',
       'Account events start routines',

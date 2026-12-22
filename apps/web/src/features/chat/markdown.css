@@ -42,16 +42,16 @@
   margin-top: 0;
 }
 .md a {
-  color: var(--orange-base);
+  color: var(--accent-base);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 :root[data-theme='dark'] .md a {
-  color: var(--orange-top);
+  color: var(--accent-top);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .md a {
-    color: var(--orange-top);
+    color: var(--accent-top);
   }
 }
 .md ul,

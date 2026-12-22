@@ -1,7 +1,6 @@
 .vault-page {
   display: grid;
   gap: 14px;
-  max-width: 1100px;
 }
 .vault-page__head {
   display: flex;
@@ -84,12 +83,12 @@
 }
 .vault-import__drop:hover,
 .vault-import__drop:focus-within {
-  border-color: var(--orange);
-  background: var(--orange-wash);
-  color: var(--orange-text);
+  border-color: var(--ink);
+  background: var(--hover);
+  color: var(--ink);
 }
 .vault-import__drop:focus-within {
-  outline: 2px solid var(--orange);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 .vault-import__drop svg {
@@ -128,8 +127,8 @@
   gap: 10px;
   align-items: start;
   margin: 0;
-  background: var(--orange-wash);
-  box-shadow: inset 0 0 0 1px rgb(201 83 15 / 0.22);
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 28%, transparent);
   color: var(--ink);
   line-height: 1.45;
 }
@@ -137,7 +136,7 @@
   width: 18px;
   height: 18px;
   margin-top: 1px;
-  color: var(--orange-text);
+  color: var(--warn);
 }
 .card-detail {
   display: inline-flex;

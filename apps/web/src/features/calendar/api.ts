@@ -42,7 +42,7 @@ export function useWrite() {
 }
 
 const READ_ONLY =
-  'Cubebot may only read this calendar. An administrator can allow changes in Platform › Connections.'
+  'Cubebot may only read this calendar. An administrator can allow changes in Settings › Connections.'
 const STALE =
   'This event changed in its calendar after you opened it, so nothing was saved. Open it again to see the latest.'
 

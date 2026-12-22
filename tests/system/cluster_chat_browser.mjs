@@ -47,9 +47,7 @@ try {
     const input =
       'What word did I ask you to remember? Reply with that word only.'
     await page.getByRole('textbox', { name: 'Send message' }).fill(input)
-    await page
-      .getByRole('button', { name: 'Send message', exact: true })
-      .click()
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
     await page.waitForFunction(
       () =>
         globalThis.document.querySelectorAll(

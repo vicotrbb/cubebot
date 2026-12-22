@@ -10,7 +10,6 @@ import { Alert, Field, Skeleton, Status } from '../components/primitives'
 import { PROVIDER_NAMES } from '../features/platform/models'
 import { SaveBar, Section } from '../features/platform/Section'
 import { ModelField, useModels } from '../features/platform/Providers'
-import { ORCHESTRATOR_AVATAR } from '../features/tasks/orchestrator'
 import '../features/platform/platform.css'
 import '../features/routines/routines.css'
 
@@ -97,15 +96,7 @@ function Form({ saved }: { saved: Settings }) {
     >
       <Section
         title="What it thinks with"
-        description={
-          <div className="task-settings__hello">
-            <Cube avatar={ORCHESTRATOR_AVATAR} size={30} />
-            <p>
-              The orchestrator takes every task people hand over: it names it,
-              picks the agents, gives each their part and reads what comes back.
-            </p>
-          </div>
-        }
+        description="The orchestrator takes every task people hand over: it names it, picks the agents, gives each their part and reads what comes back."
       >
         <CardSelect
           label="What it thinks with"

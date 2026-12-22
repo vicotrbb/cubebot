@@ -1,6 +1,6 @@
 ---
 name: Cubebot
-description: Painted wooden blocks on a warm desk. A 3D orange cube with eyes is the agent; the site explains the product by stacking more blocks, and the console is the same desk cleared for work.
+description: Painted wooden blocks on a warm desk. A 3D orange cube with eyes is the agent; the site explains the product by stacking more blocks, and the console is a quiet neutral plane where only live things have colour.
 colors:
   desk: '#f6efe4'
   desk-deep: '#efe3d1'
@@ -18,42 +18,46 @@ colors:
   sage-deep: '#6f8f7a'
   paper: '#fffdf9'
   paper-deep: '#e8e1d4'
-  # Console (apps/web): the desk world in its Operate register. Light values
-  # from src/styles/tokens.css :root; -dark variants from its dark theme block.
-  console-ground: '#f6efe4'
-  console-sidebar: '#efe3d1'
-  console-surface: '#fffdf9'
+  # Console (apps/web/src/styles/tokens.css): light values from :root, -dark from its dark theme.
+  # --sidebar and --surface equal --ground; --code-bg equals --inset (light) or --ground (dark).
+  console-ground: '#fcfcfc'
   console-raised: '#ffffff'
-  console-inset: '#f3ebdf'
-  console-ink-faint: '#6e6157'
-  console-line: 'rgb(43 36 32 / 0.12)'
-  console-line-strong: 'rgb(43 36 32 / 0.22)'
-  console-orange-wash: '#fde9dc'
-  console-orange-text: '#ad470b'
-  console-danger: '#b8371f'
-  console-danger-wash: '#fbe4df'
-  console-success: '#6f8f7a'
-  console-sleep: '#9bb7a4'
-  console-btn-edge: '#e8e1d4'
-  console-code-bg: '#f3ebdf'
-  console-ground-dark: '#201a16'
-  console-sidebar-dark: '#120e0b'
-  console-surface-dark: '#26201b'
-  console-raised-dark: '#2b2420'
-  console-inset-dark: '#1f1a16'
-  console-ink-dark: '#f3ece2'
-  console-ink-soft-dark: '#cfc3b6'
-  console-ink-faint-dark: '#a3968b'
-  console-line-dark: 'rgb(255 240 225 / 0.1)'
-  console-line-strong-dark: 'rgb(255 240 225 / 0.2)'
-  console-orange-wash-dark: '#3a2416'
-  console-orange-text-dark: '#ff8a3d'
-  console-danger-dark: '#e86a52'
-  console-danger-wash-dark: '#3b1f19'
+  console-inset: '#f3f3f3'
+  console-ink: '#171717'
+  console-ink-soft: '#4a4a4a'
+  console-ink-faint: '#6a6a6a'
+  console-on-paint: '#171717'
+  console-line: 'rgb(23 23 23 / 0.09)'
+  console-line-strong: 'rgb(23 23 23 / 0.16)'
+  console-line-control: 'rgb(23 23 23 / 0.5)'
+  console-hover: 'rgb(23 23 23 / 0.045)'
+  console-current: 'rgb(23 23 23 / 0.07)'
+  console-accent-wash: '#fdeee4'
+  console-accent-text: '#a8440b'
+  console-accent-line: '#d9560c'
+  console-danger: '#bf1f3a'
+  console-danger-wash: '#fce6ea'
+  console-success: '#3d6a50'
+  console-warn: '#7d6000'
+  console-ground-dark: '#000000'
+  console-raised-dark: '#121212'
+  console-inset-dark: '#1b1b1b'
+  console-ink-dark: '#ffffff'
+  console-ink-soft-dark: '#a6a6a6'
+  console-ink-faint-dark: '#858585'
+  console-line-dark: 'rgb(255 255 255 / 0.09)'
+  console-line-strong-dark: 'rgb(255 255 255 / 0.18)'
+  console-line-control-dark: 'rgb(255 255 255 / 0.36)'
+  console-hover-dark: 'rgb(255 255 255 / 0.06)'
+  console-current-dark: 'rgb(255 255 255 / 0.09)'
+  console-accent-top-dark: '#ff9d5c'
+  console-accent-wash-dark: '#26160c'
+  console-accent-text-dark: '#ff8a3d'
+  console-accent-line-dark: '#f97a2c'
+  console-danger-dark: '#ff6b81'
+  console-danger-wash-dark: '#2b1118'
   console-success-dark: '#8fb09c'
-  console-code-bg-dark: '#1a1512'
-  console-sleep-dark: '#7f9a88'
-  console-btn-edge-dark: 'rgb(0 0 0 / 0.4)'
+  console-warn-dark: '#e8c547'
   # Avatar paints beyond the site's four (each a top / face / deep / base block triad)
   sage-base: '#587865'
   paper-top: '#ffffff'
@@ -76,6 +80,22 @@ colors:
   plum-top: '#b6a6cd'
   plum-deep: '#6f5d8f'
   plum-base: '#574872'
+  coral: '#ec8a6e'
+  coral-top: '#f4a68f'
+  coral-deep: '#c4654b'
+  coral-base: '#a24f39'
+  mint: '#93d3b9'
+  mint-top: '#b1e2ce'
+  mint-deep: '#62ad91'
+  mint-base: '#4a8b73'
+  ocean: '#4f7fb8'
+  ocean-top: '#6f9bcc'
+  ocean-deep: '#355f92'
+  ocean-base: '#274a74'
+  charcoal: '#4d4642'
+  charcoal-top: '#675f5a'
+  charcoal-deep: '#35302d'
+  charcoal-base: '#24201e'
 typography:
   display:
     fontFamily: 'Rubik, system-ui, sans-serif'
@@ -119,51 +139,75 @@ typography:
     fontWeight: 700
     lineHeight: 1.25
     letterSpacing: '-0.005em'
-  # Console: fixed rem scale (--t-xs … --t-2xl in tokens.css), weights --w-head / --w-strong / --w-label, no fluid type
+  # Console: fixed rem scale (--t-xs to --t-3xl), weights --w-title / --w-label / --w-strong / --w-head
+  console-title:
+    fontFamily: 'Geist, system-ui, sans-serif'
+    fontSize: '2rem'
+    fontWeight: 300
+    lineHeight: 1.15
+    letterSpacing: '-0.04em'
+  console-title-phone:
+    fontFamily: 'Geist, system-ui, sans-serif'
+    fontSize: '1.625rem'
+    fontWeight: 300
+    lineHeight: 1.15
+    letterSpacing: '-0.04em'
   console-h1:
-    fontFamily: 'Rubik, system-ui, sans-serif'
+    fontFamily: 'Geist, system-ui, sans-serif'
     fontSize: '1.25rem'
-    fontWeight: 700
+    fontWeight: 500
     lineHeight: 1.2
-    letterSpacing: '-0.012em'
+    letterSpacing: '-0.02em'
   console-h2:
-    fontFamily: 'Rubik, system-ui, sans-serif'
+    fontFamily: 'Geist, system-ui, sans-serif'
     fontSize: '1.0625rem'
-    fontWeight: 700
+    fontWeight: 500
     lineHeight: 1.2
-    letterSpacing: '-0.012em'
+    letterSpacing: '-0.02em'
   console-h3:
-    fontFamily: 'Rubik, system-ui, sans-serif'
+    fontFamily: 'Geist, system-ui, sans-serif'
     fontSize: '0.9375rem'
-    fontWeight: 700
+    fontWeight: 500
     lineHeight: 1.2
-    letterSpacing: '-0.012em'
+    letterSpacing: '-0.02em'
   console-message:
-    fontFamily: 'Rubik, system-ui, sans-serif'
+    fontFamily: 'Geist, system-ui, sans-serif'
     fontSize: '0.9375rem'
     fontWeight: 400
     lineHeight: 1.46
     letterSpacing: 'normal'
   console-body:
-    fontFamily: 'Rubik, system-ui, sans-serif'
+    fontFamily: 'Geist, system-ui, sans-serif'
     fontSize: '0.875rem'
     fontWeight: 400
     lineHeight: 1.5
     letterSpacing: 'normal'
   console-label:
-    fontFamily: 'Rubik, system-ui, sans-serif'
+    fontFamily: 'Geist, system-ui, sans-serif'
     fontSize: '0.8125rem'
     fontWeight: 500
     lineHeight: 1.2
     letterSpacing: 'normal'
   console-micro:
-    fontFamily: 'Rubik, system-ui, sans-serif'
+    fontFamily: 'Geist, system-ui, sans-serif'
     fontSize: '0.75rem'
-    fontWeight: 600
+    fontWeight: 500
     lineHeight: 1.4
     letterSpacing: 'normal'
+  console-column:
+    fontFamily: 'Geist, system-ui, sans-serif'
+    fontSize: '0.6875rem'
+    fontWeight: 500
+    lineHeight: 1.5
+    letterSpacing: '0.08em'
+  console-field-touch:
+    fontFamily: 'Geist, system-ui, sans-serif'
+    fontSize: '1rem'
+    fontWeight: 400
+    lineHeight: 1.5
+    letterSpacing: 'normal'
   console-mono:
-    fontFamily: 'ui-monospace, SF Mono, Menlo, Consolas, monospace'
+    fontFamily: 'Geist Mono, ui-monospace, SF Mono, Menlo, Consolas, monospace'
     fontSize: '0.875em'
     fontWeight: 400
     lineHeight: 1.5
@@ -173,11 +217,12 @@ rounded:
   chip: '8px'
   block: '10px'
   face: '0'
-  console-xs: '4px'
-  console-sm: '6px'
-  console-md: '7px'
-  console-lg: '10px'
-  console-xl: '12px'
+  console-track: '2px'
+  console-xs: '5px'
+  console-sm: '8px'
+  console-md: '10px'
+  console-lg: '12px'
+  console-xl: '14px'
   console-pill: '999px'
 spacing:
   chip-gap: '10px'
@@ -188,13 +233,16 @@ spacing:
   section: 'clamp(56px, 9vw, 120px)'
   measure: '62ch'
   container: '1180px'
-  console-sidebar-w: '248px'
-  console-panel-w: '368px'
-  console-header-h: '50px'
+  console-sidebar-w: '240px'
+  console-rail-w: '64px'
+  console-topbar-h: '52px'
+  console-settings-w: '216px'
+  console-panel-w: '400px'
+  console-header-h: '56px'
   console-bottombar-h: '58px'
-  console-page-pad: '20px'
-  console-control-gap: '10px'
-  console-form-gap: '16px'
+  console-control-h: '36px'
+  console-page-pad: '32px'
+  console-form-gap: '20px'
   console-measure: '78ch'
 components:
   button-block:
@@ -347,54 +395,46 @@ components:
     backgroundColor: '{colors.wood}'
     rounded: '3px'
     width: '6px'
-  # Console controls (src/styles/controls.css; shell, profile, chat, broadcast, desktop, agent, platform feature CSS)
+  # Console controls (src/styles/controls.css, features/shell/shell.css, features/home/home.css, features/chat/chat.css)
   console-button:
-    backgroundColor: '{colors.console-raised}'
-    textColor: '{colors.ink}'
+    textColor: '{colors.console-ink}'
     typography: '{typography.console-label}'
     rounded: '{rounded.console-md}'
-    padding: '5px 12px 6px'
-    height: '32px'
+    padding: '0 14px'
+    height: '{spacing.console-control-h}'
   console-button-primary:
-    backgroundColor: '{colors.orange}'
-    textColor: '{colors.ink}'
+    backgroundColor: '{colors.console-ink}'
+    textColor: '{colors.console-ground}'
     typography: '{typography.console-label}'
     rounded: '{rounded.console-md}'
-    padding: '5px 12px 6px'
-    height: '32px'
+    padding: '0 14px'
+    height: '{spacing.console-control-h}'
   console-button-danger:
     backgroundColor: '{colors.console-danger-wash}'
     textColor: '{colors.console-danger}'
     typography: '{typography.console-label}'
     rounded: '{rounded.console-md}'
-    padding: '5px 12px 6px'
-    height: '32px'
+    padding: '0 14px'
+    height: '{spacing.console-control-h}'
   console-button-ghost:
-    textColor: '{colors.ink}'
+    textColor: '{colors.console-ink}'
     typography: '{typography.console-label}'
     rounded: '{rounded.console-md}'
-    padding: '5px 12px 6px'
-    height: '32px'
+    padding: '0 14px'
+    height: '{spacing.console-control-h}'
   console-button-sm:
-    backgroundColor: '{colors.console-raised}'
-    textColor: '{colors.ink}'
+    textColor: '{colors.console-ink}'
     typography: '{typography.console-label}'
     rounded: '{rounded.console-md}'
-    padding: '4px 10px 5px'
-    height: '28px'
-  console-button-icon:
-    backgroundColor: '{colors.console-raised}'
-    textColor: '{colors.ink}'
-    rounded: '{rounded.console-md}'
-    padding: '0'
-    size: '32px'
+    padding: '0 10px'
+    height: '30px'
   console-input:
     backgroundColor: '{colors.console-raised}'
-    textColor: '{colors.ink}'
+    textColor: '{colors.console-ink}'
     typography: '{typography.console-body}'
     rounded: '{rounded.console-md}'
-    padding: '6px 10px'
-    height: '34px'
+    padding: '6px 12px'
+    height: '{spacing.console-control-h}'
   console-switch:
     backgroundColor: '{colors.console-inset}'
     rounded: '{rounded.console-pill}'
@@ -407,19 +447,13 @@ components:
     height: '22px'
   console-chip:
     backgroundColor: '{colors.console-inset}'
-    textColor: '{colors.ink-soft}'
+    textColor: '{colors.console-ink-soft}'
     typography: '{typography.console-micro}'
     rounded: '{rounded.console-xs}'
     padding: '1px 7px 2px'
   console-chip-paint:
     backgroundColor: '{colors.orange}'
-    textColor: '{colors.ink}'
-    typography: '{typography.console-micro}'
-    rounded: '{rounded.console-xs}'
-    padding: '1px 7px 2px'
-  console-chip-sage:
-    backgroundColor: '{colors.sage}'
-    textColor: '{colors.ink}'
+    textColor: '{colors.console-on-paint}'
     typography: '{typography.console-micro}'
     rounded: '{rounded.console-xs}'
     padding: '1px 7px 2px'
@@ -429,126 +463,77 @@ components:
     typography: '{typography.console-micro}'
     rounded: '{rounded.console-xs}'
     padding: '1px 7px 2px'
-  console-sidebar-row:
-    textColor: '{colors.ink-soft}'
-    typography: '{typography.console-body}'
-    rounded: '{rounded.console-sm}'
-    padding: '3px 8px'
-    height: '30px'
-  console-sidebar-row-current:
-    backgroundColor: '{colors.orange}'
-    textColor: '{colors.ink}'
-    typography: '{typography.console-body}'
-    rounded: '{rounded.console-sm}'
-    padding: '3px 8px'
-    height: '30px'
-  console-badge:
-    backgroundColor: '{colors.orange}'
-    textColor: '{colors.ink}'
-    rounded: '9px'
-    padding: '0 5px'
-    height: '18px'
-  console-row-dot:
-    backgroundColor: '{colors.orange}'
-    rounded: '{rounded.console-pill}'
-    size: '8px'
-  console-account-avatar:
-    backgroundColor: '{colors.wood-deep}'
-    textColor: '{colors.ink}'
-    rounded: '{rounded.console-sm}'
-    size: '28px'
-  console-tabs:
-    rounded: '{rounded.console-md}'
-  console-tab:
-    textColor: '{colors.ink-soft}'
-    typography: '{typography.console-label}'
-    rounded: '{rounded.console-sm}'
-    padding: '5px 10px'
-  console-tab-selected:
-    backgroundColor: '{colors.console-raised}'
-    textColor: '{colors.ink}'
-    typography: '{typography.console-label}'
-    rounded: '{rounded.console-sm}'
-    padding: '5px 10px'
-  console-panel:
-    backgroundColor: '{colors.console-ground}'
-    padding: '16px'
-    width: '{spacing.console-panel-w}'
-  console-work-card:
-    backgroundColor: '{colors.console-inset}'
-    textColor: '{colors.ink}'
-    typography: '{typography.console-label}'
-    rounded: '{rounded.console-md}'
-    padding: '6px 10px'
-  console-thread-line:
-    backgroundColor: '{colors.console-raised}'
-    textColor: '{colors.ink}'
-    typography: '{typography.console-label}'
-    rounded: '{rounded.console-md}'
-    padding: '4px 10px 4px 6px'
-  console-broadcast-mark:
-    backgroundColor: '{colors.console-inset}'
-    textColor: '{colors.ink-soft}'
-    rounded: '{rounded.console-md}'
-    size: '30px'
-  console-composer:
-    backgroundColor: '{colors.console-raised}'
-    textColor: '{colors.ink}'
-    typography: '{typography.console-message}'
-    rounded: '{rounded.console-lg}'
-    padding: '11px 14px 4px'
-  console-pip:
-    backgroundColor: '{colors.console-raised}'
-    rounded: '{rounded.console-lg}'
-    width: '320px'
-  console-desktop-screen:
-    backgroundColor: '#000000'
-    rounded: '{rounded.console-md}'
-  console-login-handoff:
-    backgroundColor: '{colors.console-raised}'
-    textColor: '{colors.ink}'
-    typography: '{typography.console-body}'
-    rounded: '{rounded.console-lg}'
-    padding: '10px 12px'
-  console-login-handoff-key:
-    backgroundColor: '{colors.console-orange-wash}'
-    textColor: '{colors.orange-deep}'
-    rounded: '{rounded.console-pill}'
-    size: '32px'
-  console-dialog:
-    backgroundColor: '{colors.console-surface}'
-    textColor: '{colors.ink}'
-    rounded: '{rounded.console-xl}'
-    padding: '18px 20px 20px'
-    width: 'min(520px, calc(100vw - 32px))'
-  console-menu:
-    backgroundColor: '{colors.console-raised}'
-    rounded: '{rounded.console-lg}'
-    padding: '5px'
-    width: '200px'
-  console-bottombar:
-    backgroundColor: '{colors.console-sidebar}'
-    textColor: '{colors.console-ink-faint}'
-    height: '{spacing.console-bottombar-h}'
   console-notice:
     backgroundColor: '{colors.console-inset}'
+    textColor: '{colors.console-ink}'
     typography: '{typography.console-label}'
     rounded: '{rounded.console-md}'
     padding: '9px 12px'
-  console-profile-picture:
-    backgroundColor: '{colors.wood-deep}'
-    textColor: '{colors.ink}'
-    rounded: '{rounded.console-xl}'
-    size: '88px'
-  console-audit-entry:
-    textColor: '{colors.ink-soft}'
+  console-sidebar-row:
+    textColor: '{colors.console-ink-soft}'
     typography: '{typography.console-body}'
-    padding: '7px 4px'
-  console-audit-detail:
-    backgroundColor: '{colors.console-inset}'
-    typography: '{typography.console-label}'
     rounded: '{rounded.console-md}'
-    padding: '10px 12px'
+    padding: '3px 10px'
+    height: '32px'
+  console-sidebar-row-current:
+    backgroundColor: '{colors.console-inset}'
+    textColor: '{colors.console-ink}'
+    typography: '{typography.console-body}'
+    rounded: '{rounded.console-md}'
+    padding: '3px 10px'
+    height: '32px'
+  console-badge:
+    backgroundColor: '{colors.orange}'
+    textColor: '{colors.console-on-paint}'
+    rounded: '9px'
+    padding: '0 5px'
+    height: '18px'
+  console-tab:
+    textColor: '{colors.console-ink-soft}'
+    typography: '{typography.console-label}'
+    rounded: '{rounded.console-sm}'
+    padding: '6px 10px'
+  console-tab-selected:
+    backgroundColor: '{colors.console-current}'
+    textColor: '{colors.console-ink}'
+    typography: '{typography.console-label}'
+    rounded: '{rounded.console-sm}'
+    padding: '6px 10px'
+  console-card:
+    backgroundColor: '{colors.console-raised}'
+    textColor: '{colors.console-ink}'
+    typography: '{typography.console-label}'
+    rounded: '{rounded.console-xl}'
+    padding: '14px 16px'
+  console-table:
+    backgroundColor: '{colors.console-raised}'
+    textColor: '{colors.console-ink}'
+    typography: '{typography.console-label}'
+    rounded: '{rounded.console-xl}'
+  console-composer:
+    backgroundColor: '{colors.console-raised}'
+    textColor: '{colors.console-ink}'
+    typography: '{typography.console-message}'
+    rounded: '{rounded.console-lg}'
+    padding: '11px 14px 4px'
+  console-menu:
+    backgroundColor: '{colors.console-raised}'
+    textColor: '{colors.console-ink}'
+    typography: '{typography.console-body}'
+    rounded: '{rounded.console-lg}'
+    padding: '6px'
+  console-dialog:
+    backgroundColor: '{colors.console-raised}'
+    textColor: '{colors.console-ink}'
+    typography: '{typography.console-body}'
+    rounded: '{rounded.console-xl}'
+    padding: '20px 24px 24px'
+    width: 'min(520px, calc(100vw - 32px))'
+  console-bottombar:
+    backgroundColor: '{colors.console-ground}'
+    textColor: '{colors.console-ink-faint}'
+    typography: '{typography.console-micro}'
+    height: '{spacing.console-bottombar-h}'
 ---
 
 # Design System: Cubebot
@@ -778,247 +763,198 @@ Releases hang from a vertical wood rail: a 6px Wood bar with a 2px Wood Deep ins
 
 ## Console
 
-The same desk world in its Operate register (`apps/web`, the Slack-grammar console: sidebar, one conversation, contextual right panel, threads for delegated work). Nothing here replaces the site rules; where the console narrows them (no scenery, fixed type scale, 2px edges) it says so.
+The product surface (`apps/web`), and the app kit generated from the same styles (`modules/kit/kit.css`). It is its own system: nothing above this line applies here except the cube and its paints, and nothing here applies to the site.
 
 ### Overview
 
-**Creative North Star: "The Desk, Cleared for Work"**
+**Creative North Star: "The Quiet Plane"**
 
-The console is the desk with the shelves, mugs and plants put away. What remains is the paper the conversation is written on, a deeper warm sidebar to the left, and the painted blocks: one cube with eyes per agent, carrying its mood. Orange is still the one paint and now does the console's pointing: the selected row, the primary action, the unread mark, the focus ring. Depth is tonal (sidebar, ground, surface, raised) with the same warm blurred shadow for the few things that float. Rubik runs at a fixed six-step rem scale with no fluid sizes: 14px chrome, 15px reading, headings at 700 that stop at 1.25rem.
-
-A dark theme, "desk at night", replaces the paper tones with warm near-black inks and keeps orange, the paints and the cube unchanged; sage dims one step for sleeping.
+The console is one flat plane, near-white by day and true black by night, split by hairlines. What sits still has no colour. Orange appears only where something is happening or someone is needed, so a glance at the page answers "who needs me?". Everything a person points at, presses or types in is drawn in ink. The painted cube is the only illustration, and it is the one saturated object on a quiet page.
 
 **Key Characteristics:**
 
-- Four warm planes, flat: sidebar (deepest) → ground → surface (the conversation) → raised (controls, fields, cards); the shadow colour is warm ink in light and black at night
-- One accent: orange marks selection, primary actions, unread badges and dots, and focus; nothing else is saturated except block paints and status dots
-- Block buttons keep their painted edge, shrunk to 2px and drawn as an inset inside a 1px Line ring; the sidebar's selected row is an orange fill with only a 1px darker underline
-- Fixed rem type scale 0.75 → 1.25rem; three weights (700 heads and names, 600 strong, 500 labels) over 400 reading
-- The cube is the only illustration; its mood (idle, working, dreaming, sleeping, desktop, waiting, retired) comes from activity and is never stored. People appear as their profile picture or an initial on Wood Deep
-- Lucide icons at stroke 1.75, 13–21px, in Ink Faint
+- One plane under the sidebar, top bar and page, with two steps only: Raised and Inset
+- Orange is a signal, ink is the pointer; crimson means danger and yellow means caution
+- Geist throughout with tabular figures; page titles are large and light
+- Flat 36px controls, small radii, 1px lines, and shadows only on things that float
+- One frame for every page, and one Settings area
 
 ### Colors
 
-The site palette plus a plane system and a small set of status tints. Light values are the `console-*` tokens; dark values are the `console-*-dark` tokens.
+Neutral greys with no tint, one signal and three status colours. Light values are the `console-*` tokens; dark values are `console-*-dark`. Dark follows the system unless the person picks a theme (`data-theme`).
 
 #### Primary
 
-- **Painted Orange** (`orange`): selected sidebar row and palette hit (fill, `on-paint` ink text), primary button face with an `orange-deep` edge, unread badge and `row__dot`, the checked switch, the `::selection` background, the 2px focus outline, the working status dot and its pulse, the field focus ring (`rgb(242 106 27 / 0.18)`) and focused field border, link and link-button underlines (`rgb(242 106 27 / 0.6)`), the thread line's hover border, the checked avatar-builder option border, the desktop-control outline and the agent's desktop pointer tag. **Orange Text** (`console-orange-text`, AA on every plane in both themes) is the phone bottom bar's current item, the running-state text (messages and broadcast replies), spinner and warning marks; **Orange Deep** remains for button edges and fills, the checked switch's border and the login-handoff key icon; `--warn` is the same value and marks an uncertain work log. **Orange Wash** (`console-orange-wash`): selected table row, the selected mention, the paint notice, the login-handoff key well and the sidebar `row__flag` (text Orange Base, Orange Top at night). The login banner's ring is orange at 0.32.
+- **Signal Orange** (`orange`): the fill for unread counts, the checked switch, today's date, the now label and the "asks for you" tag. Text on it is `console-on-paint` in both themes.
+- **Signal Line** (`console-accent-line`): dots, strokes and thin bars, such as the working and waiting dots, the unread mark, the now line and a task's progress.
+- **Signal Text** (`console-accent-text`): words such as "Waiting for you" and "Working". **Signal Wash** (`console-accent-wash`): the ground under a request, an approval bar or a "Needs you" flag.
 
 #### Secondary
 
-- **Sage** (`sage`, `console-sleep`): the sleeping status dot and the sleeping cube paint. **Sage Deep** doubles as `console-success` (idle dot, "ok" work marks, your own desktop pointer, thread-line faces, the desktop's live dot with a 3px ring at 0.2, the holding login banner's ring at 0.45). In the dark theme `console-sleep-dark` and `console-success-dark` lift one step so they stay visible on ink.
-
-#### Tertiary
-
-- **Danger** (`console-danger`, a warm brick red): `role="alert"` text, failed and waiting state text, the danger button and chip (text on `console-danger-wash`), the danger notice, danger menu items, the "danger" work mark, a failed work log and the audit log's actor well for events with no actor. Dark variants `console-danger-dark` / `console-danger-wash-dark`.
-- **Avatar paints**: eight block triads an agent may be painted in: `orange`, `sage`, `paper`, `wood` (from the site, with the `*-top` / `*-base` faces tokenised) plus `sky`, `rose`, `lemon`, `plum`. Each has `-top` (lit top face), `-deep` (sides) and `-base` (underside). Paints are the agent's identity, not UI color: the only paints that leak into chrome are `plum` (dreaming dot), `plum-deep` (another person's desktop pointer) and `wood-deep` (a person's initial). A retired agent is repainted `wood` with no eyes.
+- **Success** (`console-success`): finished work, saved and connected states, live dots. Always a mark or a word, never a large fill.
+- **Crimson Danger** (`console-danger`, on `console-danger-wash`): errors, failures, over budget and destructive actions.
+- **Yellow Warning** (`console-warn`): close to a limit (a budget from 80%), an uncertain result, an agent waiting for room, a medium finding.
 
 #### Neutral
 
-- **Ground** (`console-ground`, the site's Desk): the body, the agent detail panel and the platform editor and provider cards.
-- **Sidebar** (`console-sidebar`, the site's Desk Deep): the sidebar and the phone bottom bar.
-- **Surface** (`console-surface`, the site's Paper): the conversation column, dialogs, the desktop page's head and the audit log's sticky day separators.
-- **Raised** (`console-raised`): buttons, fields, the composer, menus, the floating preview, the selected tab, the thread line and root, the login banner, the switch thumb, work-card icon wells.
-- **Inset** (`console-inset`): chips, notices, work cards, the desktop page behind the stage, the broadcast mark, entry icon wells, the audit detail, `kbd`, the avatar preview and `console-code-bg` for `pre`.
-- **Ink** (`ink`), **Ink Soft** (`ink-soft`), **Ink Faint** (`console-ink-faint`): text; sidebar rows at rest, secondary text and audit sentences; captions, section heads, icons, table heads, times, placeholders and bottom-bar labels.
-- **Line** (`console-line`, warm ink at 0.12) for every 1px divider, border and control ring; **Line Strong** (0.22) for field and composer borders, the switch track, the steering, work-log and broadcast-reply rules and an expanded thread line. Hover washes are the warm shadow color at 0.025–0.07.
-- **Button edge** (`console-btn-edge`, Paper Deep; `console-btn-edge-dark`, black at 0.4): the default button's 2px inset edge.
+- **Plane** (`console-ground`): the body. `--sidebar` and `--surface` hold the same value on purpose.
+- **Raised** (`console-raised`): what you type in or open: fields, the composer, cards, tables, menus, dialogs.
+- **Inset** (`console-inset`): what is selected or set back: the current row, chips, notices, icon wells, segmented trays, code.
+- **Ink** (`console-ink`), **Ink Soft** (`console-ink-soft`), **Ink Faint** (`console-ink-faint`): text; secondary text and rows at rest; captions, hints, times and icons. Faint is the lightest text allowed (5.3:1 on the light plane, 5.7:1 on the dark one).
+- **Line** (`console-line`): every divider and card edge. **Line Strong** (`console-line-strong`): button and composer edges, hovered cards. **Line Control** (`console-line-control`): field edges and link underlines, which must be seen to be used.
+- **Hover** (`console-hover`) and **Current** (`console-current`): ink washes for the row under the pointer and the pressed tab.
 
 #### Named Rules
 
-**The Sidebar Is the Deepest Plane Rule.** In both themes the planes order sidebar → ground → surface → raised, darkest to lightest, and the conversation sits on the lightest large plane. The dark theme is this order in warm near-black: `#120e0b` → `#201a16` → `#26201b` → `#2b2420`. No plane may be lighter than the one that floats on it.
+**The Signal Rule.** Orange means one of five things: an agent is working, something is unread or new, someone is waiting for you, a switch is on, or this is today or now. It is never a button, a focus ring, a selection or a decoration.
 
-**The One Accent Rule.** Orange is the only accent: selection, primary action, unread, focus. Status dots and chips use the world's paints (sage, plum, danger) and are never used to point.
+**The Ink Points Rule.** The primary button, the focus outline (2px, offset 2px), the focused field edge, text selection, checkboxes and the selected table row's 2px bar are ink. Current rows are Inset with a hairline and ink text.
 
-**The Desk at Night Rule.** Dark mode (`prefers-color-scheme: dark` unless `data-theme="light"`, or `data-theme="dark"`, chosen on the Profile page's Appearance control) swaps only the planes, inks, lines, washes, status tints and `--btn-edge`. Orange, the paints and the cube's lighting are unchanged; the shadow base becomes black (`--shadow: 0 0 0`) and button edges become `rgb(0 0 0 / 0.4)`.
+**The Three Alarms Rule.** Danger is crimson and warning is yellow because both must be told apart from the signal at a glance. Orange says "look here"; it does not say that anything is wrong.
+
+**The One Plane Rule.** Do not tint a region to separate it. Use a hairline or space. Raised and Inset are the only steps.
+
+A few uses of orange in the build fall outside the signal: links inside messages, mentions, drop targets, the update hint, tick marks in menus, the team manager mark and one-time secrets. They are exceptions, not patterns to copy.
 
 ### Typography
 
-**Display / Body Font:** Rubik (same self-hosted variable file as the site)
-**Mono Font:** `ui-monospace, 'SF Mono', Menlo, Consolas, monospace` at 0.875em, only for commands, `pre` and `kbd`
+**Display / Body Font:** Geist (with system-ui, sans-serif), self-hosted, `ss01` on
+**Mono Font:** Geist Mono (with ui-monospace, SF Mono, Menlo, Consolas), only for ids, addresses, commands and code. The kit ships Geist alone, so an app's code uses the system monospace.
 
-**Character:** The same stamped face at desk-tool sizes, quieter than the site. Weight carries hierarchy through three tokens: `--w-head` 700 for headings, names, the wordmark, unread rows and badges; `--w-strong` 600 for primary buttons, chips, profile and empty-state heads, the login title and audit day separators; `--w-label` 500 for buttons, labels, tabs, sidebar section heads and table heads; 400 for reading and menu items.
+**Character:** One plain face. Rank comes from size and from ink against grey, not from heavy weight. Figures are tabular everywhere, set once on the body, so times, counts and money line up.
 
 #### Hierarchy
 
-Six fixed steps, `--t-xs` 0.75rem, `--t-sm` 0.8125rem, `--t-md` 0.875rem (chrome and the body default), `--t-lg` 0.9375rem (messages, composer), `--t-xl` 1.0625rem, `--t-2xl` 1.25rem. No `clamp()`, no viewport units.
+Fixed rem steps, `--t-xs` to `--t-3xl`: 0.75, 0.8125, 0.875, 0.9375, 1.0625, 1.25 and 2rem. Weights: 300 titles, 400 reading, 500 headings, labels and buttons, 600 names, key figures and unread rows.
 
-- **H1** (`console-h1`, 700, 1.25rem, 1.2, −0.012em): the base h1 and the profile name; page and agent heads use 1.0625rem (`t-xl`).
-- **H2** (`console-h2`, 700, 1.0625rem): section and dialog heads; 0.9375rem inside the panel, platform editor and provider form.
-- **H3** (`console-h3`, 700, 0.9375rem): form groups; 0.875rem in Ink Soft inside the panel and at 600 for profile sections. H4 is 0.875rem.
-- **Message** (`console-message`, 400, 0.9375rem, 1.46): messages (max 78ch) and the composer.
-- **Body** (`console-body`, 400, 0.875rem, 1.5): chrome: sidebar rows, fields, menu items, checks, audit sentences, empty states.
-- **Label** (`console-label`, 500, 0.8125rem): buttons (primary 600), small buttons, field labels (Ink Soft), tabs, tables, notices, work summaries, the thread line (600), panel and platform leads, sidebar section heads (Ink Faint).
-- **Micro** (`console-micro`, 600, 0.75rem): chips, hints (400, Ink Faint), message and audit times, table heads (500), audit day separators, the desktop pointer tag, the account role line, `kbd`.
-- **Author** (700, −0.005em, inherits the message size): message author names; the sidebar wordmark is 700 at 0.9375rem / −0.01em beside a 20px cube.
+- **Title** (`console-title`, 300, 2rem, 1.15, -0.04em): the page's name, or Home's sentence. 1.625rem under 640px (`console-title-phone`).
+- **H1** (`console-h1`, 500, 1.25rem): dialog heads and the profile name. Agent and room heads use `console-h2`.
+- **H2** (`console-h2`, 500, 1.0625rem) and **H3** (`console-h3`, 500, 0.9375rem): sections and groups.
+- **Message** (`console-message`, 400, 0.9375rem, 1.46): messages and the composer, up to 78ch.
+- **Body** (`console-body`, 400, 0.875rem, 1.5): rows, fields and menus. Page leads stop at 72ch, forms at 62ch.
+- **Label** (`console-label`, 500, 0.8125rem): buttons, tabs, field labels, table text, breadcrumb.
+- **Micro** (`console-micro`, 500, 0.75rem): chips, hints, times, menu groups.
+- **Column head** (`console-column`, 500, 0.6875rem, 0.08em, uppercase): table heads, and nothing else.
 
 #### Named Rules
 
-**The Fixed Scale Rule.** Console type never scales with the viewport. Pick one of the six steps.
+**The Light Title Rule.** Each page has one light title with its actions on the same line. Nothing sits above it but the breadcrumb.
 
-**The Bold Name Rule.** An agent or person is found by its face and its bold name: author names and the wordmark are 700, as is an unread row's label. Nothing else in a sidebar row is bold.
+**The Sixteen Pixel Rule.** On touch screens every field is set at 1rem, because iOS zooms the page into smaller ones.
 
 ### Layout
 
-A full-height two-column grid: 248px sidebar (`console-sidebar-w`) and a flexible main column; the main column is a flex column so the transcript scrolls and the composer stays at the bottom. Header rows (sidebar head, page head, agent head) are 50px (`console-header-h`) with a 1px Line below. The agent screen splits conversation | 368px panel (`console-panel-w`), the panel narrowing to 340px under 1100px. Page bodies pad 20px (16px on phones); narrow (form) pages are one centred 880px column, list pages cap lists at 1100px and their lead at 70ch, forms at 62ch, messages and work cards at 78ch, the profile at 640px, the audit log at 1100px. The platform screens are `minmax(0,1fr) 360px` with a sticky editor card, collapsing to one column under 1000px.
+One frame holds every page: a sidebar, a top bar and a full-width page.
 
-Rhythm: 10px between actions and chips, 12px between form columns, 16px between form fields and panel sections, 6px inside a message body, 4px between exchanges, 30px sidebar rows 1px apart with 14px above each section, 2px between segmented tabs.
+- **Sidebar** (240px, `console-sidebar-w`): the brand cube, the places (Home, Activity, Tasks, Calendar, Meetings), the library (Apps, Files, Skills, Knowledge base), then Favorites, Agents, Rooms and Teams. Settings is pinned at the foot, with Broadcast and Watchdog for administrators.
+- **Rail** (64px, `console-rail-w`): the folded sidebar, by choice (`⌘\`). A window of 1100px or less starts folded, and the same button opens it. It shows icons and cubes; an ink tip names the row under the pointer.
+- **Top bar** (52px, `console-topbar-h`): fold button and breadcrumb, search with `⌘K` in the middle (up to 360px), New and the account menu on the right.
+- **Page:** 32px side padding (`console-page-pad`). Agent and room heads are 56px, with a 400px panel on the right (360px under 1100px).
+- **Settings:** a 216px menu beside the page, grouped as You, Access, Agents and System. Each role sees only the pages it can use.
 
-Phones (≤ 820px): the sidebar becomes its own page, a fixed 58px bottom bar (`console-bottombar-h`, plus the safe-area inset) with four items takes over navigation, the panel goes full width and hides the conversation behind it, the page clears the status bar and notch (`env(safe-area-inset-top)` padding on the main column), form fields hold 16px text so iOS does not zoom on focus, the agent head's word hides, a room head's member names keep to one ellipsised line, transcript and composer pad 12px, broadcast replies indent 22px, the login banner's actions drop below its text. Under 640px a page head's title takes its own line above a long tab row and audit times drop under the sentence; under 560px profile sections stack and the Appearance control stretches full width. The avatar builder stacks under 420px.
+**Home** opens with a sentence that says what needs a person. Agents follow in one fixed order: waiting for you, working, then the rest as they came. The side column (300 to 360px) starts with **Now**, the open work, then spend and platform facts. Now scrolls within 304px so spend stays in the first view. When Home's body is under 860px wide the columns become three tabs: Agents, Work and Spend.
+
+**Phones (820px and under):** the sidebar and top bar go away. A 58px bottom bar (`console-bottombar-h`, plus the safe area) holds Home, Tasks, Activity, Calendar and You. Home's Browse button opens the sidebar as a full page, with New at its head and the account at its foot. Settings becomes a **Settings** picker above the page, and the agent panel covers the conversation. Page padding is 16px from 640px down. On touch screens, buttons, rows and tabs are 44px tall.
+
+Rhythm: 1px between rows, 8 to 12px between controls and cards, 20px between form fields, 32 to 40px between page sections.
 
 ### Elevation & Depth
 
-Tonal first, shadow second. Four flat planes do most of the work (see the Sidebar Is the Deepest Plane Rule); borders and control rings are 1px Line. The shadows are warm and blurred, and the block edge is an inset. In the dark theme the shadow base is pure black at the same alphas.
+Flat. Depth is a hairline, then Raised or Inset. Buttons, cards, rows, tables and the composer have no drop shadow and do not move on hover; a hover changes the edge or the ground.
 
 #### Shadow Vocabulary
 
-- **Block edge** (`box-shadow: inset 0 0 0 1px var(--line), inset 0 -2px 0 var(--edge), 0 1px 1px rgb(var(--shadow) / 0.06)`): resting button; the edge is `--btn-edge` (default), `orange-deep` (primary), danger at 0.45 (danger) or none (ghost); primary and danger drop the Line ring. Pressed: the edge drops to 1px.
-- **Button hover** (`0 5px 12px -6px rgb(var(--shadow) / 0.3)`): with a 1px lift.
-- **Control ring** (`inset 0 0 0 1px var(--line)`): the resting chip, the tabs tray, notices, the broadcast mark and the audit detail; field inputs carry a `--hairline` (`0 1px 0` at 0.06).
-- **Float** (`--float: 0 0 0 1px rgb(var(--shadow) / 0.06), 0 16px 40px -16px rgb(var(--shadow) / 0.4)`): anything that leaves the desk: dialogs, menus, the mention menu, the floating preview and its pills.
-- **Screen** (`0 0 0 1px rgb(0 0 0 / 0.4), 0 22px 48px -24px rgb(var(--shadow) / 0.6)`): the desktop page's 16:10 screen.
-- **Card lift** (`0 6px 18px -12px rgb(var(--shadow) / 0.35)`): the login banner, under its orange (or, when holding, sage) inset ring. The profile picture uses a 1px Line ring over `0 10px 24px -14px` at 0.5.
-- **Tab select** (`0 0 0 1px var(--line), 0 1px 2px rgb(var(--shadow) / 0.12)`): the selected segmented tab's raised face.
-- **Focus ring** (fields: `0 0 0 3px rgb(242 106 27 / 0.18)` with the border turning orange). Everything else uses the global `2px solid orange` outline, offset 2px, radius 6px. The composer is the one neutral focus: its border deepens to warm ink at 0.38 with a 3px 0.06 halo and a soft drop.
-- **Dialog backdrop** (`rgb(18 14 11 / 0.45)` with `blur(3px)`).
-- `--lift` / `--lift-hover` remain declared from the site and are unused by console rules.
+- **Hairline** (`inset 0 0 0 1px var(--line)`, or a 1px border): the edge of everything at rest.
+- **Float** (`--float: 0 0 0 1px var(--line-strong), 0 16px 40px -16px rgb(var(--shadow) / 0.4)`): things that leave the plane: menus and pickers, dialogs and sheets, the calendar card, the agent hover card, the desktop preview, toasts, meeting notices and the "latest" button over a transcript. The message tools carry a smaller one.
+- **Backdrop** (`rgb(0 0 0 / 0.5)`, `blur(2px)`): behind a dialog.
 
 #### Named Rules
 
-**The Inset Edge Rule.** The block's bottom edge is drawn as an inset shadow (2px rest, 1px pressed) inside a 1px Line ring so a control's box never grows. Buttons lift 1px on hover and sink 0.5px when pressed, over 140ms (`--quick`) on the settle ease; disabled is 50% opacity with no lift.
-
-**The Quiet Selection Rule.** The selected sidebar row is an orange fill with only a 1px darker underline (`inset 0 -1px 0 rgb(0 0 0 / 0.12)`), never a block edge or a drop shadow; the selected palette hit is a flat orange fill. Selection is paint on the desk, not a block to press.
+**The True Float Rule.** A shadow means the thing is over the page and will go away. If it stays in the layout, it gets a line. An open menu always stays on the page: it opens upwards when there is no room below, so nothing that holds one may clip its content.
 
 ### Shapes
 
-Radii step 4 / 6 / 7 / 10 / 12px (`console-xs` … `console-xl`): 4px for chips, the row flag and the pointer tag; 6px for sidebar rows, section heads, menu items, person initials and the focus ring; 7px for buttons, fields, messages, work cards, thread lines, the tabs tray, `pre`, notices, entry wells, the broadcast mark, the audit detail and the desktop screen; 10px for the composer, menus, the floating preview, the login banner, the platform editor and avatar preview; 12px for dialogs and the profile picture. Segmented tabs and `kbd` sit at 5px inside their trays. Round exceptions: the unread badge (9px on an 18px height), the switch and the preview pills (`999px`), and the circles: status dots, the `row__dot`, the pointer tag's dot, the desktop live dot and the login banner's key well. Borders are 1px Line everywhere except fields and the composer (Line Strong). The cube keeps square faces.
+Small, even radii: 5px chips and `kbd` (`console-xs`), 8px tabs and menu items (`console-sm`), 10px buttons, fields and rows (`console-md`), 12px the composer, menus and requests (`console-lg`), 14px cards, tables and dialogs (`console-xl`). Meter tracks and the unread mark are 2px (`console-track`). Pills (`999px`) are for the switch and round counts; circles are for dots and people. A person is round in the frame and lists, and a 10px square beside a message, next to the agent's cube. Lines are 1px. The cube keeps square corners.
 
 ### Components
 
 #### Buttons
 
-Block buttons, shrunk to tool size.
+- **Default (`console-button`):** 36px, 10px radius, 0 14px padding, no fill, a Line Strong edge that darkens to Line Control on hover; 16px icon at stroke 1.75
+- **Primary (`console-button-primary`):** ink fill with plane-coloured text, one per surface (Send, Save, Create)
+- **Danger (`console-button-danger`):** crimson text on Danger Wash, no edge
+- **Ghost (`console-button-ghost`):** text or icon only, a Hover wash under the pointer
+- **Small (`console-button-sm`):** 30px, 0 10px. Icon buttons are square at either height.
+- **States:** 160ms (`--quick`) on the settle ease (`cubic-bezier(0.22, 1, 0.36, 1)`); disabled is 45% opacity. Nothing lifts or sinks.
+- **Links:** ink with a 1px Line Control underline that turns to full ink on hover.
 
-- **Shape:** 7px radius, 32px tall, padding 5px 12px 6px, 500 at 0.8125rem, 6px gap to a 16px lucide icon
-- **Default (`console-button`):** Raised face, 1px Line ring, 2px `--btn-edge` inset edge
-- **Primary (`console-button-primary`):** Orange face at 600, Orange Deep edge, no ring, `on-paint` ink text; one per surface (Send, Save, Create, Take control)
-- **Danger (`console-button-danger`):** Danger Wash face, danger edge at 0.45, Danger text (Cancel while a turn runs, Retire)
-- **Ghost (`console-button-ghost`):** no face, no edge, no ring; hover is a 6% warm wash with no lift
-- **Small (`console-button-sm`):** 28px, 4px 10px 5px, same 0.8125rem, 15px icon. **Icon (`console-button-icon`):** 32px / 28px square, no padding.
-- **States:** hover lifts 1px with the button-hover shadow; active sinks 0.5px and the edge drops to 1px; disabled is 50% opacity with no lift.
-- **Links and link buttons (`a`, `.link-btn`):** a 1px orange underline at 0.6 alpha, offset 0.2em, going to the text colour on hover; "Steer this work", "Thread #n".
+#### Fields, switches and chips
 
-#### Chips and switches
-
-- **Style (`console-chip`):** 4px radius, 1px 7px 2px, 600 at 0.75rem, Inset face with a 1px Line ring, Ink Soft text, 12px icon
-- **Tones:** `console-chip-paint` (orange face), `console-chip-sage` (ink text fixed to `#2b2420` so it holds on dark), `console-chip-danger` (wash face, danger text); tones have no ring and no edge
-- **Switch (`console-switch`):** a 36 × 22px pill track, Inset with a Line Strong border, carrying a 16px Raised thumb; on, the track is Orange with an Orange Deep border and the thumb slides 14px
-- **Status dot:** 8px circle: Ink Faint at rest, orange pulsing (1.6s, ring to 5px) while working, plum dreaming, Success idle, Sleep sleeping, Wood Deep retired
-
-#### Inputs / Fields
-
-- **Style (`console-input`):** Raised face, 1px Line Strong border with the hairline, 7px radius, 34px min height, 6px 10px, 0.875rem at 400; textareas 96px min and vertically resizable; labels 500 Ink Soft at 0.8125rem with an optional 400 Ink Faint 0.75rem hint on the right; checkboxes 16px with orange `accent-color`
-- **Focus:** border orange plus the 3px 0.18 orange ring
-- **Notices:** 7px radius, 9px 12px, 0.8125rem, Inset with a Line ring; danger (wash + danger text) and paint (Orange Wash) variants
-
-#### Tables, lists and entries
-
-- **Table:** 0.8125rem; 500 Ink Faint 0.75rem heads, 6px 12px; cells 8px 12px, 1px Line under every row; row hover a 3% wash; selected row Orange Wash; numeric columns right-aligned tabular
-- **List:** 10px rows divided by Line, 500 titles; **key/value** grids at 0.8125rem with 500 Ink Faint terms
-- **Entry rows:** a 32px Inset icon well (7px, 16px icon), a 500 name over an Ink Faint detail, tabular meta and the row's menu; 48px min, Line below
-- **Capability row:** a 500 name over its description with a switch on the right, 16px apart; how an agent's capabilities are turned on and off
-
-#### Tabs
-
-A segmented control (`console-tabs`): Inset tray with a 1px Line ring, 7px radius, 2px padding, 2px gaps; each tab 4px 10px, 5px radius, 500 at 0.8125rem in Ink Soft; the current tab is a Raised face with ink text and the tab-select shadow. Inside the panel head the tray goes transparent and gapless and tabs widen to 5px 8px. The Profile page's Appearance control (System / Light / Dark) is this control.
-
-#### Panel
-
-The contextual right panel (`console-panel`): 368px, Ground plane, 1px Line on its left, a head with the tabs and a close control, a 16px body in 16px-gapped sections with 0.9375rem h2 and Ink Soft 0.875rem h3. On phones it is the whole screen. Forms inside it drop the 62ch cap.
-
-#### Work cards and the thread line
-
-- **Work card (`console-work-card`):** a `details` block in Inset with a 1px Line border and 7px radius, max 78ch. The summary row (6px 10px, 0.8125rem) holds a 22px Raised icon well (6px radius, 14px icon), a 700 capitalised title, the command in 0.75rem mono Ink Soft that ellipsises, and a 16px mark: Success ok, Orange Deep warn or spinning (1.2s), Danger fail. The body (0 10px 10px) stacks `pre` output on Code Bg with a Line border.
-- **Work log:** a turn's steps folded behind one summary (0.8125rem Ink Soft, a chevron that turns 90°, a 600 label, 20px icon wells, failed count in Danger, uncertain in `--warn`); open, the steps hang off a 1px Line Strong rule.
-- **Thread line (`console-thread-line`):** "3 tasks · 2 done" as a Raised 7px button with a Line border, 600 at 0.8125rem, with 20px Sage Deep initials overlapping by 6px and ringed 2px in Raised; hover turns the border orange, expanded turns it Line Strong.
-- **Thread root:** Raised, Line border, 7px, 10px 12px; children 10px rows divided by Line. **Steering** replies hang off a 1px Line Strong left rule, 10px in.
-
-#### Messages
-
-Grouped as exchanges (4px gaps, 6px vertical padding): a 36px-column grid (6px 8px, 7px radius, 0.9375rem / 1.46) with the cube (36px) or a 34px person avatar (picture or Wood Deep initial, 7px), 10px to a body that stacks head, text (pre-wrap, 78ch) and an actions row; hover washes the message 3%. Head: 700 author, Ink Faint 0.75rem tabular time, state text in Orange Deep while running and Danger when failed or waiting. Relayed messages lead with a `#` well and a Room chip, or the megaphone for a broadcast.
-
-#### Broadcast channel
-
-One message to every agent, answered in place. The channel's head and relayed messages carry the **broadcast mark** (`console-broadcast-mark`): a 30px Inset well, 7px, Line ring, a 16px Ink Soft megaphone. Under each broadcast a thread line shows who answered as overlapping 18px cubes (5px overlap); opened, the replies indent 54px (22px on phones) behind a 1px Line Strong rule, 12px in, each a compact message (28px avatar column, 5px 8px) whose author links to the agent; reply state is Orange Deep while queued or running, Danger when failed.
-
-#### Composer
-
-`console-composer`: a Raised 10px box with a Line Strong border and a 1px soft drop; a borderless 0.9375rem textarea (11px 14px 4px, 44–240px tall) over a bar (4px 8px 8px 10px) holding the queue note (ellipsised; on phones it takes its own line under the controls) and the primary Send; while a turn runs the danger Cancel appears in the message actions. Focus-within deepens the border to warm ink at 0.38 with a neutral 3px halo (the composer does not turn orange). The `@` mention menu floats above it: Raised, 10px, Line Strong border, Float, 4px padding, 6px 10px items whose selected row is Orange Wash. Read-only composers lose the box and gain a top Line.
+- **Field (`console-input`):** Raised, a 1px Line Control edge, 36px, 10px radius, 6px 12px. On focus the edge turns to ink, with no halo.
+- **Composer (`console-composer`):** a Raised 12px box with a Line Strong edge around a borderless text area; the note is on the left of its bar and Send on the right.
+- **Switch (`console-switch`):** 36 × 22px, Inset when off, orange when on (`console-switch-on`).
+- **Chip (`console-chip`):** Inset with a hairline and Ink Soft text. Tones: orange fill, success at 14%, danger wash.
+- **Notice (`console-notice`):** Inset with a hairline, 9px 12px; danger and signal versions use their wash.
 
 #### Navigation
 
-- **Sidebar:** `console-sidebar` plane with a Line on its right; 50px head with a 20px cube beside the 700 wordmark and Ink Soft ghost search and add buttons; a scrolling body (10px 8px 16px) with collapsible sections (500 Ink Faint 0.8125rem heads, 6px radius, a 13px chevron that turns −90° when collapsed, hover to Ink on a 5% wash); rows (`console-sidebar-row`) 30px / 6px radius / 3px 8px at 0.875rem in Ink Soft with a 16px Ink Faint icon or the agent's 22px cube, a 6% wash and Ink on hover, the orange current fill (icons go `on-paint`, badges, dots and flags go Paper), Ink and a 700 label when unread. Unread marks: an orange badge (`console-badge`, 18px, 9px radius, 700 tabular at 0.6875rem, no edge) when the count matters, an 8px orange `row__dot` when it does not, and an Orange Wash 4px flag (600 at 0.6875rem) for room notes.
-- **Account footer:** a Line-topped 8px foot holding the account row (40px, 4px 6px) and, for administrators, the platform gear (selected: 8% wash, not orange). The row shows the person's picture (`PersonAvatar`: their profile image, or their initial in 700 on Wood Deep; `console-account-avatar`, 28px, 6px) beside their 500 Ink name over an Ink Faint 0.75rem role, opening an upward menu.
-- **Menus (`console-menu`):** Raised 10px lists on the Float shadow (its 1px ring is the border), 5px padding, 1px gaps, 6px 9px items at 400 / 0.875rem with 15px Ink Faint icons and a 7% hover wash; 1px Line separators (`menu__sep`, 4px 2px margin) group items; danger items in Danger. Menus enter over 120ms on the settle ease, fading from 3px below (above for upward menus) at 98.5% scale.
-- **Command palette:** a 560px dialog 12vh from the top, a 0.9375rem borderless input (14px 16px) over a 6px-padded hit list; the selected hit (8px 10px, 7px) is flat orange.
-- **Phone bottom bar (`console-bottombar`):** fixed, Sidebar plane, Line on top, four equal items (21px icon over a 500 / 0.6875rem label) in Ink Faint; the current item is Orange Deep, not a fill; badges ride 6px right of centre.
+- **Row (`console-sidebar-row`):** 32px, 10px radius, 17px icon at stroke 1.6 or the agent's 24px cube, Ink Soft text. Hover adds a wash. The current row (`console-sidebar-row-current`) is Inset with a hairline. What an agent is doing shows beside its name only while it works.
+- **Unread mark:** the name turns ink at 600, with a 4 × 14px orange bar at the sidebar's edge for agents and rooms. Activity, Tasks and Watchdog show an orange count (`console-badge`, 18px); Broadcast shows an 8px dot.
+- **Tabs (`console-tab`):** plain labels; the current one has the Current wash and a hairline. **Segmented** controls sit in an Inset tray with a Raised current item.
+- **Menus and palette:** Raised, 12px, Float, 6px padding, items at 7px 10px with a Hover wash. They enter over 120ms. The palette's selected hit is Inset.
+- **Bottom bar (`console-bottombar`):** 21px icons over micro labels in Ink Faint; the current item is ink.
+
+#### Cards, tables and lists
+
+- **Agent card (`console-card`):** Raised, 14px radius, a hairline, 14px 16px: a 48px cube, name, what it is doing, then budget and open work. A card that is waiting or working has an orange edge at 55% and orange words. No other card is tinted.
+- **Table (`console-table`):** one Raised panel; rows are split by lines, cells are 12px 16px, numbers align right.
+- **Entry:** a 56px row with a 32px Inset icon well, a name over a faint detail, and its meta on the right.
+- **Meter:** a 3px track, Ink Soft by default, yellow near the limit, crimson over it. Charts are ink at 34%, and the bar being read is full ink.
+
+#### Messages and work
+
+An exchange is a 36px avatar column beside the name (600), a faint time and the text. Work steps are quiet one-line rows with a 22px round mark on a 1px rule; the mark turns orange while the step runs, then green or crimson. A request that waits for a person is a Raised or washed block with an orange edge at about 30%. Terminals and live screens stay dark in both themes.
 
 #### Dialogs
 
-`console-dialog`: Surface plane, 12px radius, Float shadow, `min(520px, 100vw − 32px)`, an 18px 20px 20px body in 14px-gapped sections with a space-between head and a 1.0625rem h2; backdrop is warm near-black at 0.45 blurred 3px.
+Raised, 14px radius, Float, up to 520px wide, 20px 24px 24px padding, a 1.25rem head, actions on the right.
 
-#### Profile page
+#### Status dots
 
-The person's own page, max 640px. A card of the 88px picture (`console-profile-picture`, 12px radius, initial at 2.25rem, Line ring and soft drop; 72px on phones) beside a 1.25rem name, with the picture upload under it; then Line-topped 18px sections, each a 600 0.875rem head and text on the left and its control on the right: **Appearance** (the segmented System / Light / Dark control) and **Session** (sign out).
+7px circles. **Working:** orange, pulsing over 1.6s. **Waiting:** orange, still. **Idle:** filled Ink Faint, hidden in the sidebar. **Sleeping:** a faint ring, no fill. **Dreaming:** Plum. **Waiting for room:** yellow. **Failed:** crimson. **Retired:** Wood Deep. The meaning is also given in words or in the dot's title.
 
-#### Audit log
+#### Cube (signature)
 
-A platform screen, max 1100px: a bar of the lead and filter tabs (the segmented control, wrapping), then a list grouped by day. **Day separators** are sticky Surface rows, 600 Ink Faint 0.75rem, 14px 4px 6px, Line below. Each **event** (`console-audit-entry`) is one row (7px 4px, Line below, 2.5% wash on hover and while open): a 24px actor avatar (6px; Danger Wash with Danger text when there is no actor), one Ink Soft sentence with its names and objects in 500 Ink, an Ink Faint 0.75rem time, and a 28px toggle whose chevron turns 90°. Opened, the **detail** (`console-audit-detail`) is an Inset 7px key/value grid with a Line ring, capitalised keys, under the sentence. A centred "Load more" ends the list.
+The site's block with eyes, at 24px in rows, 36px in messages, 48px on cards, and larger on an agent's own page. Twelve paints (`orange`, `sage`, `paper`, `wood`, `sky`, `rose`, `lemon`, `plum`, `coral`, `mint`, `ocean`, `charcoal`) or a picked colour, eight eye shapes and nine accessories. On dark paint the eyes and accessories turn to paper. The paint is who the agent is, so an orange cube is not a signal. The mood comes from activity and is never stored:
 
-#### Cube (console moods)
+- **Idle:** open eyes, a blink every 5.4s, a slow glance
+- **Working:** the body nods and the eyes look down
+- **Desktop:** a cool screen glow on its face
+- **Waiting:** larger eyes, looking up
+- **Dreaming:** the body drifts, with half-closed eyes
+- **Sleeping:** closed eyes and three rising z's
+- **Stopped:** closed eyes and faded paint
+- **Retired:** bare wood, no eyes
 
-The site's cube (same six-face build, lighting gradients, rest pose `rotateX(-18deg) rotateY(28deg)`, perspective 9×), defaulting to 36px, painted in one of the eight paints with one of four eye shapes (round, wide, sleepy, dot) and an optional accessory (cap, glasses, bow, antenna) drawn in ink and paper so it reads on any paint. In the console it appears at 36px (messages), 32px and 28px (broadcasts and their replies), 22px (sidebar rows), 20px (beside the wordmark) and 18px (broadcast reply faces). Its mood is derived from the agent's activity (`moodOf`) and never stored:
-
-- **Idle:** open eyes, blush, blink every 5.4s, glance left then right every 9s (offset per block by `--delay`)
-- **Working:** body nods 3° over 2.4s, eyes look down 6% of the block and blink faster (3.2s), no glance
-- **Dreaming:** body drifts (−4° pitch, +6° yaw, 6% rise over 6s), eyes half-lidded with a paint-coloured lid, no blink
-- **Sleeping:** closed smile-stroke eyes, no blush, three Ink Soft z's (30% of the block, 900) drifting up-right over 3.9s, 1.3s apart
-- **Desktop:** a cool screen glow (`rgb(220 240 255 / 0.45)` radial from 50% 70%) breathes on the front face over 2.2s; eyes look down-left
-- **Waiting (login handoff):** eyes 12% larger, looking up, no blink or glance
-- **Retired:** repainted Wood, no eyes, no accessory
-
-A `follow` block (the agent head) turns toward the pointer (±16° yaw, ±10° pitch, eased 12% per frame) and its eyes glance up to 7px × 5px. Under `prefers-reduced-motion` the body, eyes, z's and glow stop (`animation: none`), the first z stays visible, the pointer follow is never attached, and base.css collapses every transition and animation to 0.001ms.
-
-#### Desktop page and floating preview
-
-- **Desktop page:** the agent head on Surface over an Inset page. **Notices** (the login banner, errors) sit in the page's flow above the stage (12px 20px 0, 8px apart) so the screen never covers them. The **stage** is a size container (14px 20px padding): the 16:10 `desktop-screen` (`console-desktop-screen`, black, 7px, the Screen shadow) takes `min(100cqw, 160cqh)`, the largest box that fits both ways. Before the first frame a dark cover (a warm near-black radial, `#f3ece2` text) shows the cube, a 700 0.9375rem title and a 44ch note. While you control it the canvas carries an inset 2px orange outline and a crosshair. Pointer tags are 600 0.75rem labels on a 4px tag with an 8px dot: orange for the agent, Sage Deep for you, Plum Deep for another person. A centred **live footer** shows an Ink Soft 0.75rem latency beside a 6px Success dot with a 3px ring at 0.2.
-- **Login banner (`console-login-handoff`):** a raised card, not a wash: Raised, 10px, 10px 12px, the orange 0.32 inset ring and the card lift. A grid of a round 32px **key well** (`console-login-handoff-key`, Orange Wash, 16px Orange Deep key), the 600 title over an Ink Soft 0.8125rem reason clamped to two lines, and the actions: a ghost **Decline** and the one primary **Take control**. Decline expands in place to a reason field (28px, 4px 9px, 0.8125rem) and its own actions under the text. While the agent holds the session the ring and key well turn Success. On the agent screen it rides between the head and the conversation (10px 20px 0).
-- **Floating preview (`console-pip`):** a fixed 320px Raised window (10px radius, Line border, Float shadow) with a grab-handle head (6px 6px 6px 10px, 700 name at 0.8125rem, controls) over a 16:10 black screen that zooms in on click. When collapsed it becomes `pip-pill`s stacked top-left: `999px` Raised pills with the same border and shadow and a 600 link.
-
-#### Avatar builder
-
-A 120px Inset preview (10px) beside rows of 32px Raised options (7px radius, 2px transparent border, `inset 0 -2px 0` 12% warm edge); the checked option gets an orange border; paint swatches are 18px blocks (5px) with a 3px darker inset edge.
+The brand cube in the sidebar follows the pointer, works while any agent works, and looks up when something needs you. Under reduced motion every cube holds still and the first z stays visible.
 
 ### Do's and Don'ts
 
 #### Do:
 
-- **Do** place the conversation on Surface, management on Ground, chrome on Sidebar, and controls on Raised; depth is the plane, not a shadow.
-- **Do** keep orange to selection, the one primary action per surface, unread marks and focus; use the sidebar's orange fill for "you are here" and the ringed inset-edge block for "press me".
-- **Do** set every size from the six-step rem scale, the three weight tokens and the 4 / 6 / 7 / 10 / 12px radii.
-- **Do** show an agent as its cube and bold name, and a person as their picture (or initial) and bold name, wherever they appear (sidebar, heads, messages, thread and broadcast faces, the audit log); let the cube's mood come from activity.
-- **Do** keep notices in the page's flow above anything that sizes itself to the viewport, as the desktop page does.
-- **Do** use Float for anything that leaves the desk (menus, dialogs, the preview) and warm blurred shadows only; in the dark theme the base is black at the same alphas.
-- **Do** honour reduced motion: static cube, first z shown, no pointer follow, no pulses, no menu entrance.
+- **Do** keep orange for the five signals, and pair it with a word, a count or a position.
+- **Do** put waiting first, working second and the rest last wherever agents are listed by urgency.
+- **Do** separate regions with a hairline or space, and use Raised and Inset only for what they mean.
+- **Do** build a new page from the shared frame: one light title, its actions beside it, content at full width.
+- **Do** put anything configurable in Settings, in one of its four groups.
+- **Do** show an agent as its cube and a person as their picture or initial.
+- **Do** check both themes, a 390px phone and reduced motion.
 
 #### Don't:
 
-- **Don't** bring the site's scenery into the console: no shelves, mugs, plants, slabs or painted-block scenes; the cube is the only illustration.
-- **Don't** put a kicker or eyebrow above a heading; the section heads in the sidebar and panel are headings, not eyebrows.
-- **Don't** add a second accent: status dots and chips are the world's paints and never point; a non-orange filled control is a mistake.
-- **Don't** use fluid type, a heading above 1.25rem (the profile name is the ceiling), uppercase tracking, 800 weight or a second typeface; mono is for commands and output only.
-- **Don't** give the selected sidebar row a block edge or a drop, or give a block button a zero-blur drop.
-- **Don't** make any plane lighter than the plane that floats on it; the sidebar is always the deepest.
-
-<!-- console:end -->
+- **Don't** use orange for a button, a link in the frame, focus, selection, an error or a warning.
+- **Don't** put a shadow or a hover lift on something that stays in the page.
+- **Don't** bring in the site's desk, wood, block buttons, warm grounds or Rubik.
+- **Don't** add an illustration, a second accent or a tinted panel; the cube is the picture.
+- **Don't** set prose, labels or figures in Geist Mono; tabular Geist already lines up.
+- **Don't** put a kicker above a title or use uppercase outside table heads.

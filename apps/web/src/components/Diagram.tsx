@@ -11,21 +11,21 @@ function dark() {
 
 // Mermaid parses plain colours only, so these repeat the planes in tokens.css.
 const DAY = {
-  primaryColor: '#f3ebdf',
-  primaryBorderColor: '#b8955d',
-  primaryTextColor: '#2b2420',
-  secondaryColor: '#efe3d1',
-  tertiaryColor: '#fffdf9',
-  lineColor: '#5e5249',
+  primaryColor: '#f3f3f3',
+  primaryBorderColor: '#8b8b8b',
+  primaryTextColor: '#171717',
+  secondaryColor: '#f3f3f3',
+  tertiaryColor: '#ffffff',
+  lineColor: '#4a4a4a',
 }
 const NIGHT = {
   darkMode: true,
-  primaryColor: '#2b2420',
-  primaryBorderColor: '#a3968b',
-  primaryTextColor: '#f3ece2',
-  secondaryColor: '#1f1a16',
-  tertiaryColor: '#26201b',
-  lineColor: '#cfc3b6',
+  primaryColor: '#1b1b1b',
+  primaryBorderColor: '#858585',
+  primaryTextColor: '#ffffff',
+  secondaryColor: '#1b1b1b',
+  tertiaryColor: '#121212',
+  lineColor: '#a6a6a6',
 }
 
 /** Agents and people write the source, so scripts in it stay inert. */
@@ -43,7 +43,7 @@ function useDiagram(source: string) {
           suppressErrorRendering: true,
           theme: 'base',
           themeVariables: dark() ? NIGHT : DAY,
-          fontFamily: 'Rubik, system-ui, sans-serif',
+          fontFamily: "'Geist', system-ui, sans-serif",
         })
         const { svg } = await library.render(`diagram${id}`, source)
         if (current) setDrawn({ svg })

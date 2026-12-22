@@ -35,7 +35,7 @@
   cursor: grabbing;
 }
 .canvas__frame:focus-visible {
-  outline: 2px solid var(--orange);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 .canvas__frame a {
@@ -49,8 +49,8 @@
 }
 .canvas__tools {
   position: absolute;
+  top: 10px;
   right: 10px;
-  bottom: 10px;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -61,7 +61,21 @@
     0 0 0 1px var(--line),
     0 6px 16px -10px rgb(var(--shadow) / 0.45);
 }
+/* A narrow canvas has no free corner, so the controls sit above it. */
+@media (max-width: 900px) {
+  .canvas {
+    display: grid;
+    gap: 8px;
+  }
+  .canvas__tools {
+    position: static;
+    order: -1;
+    justify-self: end;
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+}
 .canvas__scale {
+  align-self: stretch;
   min-width: 48px;
   padding: 4px 6px;
   border: 0;
@@ -79,7 +93,7 @@
   color: var(--ink);
 }
 .canvas__scale:focus-visible {
-  outline: 2px solid var(--orange);
+  outline: 2px solid var(--ink);
   outline-offset: 1px;
 }
 .org__graph > svg {
@@ -96,7 +110,7 @@
     stroke-width var(--quick);
 }
 .org__line[data-lit='true'] {
-  stroke: var(--orange);
+  stroke: var(--accent-line);
   stroke-width: 2;
 }
 .org__slot {
@@ -144,8 +158,8 @@
 }
 .org__team:hover,
 .org__team:focus-visible {
-  background: var(--orange-wash);
-  box-shadow: inset 0 0 0 1px rgb(242 106 27 / 0.45);
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 .org__agent {
   display: flex;
@@ -156,9 +170,7 @@
   padding: 10px 12px 10px 15px;
   border-radius: var(--r-lg);
   background: var(--raised);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    0 1px 2px rgb(var(--shadow) / 0.08);
+  box-shadow: inset 0 0 0 1px var(--line);
   color: inherit;
   text-align: left;
   text-decoration: none;
@@ -167,10 +179,7 @@
     transform var(--quick);
 }
 a.org__agent:hover {
-  box-shadow:
-    inset 0 0 0 1px var(--line-strong),
-    var(--lift);
-  transform: translateY(-1px);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 .org__agent[data-muted='true'] {
   background: transparent;
@@ -203,7 +212,7 @@ a.org__agent:hover {
 }
 .org__title {
   font-weight: var(--w-strong);
-  color: var(--orange-text);
+  color: var(--ink-soft);
 }
 .org__title small {
   font-size: inherit;
@@ -226,22 +235,21 @@ a.org__agent:hover {
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
-.org__loose h4 {
+.org__loose h3 {
   font-size: var(--t-sm);
   font-weight: var(--w-head);
   color: var(--ink-soft);
 }
 .org__loose ul {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
   gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .org__loose li {
-  width: 252px;
-  height: 94px;
+  display: grid;
 }
 
 /* Team page */
@@ -322,7 +330,6 @@ a.org__agent:hover {
 .team-form {
   display: grid;
   gap: 22px;
-  max-width: 860px;
 }
 .team-form fieldset {
   border: 0;
@@ -352,7 +359,7 @@ a.org__agent:hover {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 68px;
   grid-template-areas:
-    'cube agent title boss actions'
+    'face agent title boss actions'
     '. role role role role';
   align-items: center;
   gap: 8px 10px;
@@ -361,10 +368,11 @@ a.org__agent:hover {
   background: var(--inset);
 }
 .seat[data-manager='true'] {
-  box-shadow: inset 0 0 0 1px rgb(242 106 27 / 0.4);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--accent-line) 40%, transparent);
 }
 .seat > :nth-child(1) {
-  grid-area: cube;
+  grid-area: face;
 }
 .seat__agent {
   grid-area: agent;
@@ -398,7 +406,7 @@ a.org__agent:hover {
 .seat__manager {
   font-size: var(--t-sm);
   font-weight: var(--w-strong);
-  color: var(--orange-text);
+  color: var(--accent-text);
 }
 .team-form__people {
   display: grid;
@@ -428,7 +436,7 @@ a.org__agent:hover {
   .seat {
     grid-template-columns: 34px minmax(0, 1fr) 68px;
     grid-template-areas:
-      'cube agent actions'
+      'face agent actions'
       'title title title'
       'boss boss boss'
       'role role role';

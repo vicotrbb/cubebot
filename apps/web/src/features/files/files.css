@@ -5,9 +5,7 @@
   gap: 12px;
   container-type: inline-size;
   width: 100%;
-  max-width: 960px;
   min-height: 100%;
-  margin-inline: auto;
 }
 .file-drop.dragging::after {
   content: 'Drop to upload into ' attr(data-folder);
@@ -17,9 +15,9 @@
   display: grid;
   place-items: center;
   border-radius: var(--r-lg);
-  border: 2px dashed var(--orange);
-  background: color-mix(in srgb, var(--orange-wash) 90%, transparent);
-  color: var(--orange-base);
+  border: 2px dashed var(--accent-line);
+  background: color-mix(in srgb, var(--accent-wash) 90%, transparent);
+  color: var(--accent-base);
   font-weight: var(--w-head);
   pointer-events: none;
 }
@@ -60,7 +58,7 @@
   cursor: pointer;
 }
 .crumbs__link:hover {
-  background: rgb(var(--shadow) / 0.06);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--ink);
 }
 .crumbs__link[aria-current='page'] {
@@ -72,8 +70,7 @@
   cursor: grab;
 }
 .files__row--folder .entry__icon {
-  background: var(--orange-wash);
-  color: var(--orange-text);
+  color: var(--ink-soft);
 }
 @media (pointer: coarse) {
   .files__open {
@@ -95,7 +92,7 @@
 }
 .files__open:hover {
   text-decoration: underline;
-  text-decoration-color: var(--orange);
+  text-decoration-color: currentColor;
   text-decoration-thickness: 2px;
   text-underline-offset: 0.18em;
 }

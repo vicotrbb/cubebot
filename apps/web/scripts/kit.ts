@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -6,6 +6,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const styles = join(root, 'apps/web/src/styles')
 const shell = join(root, 'apps/web/src/features/shell/shell.css')
 export const kitPath = join(root, 'modules/kit/kit.css')
+export const fontPath = join(root, 'apps/web/public/fonts/geist-latin.woff2')
+export const kitFontPath = join(root, 'modules/kit/font.woff2')
 
 const extras = `button,
 input,
@@ -70,9 +72,7 @@ body {
   padding: 14px 16px;
   border-radius: var(--r-lg);
   background: var(--raised);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    var(--hairline);
+  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--ink);
   font-size: var(--t-md);
 }
@@ -120,17 +120,23 @@ export function buildKit(): string {
   const parts = ['tokens.css', 'base.css', 'controls.css'].map((name) =>
     readFileSync(join(styles, name), 'utf8'),
   )
-  return `${[...parts, page(), extras].join('\n')}`
-    .replace(/#root,\s*body > div \{[^}]*\}\n*/g, '')
-    .replace(/^[ \t]*overscroll-behavior: none;\n/gm, '')
-    .replace(/@font-face\s*\{[^}]*\}\n*/g, '')
-    .replace(/^[ \t]*\/\*[\s\S]*?\*\/[ \t]*\n/gm, '')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-    .concat('\n')
+  return (
+    `${[...parts, page(), extras].join('\n')}`
+      .replace(/#root,\s*body > div \{[^}]*\}\n*/g, '')
+      .replace(/^[ \t]*overscroll-behavior: none;\n/gm, '')
+      // The agent serves one font, so an app's code falls back to the system's monospace.
+      .replace(/@font-face \{[^}]*geist-mono[^}]*\}\n*/g, '')
+      // The agent serves the font beside the kit, at _cubebot/font.woff2.
+      .replace("url('/fonts/geist-latin.woff2')", "url('font.woff2')")
+      .replace(/^[ \t]*\/\*[\s\S]*?\*\/[ \t]*\n/gm, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+      .concat('\n')
+  )
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   writeFileSync(kitPath, buildKit())
+  copyFileSync(fontPath, kitFontPath)
 }

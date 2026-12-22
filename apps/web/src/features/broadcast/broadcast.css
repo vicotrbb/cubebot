@@ -46,7 +46,7 @@
 }
 .broadcast-replies [data-status='running'],
 .broadcast-replies [data-status='queued'] {
-  color: var(--orange-text);
+  color: var(--accent-text);
 }
 .broadcast-replies [data-status='failed'] {
   color: var(--danger);

@@ -5,18 +5,14 @@ import {
   useChildMatches,
   useNavigate,
 } from '@tanstack/react-router'
-import { ChevronLeft, Monitor, PanelRight, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
-import {
-  can,
-  type AgentSummary,
-  type Capability,
-  type Session,
-} from '../api/types'
+import { ChevronDown, ChevronLeft, Monitor, PanelRight, X } from 'lucide-react'
+import { can, type AgentSummary, type Session } from '../api/types'
 import { useAgent, useSession, useStanding } from '../app/queries'
 import { Cube, moodOf } from '../components/Cube'
-import { Empty, Skeleton } from '../components/primitives'
+import { Empty, Menu, Skeleton } from '../components/primitives'
 import { AgentProvider } from '../features/agent/context'
+import { Glance } from '../features/agent/Glance'
+import { tabsFor, type AgentTab } from '../features/agent/tabs'
 import { CreationRequests } from '../features/agent/CreationRequests'
 import { CallButton } from '../features/call/CallScreen'
 import { Conversation } from '../features/chat/Conversation'
@@ -31,43 +27,6 @@ export const Route = createFileRoute('/_app/agents/$agentId')({
   component: AgentScreen,
 })
 
-const TABS: { to: string; label: string; needs: Capability }[] = [
-  { to: '/agents/$agentId/about', label: 'About', needs: 'agent_manage' },
-  { to: '/agents/$agentId/usage', label: 'Usage', needs: 'conversation_read' },
-  { to: '/agents/$agentId/memories', label: 'Memories', needs: 'memory_read' },
-  { to: '/agents/$agentId/dreams', label: 'Dreams', needs: 'memory_read' },
-  { to: '/agents/$agentId/skills', label: 'Skills', needs: 'agent_manage' },
-  {
-    to: '/agents/$agentId/routines',
-    label: 'Routines',
-    needs: 'conversation_read',
-  },
-  { to: '/agents/$agentId/wakes', label: 'Wakes', needs: 'conversation_read' },
-  { to: '/agents/$agentId/apps', label: 'Apps', needs: 'conversation_send' },
-  { to: '/agents/$agentId/speech', label: 'Speech', needs: 'agent_manage' },
-  { to: '/agents/$agentId/vault', label: 'Vault', needs: 'browser_view' },
-  {
-    to: '/agents/$agentId/connections',
-    label: 'Connections',
-    needs: 'agent_manage',
-  },
-  { to: '/agents/$agentId/files', label: 'Files', needs: 'workspace_read' },
-  { to: '/agents/$agentId/access', label: 'Access', needs: 'agent_manage' },
-  { to: '/agents/$agentId/status', label: 'Status', needs: 'agent_manage' },
-]
-
-/** Sharing has nobody to share with in a solo install; auditors read who has access, guests never share. */
-function shows(
-  tab: (typeof TABS)[number],
-  agent: AgentSummary,
-  me: Session,
-  solo: boolean,
-) {
-  if (tab.label !== 'Access') return can(agent, tab.needs, me)
-  if (solo || me.role === 'guest') return false
-  return me.role === 'auditor' || can(agent, tab.needs, me)
-}
-
 function AgentScreen() {
   const { agentId } = Route.useParams()
   // Remount per agent so the conversation state starts fresh instead of resetting in effects.
@@ -79,6 +38,7 @@ function AgentScreenFor({ agentId }: { agentId: string }) {
   const solo = useStanding().data?.solo ?? false
   const { agent, isPending } = useAgent(agentId)
   const phone = useIsPhone()
+  const wide = useIsPhone('(min-width: 1360px)')
   const navigate = useNavigate()
   const children = useChildMatches()
   const panelOpen = children.length > 0
@@ -96,7 +56,7 @@ function AgentScreenFor({ agentId }: { agentId: string }) {
       </Empty>
     )
   const me = session.data
-  const tabs = TABS.filter((tab) => shows(tab, agent, me, solo))
+  const tabs = tabsFor(agent, me, solo)
   const firstTab = tabs[0]
   const readable = can(agent, 'conversation_read', me) || me.administrator
   return (
@@ -114,7 +74,7 @@ function AgentScreenFor({ agentId }: { agentId: string }) {
           agent={agent}
           me={me}
           phone={phone}
-          firstTab={firstTab}
+          firstTab={wide ? undefined : firstTab}
           panelOpen={panelOpen}
         />
         {can(agent, 'browser_view', me) && (
@@ -164,37 +124,47 @@ function AgentScreenFor({ agentId }: { agentId: string }) {
               or send messages.
             </Empty>
           )}
-          {panelOpen && (
-            <aside
-              className="panel"
-              aria-label="Details"
-              data-wide={
-                children[0]?.routeId.endsWith('/trace/$turnId') || undefined
-              }
-            >
-              <div className="panel__head">
-                <PanelTabs
-                  agentId={agent.id}
-                  tabs={tabs}
-                  current={children[0]?.pathname}
-                />
-                <Link
-                  to="/agents/$agentId"
-                  params={{ agentId: agent.id }}
-                  className="btn btn--ghost btn--icon btn--sm"
-                  aria-label="Back to conversation"
-                >
-                  <X />
-                </Link>
-              </div>
-              <div className="panel__body">
-                <Outlet />
-              </div>
-            </aside>
-          )}
+          <Side agent={agent} tabs={tabs} wide={wide} open={children[0]} />
         </div>
       </div>
     </AgentProvider>
+  )
+}
+
+/** Beside the conversation: the open page's panel, else who the agent is when there is room. */
+function Side({
+  agent,
+  tabs,
+  wide,
+  open,
+}: {
+  agent: AgentSummary
+  tabs: AgentTab[]
+  wide: boolean
+  open: { routeId: string; pathname: string } | undefined
+}) {
+  if (!open) return wide ? <Glance agent={agent} tabs={tabs} /> : null
+  return (
+    <aside
+      className="panel"
+      aria-label="Details"
+      data-wide={open.routeId.endsWith('/trace/$turnId') || undefined}
+    >
+      <div className="panel__head">
+        <PanelTabs agentId={agent.id} tabs={tabs} current={open.pathname} />
+        <Link
+          to="/agents/$agentId"
+          params={{ agentId: agent.id }}
+          className="btn btn--ghost btn--icon btn--sm"
+          aria-label="Back to conversation"
+        >
+          <X />
+        </Link>
+      </div>
+      <div className="panel__body">
+        <Outlet />
+      </div>
+    </aside>
   )
 }
 
@@ -208,7 +178,7 @@ function AgentHeader({
   agent: AgentSummary
   me: Session
   phone: boolean
-  firstTab: (typeof TABS)[number] | undefined
+  firstTab: AgentTab | undefined
   panelOpen: boolean
 }) {
   const mood = moodOf(agent)
@@ -271,27 +241,37 @@ function PanelTabs({
   current,
 }: {
   agentId: string
-  tabs: typeof TABS
+  tabs: AgentTab[]
   current: string | undefined
 }) {
-  const nav = useRef<HTMLElement>(null)
-  useEffect(() => {
-    nav.current
-      ?.querySelector('[aria-current="page"]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [current])
+  const open = tabs.find(
+    (tab) =>
+      tab.to.replace('$agentId', agentId) === current?.replace(/\/$/, ''),
+  )
   return (
-    <nav ref={nav} className="tabs panel__tabs" aria-label="Agent details">
-      {tabs.map((tab) => (
-        <Link
-          key={tab.to}
-          to={tab.to}
-          params={{ agentId }}
-          activeProps={{ 'aria-current': 'page' }}
-        >
-          {tab.label}
-        </Link>
-      ))}
+    <nav className="panel__tabs" aria-label="Agent details">
+      <Menu
+        triggerClassName="btn btn--ghost panel__here"
+        trigger={
+          <>
+            {open && <open.icon aria-hidden="true" />}
+            {open?.label ?? 'Details'}
+            <ChevronDown aria-hidden="true" />
+          </>
+        }
+      >
+        {tabs.map(({ to, label, icon: Icon }) => (
+          <Link
+            key={to}
+            to={to}
+            params={{ agentId }}
+            className="menu__item"
+            activeProps={{ 'aria-current': 'page' }}
+          >
+            <Icon /> {label}
+          </Link>
+        ))}
+      </Menu>
     </nav>
   )
 }

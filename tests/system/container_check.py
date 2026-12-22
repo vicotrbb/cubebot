@@ -580,6 +580,10 @@ def apps_turn(api, postgres, identity, marker, console):
     status, headers, body = relayed(api, prefix + "_cubebot/kit.css")
     assert status == 200 and b"--ground" in body, (status, body[:200])
     assert headers["Content-Type"].startswith("text/css"), headers
+    assert b"url('font.woff2')" in body, body[:200]
+    status, headers, body = relayed(api, prefix + "_cubebot/font.woff2")
+    assert status == 200 and body.startswith(b"wOF2"), (status, body[:8])
+    assert headers["Content-Type"] == "font/woff2", headers
     call = {"tool": "status-page__get", "input": {"path": "/echo", "query": {}}}
     status, _, body = relayed(api, prefix + "_cubebot/call", "POST", call)
     answer = json.loads(body)

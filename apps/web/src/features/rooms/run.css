@@ -36,7 +36,7 @@
 .run__part[data-status='queued'] > .msg__body > .msg__head .run__state,
 .run__part[data-status='running'] > .msg__body > .msg__head .run__state,
 .run__part[data-status='delegated'] > .msg__body > .msg__head .run__state {
-  color: var(--orange-text);
+  color: var(--accent-text);
 }
 .run__part[data-status='failed'] > .msg__body > .msg__head .run__state,
 .run__part[data-status='waiting'] > .msg__body > .msg__head .run__state {

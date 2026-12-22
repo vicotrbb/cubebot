@@ -4,6 +4,7 @@ import {
   BookOpen,
   CircleCheck,
   CircleX,
+  LayoutGrid,
   List,
   Moon,
   Network,
@@ -29,8 +30,9 @@ import { sandboxLabel } from '../platform/sandbox'
 import { UpdateHint } from '../shell/UpdateHint'
 import { useIsPhone } from '../shell/viewport'
 import { OrgChart } from '../teams/OrgChart'
+import { BudgetMeter } from './BudgetMeter'
 import { DayBars } from './DayBars'
-import { count, headline, money, pace } from './format'
+import { count, headline, modelCost, money, pace } from './format'
 import './home.css'
 
 type Data = components['schemas']['Situation']
@@ -38,7 +40,7 @@ type Row = components['schemas']['SituationAgent']
 type Recent = components['schemas']['RecentEvent']
 type Open = components['schemas']['OpenWork']
 
-type View = 'list' | 'org'
+export type View = 'cards' | 'list' | 'org'
 
 /** The console's landing page: every agent at a glance, with spend and work kept to the side. */
 export function Home({
@@ -51,34 +53,36 @@ export function Home({
   const situation = useSituation()
   const agents = useAgents()
   const phone = useIsPhone()
+  const named = new Map(
+    notRetired(agents.data).map((agent) => [agent.id, agent]),
+  )
+  const stuck = waitingWork(situation.data?.work)
+  const rows = busyFirst(
+    situation.data?.agents.filter((row) => named.has(row.id)) ?? [],
+    named,
+    stuck,
+  )
+  const line =
+    situation.data && rows.length > 0
+      ? brief(situation.data, rows, named)
+      : null
   return (
     <div className="page home">
-      <header className="page__head">
-        <h1>Home</h1>
-        <span className="home__live small faint">
-          <span className="dot dot--working" aria-hidden="true" /> Live
-        </span>
-        {phone && (
-          <Link
-            to="/menu"
-            className="btn btn--sm home__menu"
-            aria-label="Agents, teams and rooms"
-          >
-            <PanelLeft />
-            <span>Browse</span>
-          </Link>
-        )}
-      </header>
+      <HomeHead line={line} phone={phone} />
       <div className="page__body home__body">
         {phone && <UpdateHint />}
         {situation.isError && (
           <Alert>Home could not be loaded. Retrying shortly.</Alert>
         )}
-        {situation.isPending && <Skeleton lines={6} width="60%" />}
-        {situation.data && (
+        {(situation.isPending || agents.isPending) && (
+          <Skeleton lines={6} width="60%" />
+        )}
+        {situation.data && !agents.isPending && (
           <Board
             data={situation.data}
-            agents={notRetired(agents.data)}
+            rows={rows}
+            named={named}
+            stuck={stuck}
             view={view}
             onView={onView}
           />
@@ -88,21 +92,80 @@ export function Home({
   )
 }
 
-function Board({
-  data,
-  agents,
-  view,
-  onView,
+const RANK: Partial<Record<ReturnType<typeof moodOf>, number>> = {
+  waiting: 0,
+  working: 1,
+  desktop: 1,
+}
+
+type Stuck = Map<string, Open>
+
+/** The first turn of each agent that stopped for a person. */
+function waitingWork(work: Open[] = []): Stuck {
+  const stuck: Stuck = new Map()
+  for (const item of work)
+    if (item.status === 'waiting' && !stuck.has(item.agent))
+      stuck.set(item.agent, item)
+  return stuck
+}
+
+/** An agent's mood and words on Home, where a turn that waits for a person outranks what else it does. */
+function standingOf(agent: AgentSummary, stuck: Stuck) {
+  const mood = moodOf(agent)
+  const item = stuck.get(agent.id)
+  if (!item || mood === 'waiting') return { mood, doing: doingOf(agent) }
+  return { mood: 'waiting' as const, doing: stateOf(item) }
+}
+
+/** Who waits for a person, then who works, then the rest in the order they came. */
+function busyFirst(
+  rows: Row[],
+  named: Map<string, AgentSummary>,
+  stuck: Stuck,
+) {
+  const rank = (row: Row) => {
+    const agent = named.get(row.id)
+    return agent ? (RANK[standingOf(agent, stuck).mood] ?? 2) : 2
+  }
+  return [...rows].sort((a, b) => rank(a) - rank(b))
+}
+
+function HomeHead({
+  line,
+  phone,
 }: {
-  data: Data
-  agents: AgentSummary[]
-  view: View
-  onView: (view: View) => void
+  line: ReturnType<typeof brief> | null
+  phone: boolean
 }) {
-  const [pane, setPane] = useState<(typeof PANES)[number][0]>('agents')
-  const named = new Map(agents.map((agent) => [agent.id, agent]))
-  const rows = data.agents.filter((row) => named.has(row.id))
-  const line = headline({
+  return (
+    <header className="page__head home__head">
+      <div className="brief">
+        <h1>
+          {line && !line.calm ? (
+            <Link to="/activity">{line.text}</Link>
+          ) : (
+            (line?.text ?? 'Home')
+          )}
+        </h1>
+        {line && <p>{line.state}</p>}
+      </div>
+      {phone && (
+        <Link
+          to="/menu"
+          className="btn btn--sm home__menu"
+          aria-label="Browse agents, teams and rooms"
+        >
+          <PanelLeft />
+          <span>Browse</span>
+        </Link>
+      )}
+    </header>
+  )
+}
+
+/** The page's first line: what needs a person right now, or that nothing does. */
+function brief(data: Data, rows: Row[], named: Map<string, AgentSummary>) {
+  return headline({
     agents: rows.flatMap((row) => named.get(row.id) ?? []),
     work: data.work,
     failedToday: rows.reduce((sum, row) => sum + row.failed_today, 0),
@@ -110,6 +173,24 @@ function Board({
       (row) => pace(row.cost_month_usd, row.monthly_budget_usd) === 'over',
     ).length,
   })
+}
+
+function Board({
+  data,
+  rows,
+  named,
+  stuck,
+  view,
+  onView,
+}: {
+  data: Data
+  rows: Row[]
+  named: Map<string, AgentSummary>
+  stuck: Stuck
+  view: View
+  onView: (view: View) => void
+}) {
+  const [pane, setPane] = useState<(typeof PANES)[number][0]>('agents')
   if (rows.length === 0)
     return (
       <Empty title="No agents to watch yet.">
@@ -118,10 +199,6 @@ function Board({
     )
   return (
     <div className="home__grid" data-pane={pane}>
-      <section className="brief" aria-label="Summary" data-calm={line.calm}>
-        <h2>{line.text}</h2>
-        <p>{line.state}</p>
-      </section>
       <div className="tabs home__panes" role="group" aria-label="Show">
         {PANES.map(([id, label]) => (
           <button
@@ -134,13 +211,19 @@ function Board({
           </button>
         ))}
       </div>
-      <AgentsBoard rows={rows} named={named} view={view} onView={onView} />
-      <aside className="home__rail" aria-label="Spend and work">
+      <AgentsBoard
+        rows={rows}
+        named={named}
+        stuck={stuck}
+        view={view}
+        onView={onView}
+      />
+      <NowList work={data.work} named={named} />
+      <RecentList recent={data.recent} named={named} />
+      <aside className="home__rail" aria-label="Spend and platform">
         <Spend data={data} />
-        <NowList work={data.work} named={named} />
-        <RecentList recent={data.recent} named={named} />
+        <Platform data={data} />
       </aside>
-      <Platform data={data} />
     </div>
   )
 }
@@ -152,6 +235,7 @@ const PANES = [
 ] as const
 
 const VIEWS: [View, string, LucideIcon][] = [
+  ['cards', 'Cards', LayoutGrid],
   ['list', 'List', List],
   ['org', 'Org chart', Network],
 ]
@@ -159,11 +243,13 @@ const VIEWS: [View, string, LucideIcon][] = [
 function AgentsBoard({
   rows,
   named,
+  stuck,
   view,
   onView,
 }: {
   rows: Row[]
   named: Map<string, AgentSummary>
+  stuck: Stuck
   view: View
   onView: (view: View) => void
 }) {
@@ -174,7 +260,7 @@ function AgentsBoard({
       aria-labelledby="agents"
     >
       <div className="board-section__head">
-        <h3 id="agents">Agents</h3>
+        <h2 id="agents">Agents</h2>
         <div className="tabs" role="group" aria-label="Show agents as">
           {VIEWS.map(([id, label, Icon]) => (
             <button
@@ -189,8 +275,10 @@ function AgentsBoard({
           ))}
         </div>
       </div>
-      {view === 'list' ? (
-        <AgentsLedger rows={rows} named={named} />
+      {view === 'cards' ? (
+        <Cards rows={rows} named={named} stuck={stuck} />
+      ) : view === 'list' ? (
+        <AgentsLedger rows={rows} named={named} stuck={stuck} />
       ) : teams.isPending ? (
         <Skeleton lines={4} width="50%" />
       ) : (
@@ -215,7 +303,7 @@ function Spend({ data }: { data: Data }) {
       aria-labelledby="spend"
     >
       <div className="board-section__head">
-        <h3 id="spend">Spend</h3>
+        <h2 id="spend">Spend</h2>
         <div className="tabs" role="group" aria-label="Measure">
           <button
             type="button"
@@ -245,7 +333,7 @@ function Spend({ data }: { data: Data }) {
         label={measure === 'cost_usd' ? 'Estimated cost' : 'Tokens'}
       />
       {data.models.length > 0 && (
-        <details className="spend__models">
+        <details className="disclosure spend__models">
           <summary>Models, last 30 days</summary>
           <table className="table models">
             <thead>
@@ -281,13 +369,6 @@ function Spend({ data }: { data: Data }) {
   )
 }
 
-/** A model with tokens and no cost has no known price; $0.00 would say it was free. */
-export function modelCost(model: { tokens: number; cost_usd: number }) {
-  return model.cost_usd === 0 && model.tokens > 0
-    ? 'No price'
-    : money(model.cost_usd)
-}
-
 function Figure({
   name,
   spend,
@@ -306,12 +387,82 @@ function Figure({
   )
 }
 
-function AgentsLedger({
+/** Every agent as its cube, live: who works, who waits, and what each has spent. */
+function Cards({
   rows,
   named,
+  stuck,
 }: {
   rows: Row[]
   named: Map<string, AgentSummary>
+  stuck: Stuck
+}) {
+  return (
+    <ul className="crew">
+      {rows.map((row) => {
+        const agent = named.get(row.id)
+        return agent ? (
+          <CrewCard
+            key={row.id}
+            row={row}
+            agent={agent}
+            {...standingOf(agent, stuck)}
+          />
+        ) : null
+      })}
+    </ul>
+  )
+}
+
+type Standing = ReturnType<typeof standingOf>
+
+function CrewCard({
+  row,
+  agent,
+  mood,
+  doing,
+}: { row: Row; agent: AgentSummary } & Standing) {
+  return (
+    <li>
+      <Link
+        to="/agents/$agentId"
+        params={{ agentId: agent.id }}
+        className="crew-card"
+        data-mood={mood}
+      >
+        <Cube avatar={agent.avatar} mood={mood} size={48} />
+        <span className="crew-card__who">
+          <strong>{agent.name}</strong>
+          <span className="crew-card__doing">{doing}</span>
+        </span>
+        {row.failed_today > 0 && (
+          <span className="crew-card__failed">
+            {row.failed_today} failed today
+          </span>
+        )}
+        <span className="crew-card__facts">
+          <BudgetMeter
+            spent={row.cost_month_usd}
+            budget={row.monthly_budget_usd}
+          />
+          <span className="crew-card__open">
+            <strong>{row.open_turns}</strong>
+            <small>open</small>
+          </span>
+        </span>
+      </Link>
+    </li>
+  )
+}
+
+function AgentsLedger({
+  rows,
+  named,
+  stuck,
+}: {
+  rows: Row[]
+  named: Map<string, AgentSummary>
+  stuck: Stuck
 }) {
   return (
     <div className="board-section__scroll" tabIndex={0} aria-label="Agents">
@@ -319,6 +470,9 @@ function AgentsLedger({
         <thead>
           <tr>
             <th scope="col">Agent</th>
+            <th scope="col" className="ledger__wide">
+              Doing
+            </th>
             <th scope="col" className="num ledger__wide">
               Open
             </th>
@@ -334,7 +488,12 @@ function AgentsLedger({
           {rows.map((row) => {
             const agent = named.get(row.id)
             return agent ? (
-              <AgentRow key={row.id} row={row} agent={agent} />
+              <AgentRow
+                key={row.id}
+                row={row}
+                agent={agent}
+                {...standingOf(agent, stuck)}
+              />
             ) : null
           })}
         </tbody>
@@ -343,7 +502,12 @@ function AgentsLedger({
   )
 }
 
-function AgentRow({ row, agent }: { row: Row; agent: AgentSummary }) {
+function AgentRow({
+  row,
+  agent,
+  mood,
+  doing,
+}: { row: Row; agent: AgentSummary } & Standing) {
   return (
     <tr>
       <td>
@@ -355,23 +519,25 @@ function AgentRow({ row, agent }: { row: Row; agent: AgentSummary }) {
           <Cube
             agentId={agent.id}
             avatar={agent.avatar}
-            mood={moodOf(agent)}
+            mood={mood}
             size={28}
           />
           <span>
             <strong>{agent.name}</strong>
-            <small>
-              <span
-                className={`dot dot--${agent.activity}`}
-                aria-hidden="true"
-              />{' '}
-              {doingOf(agent)}
-              {row.failed_today > 0 && (
-                <em> · {row.failed_today} failed today</em>
-              )}
+            <small className="ledger__narrow">
+              {doing}
+              {row.failed_today > 0 && <em>{row.failed_today} failed today</em>}
             </small>
           </span>
         </Link>
+      </td>
+      <td className="ledger__wide ledger__doing">
+        <span
+          className={`dot dot--${mood === 'waiting' ? mood : agent.activity}`}
+          aria-hidden="true"
+        />
+        {doing}
+        {row.failed_today > 0 && <em>{row.failed_today} failed today</em>}
       </td>
       <td className="num ledger__wide">{row.open_turns}</td>
       <td className="num ledger__wide">
@@ -388,49 +554,26 @@ function AgentRow({ row, agent }: { row: Row; agent: AgentSummary }) {
   )
 }
 
-export function BudgetMeter({
-  spent,
-  budget,
-  period = 'monthly',
-}: {
-  spent: number
-  budget: number | null | undefined
-  period?: 'daily' | 'monthly'
-}) {
-  const state = pace(spent, budget)
-  if (state === 'none' || !budget)
-    return (
-      <div className="meter">
-        <strong>{money(spent)}</strong>
-        <small>No limit</small>
-      </div>
-    )
-  const WORDS = { fine: 'of', near: 'nearly at', over: 'over' }
-  return (
-    <div className="meter" data-state={state}>
-      <strong>{money(spent)}</strong>
-      <small>
-        {WORDS[state]} {money(budget)}
-      </small>
-      <span
-        className="meter__track"
-        role="meter"
-        aria-label={`Share of ${period} budget spent`}
-        aria-valuemin={0}
-        aria-valuemax={budget}
-        aria-valuenow={Math.min(spent, budget)}
-      >
-        <span style={{ transform: `scaleX(${Math.min(1, spent / budget)})` }} />
-      </span>
-    </div>
-  )
-}
-
 const OPEN: Record<string, string> = {
   queued: 'Queued',
   running: 'Working',
   delegated: 'Waiting on delegates',
   waiting: 'Waiting for you',
+}
+
+function stateOf(item: Open) {
+  if (item.error === 'budget_exhausted') return 'Paused by its budget'
+  if (item.error === 'provider_usage_limit') return 'Waiting for plan usage'
+  return OPEN[item.status] ?? item.status
+}
+
+const URGENCY = ['waiting', 'running', 'delegated', 'queued']
+
+/** What waits for a person, then what runs, then what is queued. */
+function byUrgency(work: Open[]) {
+  return [...work].sort(
+    (a, b) => URGENCY.indexOf(a.status) - URGENCY.indexOf(b.status),
+  )
 }
 
 function workLink(item: { room?: string | null; agent: string }) {
@@ -447,7 +590,7 @@ function NowList({
   return (
     <section className="board-section board-section--now" aria-labelledby="now">
       <div className="board-section__head">
-        <h3 id="now">Now</h3>
+        <h2 id="now">Now</h2>
         {work.length > 0 && (
           <span className="board-section__count">{work.length}</span>
         )}
@@ -456,18 +599,12 @@ function NowList({
         <p className="board-section__note">Nothing is running.</p>
       )}
       <ul className="feed" tabIndex={0} aria-label="Open work">
-        {work.map((item) => (
+        {byUrgency(work).map((item) => (
           <li key={item.turn} data-status={item.status}>
             <Link to={workLink(item)}>
               <span className="feed__line">
                 <strong>{named.get(item.agent)?.name ?? 'An agent'}</strong>{' '}
-                <span className="feed__state">
-                  {item.error === 'budget_exhausted'
-                    ? 'Paused by its budget'
-                    : item.error === 'provider_usage_limit'
-                      ? 'Waiting for plan usage'
-                      : (OPEN[item.status] ?? item.status)}
-                </span>
+                <span className="feed__state">{stateOf(item)}</span>
               </span>
               <span className="feed__text">{preview(item.message)}</span>
             </Link>
@@ -507,7 +644,7 @@ function RecentList({
       aria-labelledby="latest"
     >
       <div className="board-section__head">
-        <h3 id="latest">Latest</h3>
+        <h2 id="latest">Latest</h2>
       </div>
       {recent.length === 0 && (
         <p className="board-section__note">Nothing has happened yet.</p>
@@ -547,32 +684,42 @@ function Platform({ data }: { data: Data }) {
     refetchInterval: 15_000,
   })
   return (
-    <section className="platform-strip" aria-label="Platform">
+    <section className="platform-strip" aria-label="Installation">
       <dl className="facts">
-        <dt>Database</dt>
-        <dd data-bad={ready.data === false}>
-          {ready.data === undefined
-            ? 'Checking…'
-            : ready.data
-              ? 'Ready'
-              : 'Not ready'}
-        </dd>
-        <dt>Sandbox</dt>
-        <dd>{installation.data ? sandboxLabel(installation.data) : '…'}</dd>
+        <div>
+          <dt>Database</dt>
+          <dd data-bad={ready.data === false}>
+            {ready.data === undefined
+              ? 'Checking…'
+              : ready.data
+                ? 'Ready'
+                : 'Not ready'}
+          </dd>
+        </div>
+        <div>
+          <dt>Sandbox</dt>
+          <dd>{installation.data ? sandboxLabel(installation.data) : '…'}</dd>
+        </div>
         {data.model && (
-          <>
+          <div>
             <dt>Model</dt>
             <dd className="facts__wrap">{data.model}</dd>
-          </>
+          </div>
         )}
         {data.people > 0 && (
           <>
-            <dt>People</dt>
-            <dd>{data.people}</dd>
-            <dt>Rooms</dt>
-            <dd>{data.rooms}</dd>
-            <dt>Files stored</dt>
-            <dd>{fileSize(data.stored_bytes)}</dd>
+            <div>
+              <dt>People</dt>
+              <dd>{data.people}</dd>
+            </div>
+            <div>
+              <dt>Rooms</dt>
+              <dd>{data.rooms}</dd>
+            </div>
+            <div>
+              <dt>Files stored</dt>
+              <dd>{fileSize(data.stored_bytes)}</dd>
+            </div>
           </>
         )}
       </dl>

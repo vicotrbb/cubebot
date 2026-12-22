@@ -21,7 +21,9 @@
   --face-side: var(--sage-deep);
   --face-base: var(--sage-base);
 }
+/* Ink turns light in the dark theme, so eyes on paper keep the dark one. */
 .cube--paper {
+  --eye: #2b2420;
   --face: var(--paper);
   --face-top: var(--paper-top);
   --face-side: var(--paper-deep);
@@ -99,6 +101,8 @@
 .cube__body {
   position: absolute;
   inset: 0;
+  /* Turned, a cube is wider than its face: this keeps the whole drawing inside its box. */
+  scale: 0.76;
   transform-style: preserve-3d;
   transform: rotateX(var(--rx)) rotateY(var(--ry));
   transition:

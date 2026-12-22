@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-Landing site: standalone `site/` folder built with Astro, as few dependencies as possible, static output deployable anywhere (user decision, 2026-10-26). The product console is a separate TanStack Start app in `apps/web`; its current styling is scaffolding and is not design authority.
+Landing site: standalone `site/` folder built with Astro, as few dependencies as possible, static output deployable anywhere (user decision, 2026-10-26). The product console is a separate TanStack Start app in `apps/web`, with its own visual system.
 
 ## Users
 
@@ -42,7 +42,7 @@ Terminology: agent, orchestrator, runtime, sandbox, room, lane, dreaming, skill,
 
 ## Brand Commitments
 
-Name: Cubebot. Logo/icon: a literal cube with two eyes, cozy and warm with personality, rendered with real 3D depth (user reference: a rounded lilac square with two black scribbled eyes; ours should feel more three-dimensional and characterful). Core color: orange, on a light, cozy ground. The site should carry animation and 3D presence. Inspiration for page ambition and structure: openbot.run. Tone from the manifesto: plain, confident, engineering-honest, warm rather than hype. The current `apps/web` palette and tokens are explicitly not binding. Decisions made for the site are intended to carry into the future console. Console (decided 2026-11-01): the product console follows Slack's interface grammar played straight, at Slack's craft level, with Linear as the bar for management screens; it inherits the desk world in an Operate register with a dark theme, and the cube avatar is the only illustration.
+Name: Cubebot. Logo/icon: a literal cube with two eyes, cozy and warm with personality, rendered with real 3D depth (user reference: a rounded lilac square with two black scribbled eyes; ours should feel more three-dimensional and characterful). Core color: orange, on a light, cozy ground. The site should carry animation and 3D presence. Inspiration for page ambition and structure: openbot.run. Tone from the manifesto: plain, confident, engineering-honest, warm rather than hype. Console (user request, 2026-12-21): a complete redesign that is lean, clean and simple. It changes the design only and adds no features, and agents stay cubes. The console has its own visual system, recorded in the Console section of DESIGN.md.
 
 ## Evidence on Hand
 

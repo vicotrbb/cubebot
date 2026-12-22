@@ -23,7 +23,7 @@
   }
   .print-sheet {
     display: block;
-    color: #2b2420;
+    color: #191819;
     font-family: var(--font);
     font-size: 10.5pt;
     line-height: 1.5;
@@ -47,7 +47,7 @@
   }
   .print-sheet__head {
     padding-bottom: 12pt;
-    border-bottom: 2pt solid #f26a1b;
+    border-bottom: 2pt solid #a8440b;
   }
   .print-sheet__details {
     display: flex;
@@ -60,7 +60,7 @@
     gap: 1pt;
   }
   .print-sheet__details dt {
-    color: #6e6157;
+    color: #6b696b;
     font-size: 8.5pt;
     font-weight: 600;
   }
@@ -72,7 +72,7 @@
     margin-top: 16pt;
     padding: 2pt 14pt 10pt;
     border-radius: 8pt;
-    background: #f6efe4;
+    background: #f6f6f5;
     break-inside: avoid-page;
   }
   .print-sheet__summary h2 {
@@ -100,7 +100,7 @@
     grid-template-columns: 26% minmax(0, 1fr);
     gap: 12pt;
     padding: 5pt 0;
-    border-top: 0.5pt solid rgb(43 36 32 / 0.14);
+    border-top: 0.5pt solid rgb(25 24 25 / 0.14);
     break-inside: avoid;
   }
   .print-sheet__who {
@@ -112,10 +112,10 @@
     overflow-wrap: anywhere;
   }
   .print-sheet__lines [data-kind='agent'] b {
-    color: #a6420a;
+    color: #a8440b;
   }
   .print-sheet__who time {
-    color: #6e6157;
+    color: #6b696b;
     font-size: 8.5pt;
     font-variant-numeric: tabular-nums;
   }
@@ -127,8 +127,8 @@
   .print-sheet__foot {
     margin-top: 20pt;
     padding-top: 8pt;
-    border-top: 0.5pt solid rgb(43 36 32 / 0.14);
-    color: #6e6157;
+    border-top: 0.5pt solid rgb(25 24 25 / 0.14);
+    color: #6b696b;
     font-size: 8.5pt;
   }
 }

@@ -124,7 +124,7 @@ function TaskPiles({
   const grouped = piles(tasks)
   const [all, setAll] = useState(false)
   return (
-    <>
+    <div className="tasks__board">
       {PILES.map(([pile, label]) => {
         const here = grouped[pile]
         if (here.length === 0) return null
@@ -151,7 +151,7 @@ function TaskPiles({
           </section>
         )
       })}
-    </>
+    </div>
   )
 }
 

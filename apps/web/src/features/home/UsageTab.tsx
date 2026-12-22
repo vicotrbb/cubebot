@@ -5,8 +5,8 @@ import { can, type AgentSummary, type Session } from '../../api/types'
 import { Alert, Field, Skeleton, Status } from '../../components/primitives'
 import { AgentModel } from '../agent/AgentModel'
 import { DayBars } from './DayBars'
-import { cacheShare, count, money } from './format'
-import { BudgetMeter, modelCost } from './Home'
+import { cacheShare, count, money, modelCost } from './format'
+import { BudgetMeter } from './BudgetMeter'
 import './home.css'
 
 export function UsageTab({

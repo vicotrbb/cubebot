@@ -1,4 +1,4 @@
-//! Platform › Backup: settings, history, starting a backup and the one credential-key download.
+//! Settings › Backup: settings, history, starting a backup and the one credential-key download.
 use crate::{
     backup::{
         BackupSummary, Backups, WorkspaceRestore,

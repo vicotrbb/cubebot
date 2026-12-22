@@ -7,6 +7,7 @@ import { Alert, confirmAction, Empty, Skeleton } from '../components/primitives'
 import { answer, CONNECTIONS_KEY } from '../features/connections/api'
 import { ConnectionsPage } from '../features/connections/ConnectionsPage'
 import { Mark } from '../features/connections/Mark'
+import { SettingsFrame } from '../features/shell/SettingsFrame'
 import '../features/connections/connections.css'
 import '../features/platform/platform.css'
 
@@ -17,14 +18,9 @@ export const Route = createFileRoute('/_app/connections')({
 
 function YourConnections() {
   return (
-    <div className="page">
-      <header className="page__head">
-        <h1>Your connections</h1>
-      </header>
-      <div className="page__body">
-        <Body />
-      </div>
-    </div>
+    <SettingsFrame>
+      <Body />
+    </SettingsFrame>
   )
 }
 
@@ -37,7 +33,7 @@ function Body() {
         title="Administrators connect accounts for the whole installation."
         action={
           <Link to="/platform/connections" className="btn">
-            Open Platform connections
+            Open Connections
           </Link>
         }
       >

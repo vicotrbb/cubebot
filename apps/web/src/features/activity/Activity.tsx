@@ -93,33 +93,38 @@ export function Activity() {
   const { fresh, needs, updates } = useVisit(activity.data)
   const wrote = replies.data ?? []
   const loading = activity.isPending || replies.isPending
-  const quiet = !loading && !needs.length && !wrote.length && !updates.length
+  const failed = activity.error ?? replies.error
+  const none = [needs, wrote, updates].every((list) => !list.length)
+  const shown = !loading && !none
+  const quiet = !loading && !failed && none
   return (
     <div className="page">
       <header className="page__head">
         <h1>
           Activity
-          {!loading && !quiet && (
-            <span className="faint"> · {summary(needs.length, wrote)}</span>
+          {shown && (
+            <span className="faint">{summary(needs.length, wrote)}</span>
           )}
         </h1>
       </header>
-      <div className="page__body page__body--narrow inbox">
+      <div className="page__body inbox">
         {loading && <Skeleton lines={6} />}
-        {activity.isError && <Alert>{failure(activity.error)}</Alert>}
+        {failed && <Alert>{failure(failed)}</Alert>}
         {quiet && (
           <Empty title="You’re all caught up." action={<NotifyOffer />}>
             Questions, approvals and messages from your agents land here, the
             most pressing first.
           </Empty>
         )}
-        {!loading && !quiet && (
+        {shown && (
           <>
             <NeedsYou items={needs} named={named} fresh={fresh} />
-            <Messages replies={wrote} named={named} />
-            {updates.length > 0 && (
-              <Updates items={updates} named={named} fresh={fresh} />
-            )}
+            <div className="inbox__side">
+              <Messages replies={wrote} named={named} />
+              {updates.length > 0 && (
+                <Updates items={updates} named={named} fresh={fresh} />
+              )}
+            </div>
           </>
         )}
       </div>

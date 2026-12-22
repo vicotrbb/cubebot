@@ -9,7 +9,7 @@ function FilesPage() {
       <header className="page__head">
         <h1>Files</h1>
       </header>
-      <div className="page__body page__body--list">
+      <div className="page__body">
         <Files />
       </div>
     </div>

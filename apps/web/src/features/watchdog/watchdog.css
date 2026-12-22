@@ -1,12 +1,8 @@
 .watch {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) 380px;
   align-items: start;
-  gap: 32px;
-  max-width: 1180px;
-  margin-inline: auto;
-  padding-top: 4px;
-  padding-bottom: 56px;
+  gap: 40px;
 }
 .watch__main,
 .watch__side {
@@ -63,7 +59,7 @@
   font-variant-numeric: tabular-nums;
 }
 #watch-open .watch__count {
-  background: var(--orange);
+  background: var(--accent);
   box-shadow: none;
   color: var(--on-paint);
 }
@@ -120,7 +116,6 @@
 .findings,
 .posture {
   display: grid;
-  overflow: hidden;
 }
 .findings > li + li,
 .posture > li + li {
@@ -136,7 +131,7 @@
   transition: background var(--quick);
 }
 .finding:hover {
-  background: rgb(var(--shadow) / 0.02);
+  background: color-mix(in srgb, var(--ink) 2%, transparent);
 }
 .finding[aria-busy='true'] {
   opacity: 0.6;
@@ -184,7 +179,7 @@
 }
 a.finding__name:hover {
   text-decoration: underline;
-  text-decoration-color: var(--orange);
+  text-decoration-color: currentColor;
   text-underline-offset: 3px;
 }
 .finding__severity {
@@ -210,9 +205,9 @@ a.finding__name:hover {
   color: var(--danger);
 }
 .finding[data-severity='medium'] .finding__severity {
-  background: var(--orange-wash);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
   box-shadow: none;
-  color: var(--orange-text);
+  color: var(--warn);
 }
 .finding__rule {
   color: var(--ink-soft);

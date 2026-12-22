@@ -24,7 +24,7 @@ export async function uploadFile(
     )
   if (response.status === 413)
     throw new Error(
-      `${file.name} is larger than this installation’s upload limit. An administrator can raise it under Platform › General.`,
+      `${file.name} is larger than this installation’s upload limit. An administrator can raise it under Settings › General.`,
     )
   if (response.status === 409)
     throw new NameTaken(`A file named ${name} is already in this folder.`)

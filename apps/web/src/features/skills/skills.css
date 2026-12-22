@@ -1,0 +1,54 @@
+.shelf__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 12px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* The whole card opens the skill. */
+.shelf__cards > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--raised);
+  transition: border-color var(--quick) var(--settle);
+}
+.shelf__cards > li:hover {
+  border-color: var(--line-strong);
+}
+.shelf__cards p {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: var(--t-sm);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.shelf__cards .title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.shelf__cards .title a {
+  flex-basis: 100%;
+  color: var(--ink);
+  font-size: var(--t-lg);
+  font-weight: var(--w-strong);
+  text-decoration: none;
+}
+.shelf__cards .title a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.skill-editor__file {
+  display: grid;
+  gap: 20px;
+}

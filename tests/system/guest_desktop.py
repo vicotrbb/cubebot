@@ -5,6 +5,7 @@ import json
 import os
 import socket
 import struct
+import termios
 import time
 
 REAL_INIT = "/usr/local/bin/cubebot-agent-real"
@@ -37,6 +38,8 @@ def main():
         os._exit(0)
     os.waitpid(tool, 0)
     print(f"Guest agent answer {agent_key()}")
+    # Init leaving panics the kernel, which would cut the line still on the serial port.
+    termios.tcdrain(1)
 
 
 def isolation() -> list:

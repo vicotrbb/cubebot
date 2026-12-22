@@ -103,7 +103,7 @@ export function useAgents() {
     queryFn: (): Promise<AgentSummary[]> => listAgents(),
   })
 }
-/** Retired agents stay listed only on Platform › Health. */
+/** Retired agents stay listed only on Settings › Health. */
 export function notRetired(agents: AgentSummary[] = []) {
   return agents.filter((agent) => agent.desired_state !== 'retired')
 }
@@ -174,11 +174,11 @@ export async function markActivityRead() {
   await api.PUT('/api/activity/read').catch(() => undefined)
 }
 
-export function useSituation() {
+export function useSituation(every = 10_000) {
   return useQuery({
     queryKey: ['situation'],
     queryFn: () => ok(api.GET('/api/situation')),
-    refetchInterval: 10_000,
+    refetchInterval: every,
   })
 }
 

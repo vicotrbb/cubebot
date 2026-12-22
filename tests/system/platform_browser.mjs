@@ -63,15 +63,10 @@ async function session(viewport, scheme, tag, extra = {}) {
   }
 }
 fs.mkdirSync(S + '/shots', { recursive: true })
-const longList = (view) =>
-  view === 'Now'
-    ? '.board-section--latest .feed'
-    : '.board-section--agents .board-section__scroll'
-
-/** Nothing but a list scrolls, every section ends on screen, and a long list scrolls by itself. */
+/** Home is one scrolling page: nothing runs sideways and no section is crushed. */
 async function homeFits(p, viewport, tag) {
   await p.goto(`${B}/`)
-  await p.locator('.brief h2').waitFor({ timeout: 10000 })
+  await p.locator('.brief h1').waitFor({ timeout: 10000 })
   await p.waitForTimeout(600)
   const phone = viewport.width < 900
   const sizes = phone
@@ -95,7 +90,6 @@ async function homeFits(p, viewport, tag) {
       const name = `${label} ${view ?? 'all'}`
       const facts = await p.evaluate(() => {
         const body = globalThis.document.querySelector('.home__body')
-        const bottom = body.getBoundingClientRect().bottom + 1
         const shown = (el) => el.getBoundingClientRect().height > 0
         const sections = [
           ...globalThis.document.querySelectorAll(
@@ -103,13 +97,10 @@ async function homeFits(p, viewport, tag) {
           ),
         ].filter(shown)
         return {
-          page: body.scrollHeight - body.clientHeight,
+          reach: globalThis.getComputedStyle(body).overflowY,
           sideways:
             globalThis.document.documentElement.scrollWidth -
             globalThis.innerWidth,
-          past: sections
-            .filter((el) => el.getBoundingClientRect().bottom > bottom)
-            .map((el) => el.className),
           short: sections
             .filter(
               (el) =>
@@ -120,29 +111,9 @@ async function homeFits(p, viewport, tag) {
             .map((el) => el.className),
         }
       })
-      ok(
-        facts.page <= 1,
-        `${name}: the page itself does not scroll (${facts.page})`,
-      )
+      ok(facts.reach === 'auto', `${name}: the page scrolls as one`)
       ok(facts.sideways <= 1, `${name}: no sideways scroll (${facts.sideways})`)
-      ok(
-        facts.past.length === 0,
-        `${name}: every section ends on screen ${facts.past}`,
-      )
       ok(facts.short.length === 0, `${name}: no list is crushed ${facts.short}`)
-      if (view !== 'Spend') {
-        const scrolled = await p.evaluate((wanted) => {
-          const list = globalThis.document.querySelector(wanted)
-          list.scrollTop = 80
-          const moved = list.scrollTop
-          list.scrollTop = 0
-          return { moved, over: list.scrollHeight - list.clientHeight }
-        }, longList(view))
-        ok(
-          scrolled.over > 0 && scrolled.moved > 0,
-          `${name}: the long list scrolls in its own space (${scrolled.moved})`,
-        )
-      }
       await p.screenshot({
         path: `${S}/shots/${process.env.BROWSER || 'chromium'}-fit-${size.width}x${size.height}-${view ?? 'all'}.png`,
       })
@@ -336,7 +307,7 @@ async function run(viewport, scheme, tag) {
   await overflow('usage')
   await homeFits(p, viewport, tag)
   await p.goto(`${B}/`)
-  await p.locator('.brief h2').waitFor({ timeout: 10000 })
+  await p.locator('.brief h1').waitFor({ timeout: 10000 })
   await p.waitForTimeout(800)
   await shot('home')
   await overflow('home')

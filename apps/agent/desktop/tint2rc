@@ -1,24 +1,24 @@
 # The desktop's taskbar: launchers for the browser, a terminal, files, a text editor and Doom, the
-# open windows, and a clock. Colours are the console's desk palette.
+# open windows, and a clock. Colours are the console's light palette: neutral tints, orange hover.
 #-------------------------------------
 # Backgrounds
 # 1: panel
 rounded = 0
 border_width = 0
-background_color = #FFFDF9 94
-border_color = #2B2420 0
+background_color = #FCFCFC 94
+border_color = #171717 0
 # 2: launcher icon hover and active task
 rounded = 6
 border_width = 0
-background_color = #2B2420 10
-border_color = #2B2420 0
+background_color = #171717 10
+border_color = #171717 0
 background_color_hover = #F26A1B 22
 # 3: inactive task
 rounded = 6
 border_width = 0
-background_color = #2B2420 0
-border_color = #2B2420 0
-background_color_hover = #2B2420 8
+background_color = #171717 0
+border_color = #171717 0
+background_color_hover = #171717 8
 
 #-------------------------------------
 # Panel
@@ -67,8 +67,8 @@ task_centered = 0
 task_maximum_size = 220 32
 task_padding = 8 4 6
 task_font = DejaVu Sans 9
-task_font_color = #2B2420 80
-task_active_font_color = #2B2420 100
+task_font_color = #171717 80
+task_active_font_color = #171717 100
 task_background_id = 3
 task_active_background_id = 2
 task_urgent_background_id = 2
@@ -82,7 +82,7 @@ mouse_right = close
 # Clock
 time1_format = %H:%M
 time1_font = DejaVu Sans Bold 10
-clock_font_color = #2B2420 100
+clock_font_color = #171717 100
 clock_padding = 8 0
 clock_background_id = 0
 clock_tooltip = %A %d %B %Y

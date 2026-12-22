@@ -69,10 +69,10 @@ The installer asks four questions. Each has a sensible default, so pressing Ente
 ### Your first five minutes
 
 1. Open the address the installer printed and sign in as the administrator.
-2. Open the gear beside your name, then **AI providers**. Paste a key and pick a model, or sign in with a ChatGPT plan.
+2. Open **Settings › AI providers**. Paste a key and pick a model, or sign in with a ChatGPT plan.
 3. Press **+** beside **Agents** and choose **New agent**. Give it a name and instructions. It starts right away and sleeps while it has no work.
 4. Give it real work, for example: _"Find the three most popular open-source KVM monitors, compare them in a short table and save it as a file."_ Open **Desktop** to watch its computer while it works, or **Call** to talk to it.
-5. Connect an account under **Platform › Connections**, create a second agent, then describe a bigger outcome in **Tasks** and watch the orchestrator split it between them.
+5. Connect an account under **Settings › Connections**, create a second agent, then describe a bigger outcome in **Tasks** and watch the orchestrator split it between them.
 
 ### Manage the installation
 

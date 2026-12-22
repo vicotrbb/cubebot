@@ -174,6 +174,20 @@ export function ConfirmHost() {
   )
 }
 
+/** Keeps an open menu on the page: it opens upwards when there is no room below, and slides in from a side it would cross. */
+function fitMenu(menu: HTMLDetailsElement) {
+  const list = menu.querySelector<HTMLElement>('.menu__list')
+  if (!list) return
+  const box = list.getBoundingClientRect()
+  const page = menu.closest('#main')?.getBoundingClientRect()
+  const floor = Math.min(innerHeight, page?.bottom ?? innerHeight)
+  const ceiling = Math.max(0, page?.top ?? 0)
+  const room = menu.getBoundingClientRect().top - ceiling
+  menu.toggleAttribute('data-flip', box.bottom > floor && box.height < room)
+  const shift = Math.max(8 - box.left, Math.min(0, innerWidth - 8 - box.right))
+  list.style.margin = shift ? `0 ${-shift}px 0 ${shift}px` : ''
+}
+
 export function Menu({
   className,
   trigger,
@@ -221,7 +235,9 @@ export function Menu({
       ref={ref}
       className={className ? `menu ${className}` : 'menu'}
       onToggle={(event) => {
-        if (!event.currentTarget.open) detach.current?.()
+        if (event.currentTarget.open) return fitMenu(event.currentTarget)
+        detach.current?.()
+        event.currentTarget.removeAttribute('data-flip')
       }}
     >
       <summary

@@ -2,7 +2,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
-  max-width: 1100px;
 }
 .apps__filters .cube {
   margin-right: 7px;
@@ -30,9 +29,7 @@
   height: 38px;
   border-radius: var(--r-lg);
   background: var(--inset);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    inset 0 -2px 0 rgb(var(--shadow) / 0.08);
+  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--ink-soft);
   font-size: var(--t-2xl);
   line-height: 1;
@@ -74,26 +71,17 @@
   background: var(--raised);
   color: var(--ink);
   text-decoration: none;
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    inset 0 -2px 0 var(--btn-edge),
-    0 1px 1px rgb(var(--shadow) / 0.06);
+  box-shadow: inset 0 0 0 1px var(--line);
   transition:
     transform var(--quick) var(--settle),
     box-shadow var(--quick) var(--settle);
 }
 .app-card:hover {
-  transform: translateY(-1px);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    inset 0 -2px 0 var(--btn-edge),
-    0 8px 18px -10px rgb(var(--shadow) / 0.35);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 .app-card:active {
   transform: translateY(0.5px);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    inset 0 -1px 0 var(--btn-edge);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .app-card__head {
   display: flex;
@@ -184,7 +172,7 @@
   height: 22px;
   border-radius: var(--r-sm);
   background: #fff;
-  box-shadow: inset 0 0 0 1px rgb(43 36 32 / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(25 24 25 / 0.12);
 }
 .app-mark svg {
   width: 13px;
@@ -305,7 +293,7 @@
   border-radius: 50%;
   background: var(--raised);
   box-shadow: 0 0 0 1px var(--line);
-  color: var(--orange-text);
+  color: var(--accent-text);
 }
 .app-state .btn,
 .apps__empty .btn {

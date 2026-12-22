@@ -177,7 +177,7 @@ export function Canvas({
         <button
           type="button"
           className="canvas__scale"
-          aria-label="Zoom to actual size"
+          aria-label={`${Math.round(view.k * 100)}%, zoom to actual size`}
           onClick={() => setOwn(zoomed(view, 1 / view.k, centre(), min))}
         >
           {Math.round(view.k * 100)}%

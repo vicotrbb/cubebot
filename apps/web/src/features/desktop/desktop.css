@@ -32,9 +32,7 @@
   border-radius: var(--r-md);
   overflow: hidden;
   background: #000;
-  box-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.4),
-    0 22px 48px -24px rgb(var(--shadow) / 0.6);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4);
 }
 .desktop-screen canvas {
   display: block;
@@ -42,7 +40,7 @@
   height: 100%;
 }
 .desktop-screen canvas.controlling {
-  outline: 2px solid var(--orange);
+  outline: 2px solid var(--ink);
   outline-offset: -2px;
   cursor: crosshair;
 }
@@ -54,7 +52,7 @@
   font-size: var(--t-xs);
   font-weight: var(--w-strong);
   pointer-events: none;
-  background: var(--orange);
+  background: var(--accent);
   color: var(--on-paint);
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
 }
@@ -85,8 +83,8 @@
   gap: 8px;
   padding: 24px;
   text-align: center;
-  background: radial-gradient(120% 90% at 50% 40%, #2b2420 0%, #120e0b 70%);
-  color: #f3ece2;
+  background: radial-gradient(120% 90% at 50% 40%, #252425 0%, #121112 70%);
+  color: #fafafa;
 }
 .desktop-cover .cube {
   margin-bottom: 10px;
@@ -98,7 +96,7 @@
 }
 .desktop-cover__note {
   max-width: 44ch;
-  color: #cfc3b6;
+  color: #c2c1c2;
   font-size: var(--t-sm);
 }
 .desktop-cover .btn {
@@ -140,9 +138,8 @@
   padding: 10px 12px;
   border-radius: var(--r-lg);
   background: var(--raised);
-  box-shadow:
-    inset 0 0 0 1px rgb(242 106 27 / 0.32),
-    0 6px 18px -12px rgb(var(--shadow) / 0.35);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--accent-line) 32%, transparent);
 }
 .login-handoff__icon {
   display: grid;
@@ -150,8 +147,8 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--orange-wash);
-  color: var(--orange-text);
+  background: var(--accent-wash);
+  color: var(--accent-text);
   align-self: start;
 }
 .login-handoff__icon svg {
@@ -204,9 +201,7 @@
   max-width: none;
 }
 .login-handoff--holding {
-  box-shadow:
-    inset 0 0 0 1px rgb(111 143 122 / 0.45),
-    0 6px 18px -12px rgb(var(--shadow) / 0.35);
+  box-shadow: inset 0 0 0 1px rgb(111 143 122 / 0.45);
 }
 .login-handoff--holding .login-handoff__icon {
   background: rgb(111 143 122 / 0.18);
@@ -239,7 +234,7 @@
   cursor: grabbing;
 }
 .pip__name {
-  font-weight: 700;
+  font-weight: var(--w-head);
   font-size: var(--t-sm);
   flex: 1;
   min-width: 0;
@@ -360,8 +355,8 @@
   min-height: 24px;
   border: 0;
   border-radius: 999px;
-  background: var(--orange-wash);
-  color: var(--orange-text);
+  background: var(--accent-wash);
+  color: var(--accent-text);
   font: inherit;
   font-size: var(--t-xs);
   font-weight: var(--w-strong);

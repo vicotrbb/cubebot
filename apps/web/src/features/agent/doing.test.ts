@@ -31,7 +31,7 @@ test('a working agent is described by its current tool and target', () => {
 })
 
 test('an agent not working says so, and a waiting login comes first', () => {
-  assert.equal(doingOf({ activity: 'sleeping' }), 'Asleep, wakes when asked')
+  assert.equal(doingOf({ activity: 'sleeping' }), 'Asleep until asked')
   assert.equal(doingOf({ activity: 'idle' }), 'Ready for work')
   assert.equal(
     doingOf({ activity: 'working', pending_login: true }),

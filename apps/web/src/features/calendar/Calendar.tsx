@@ -49,7 +49,7 @@ const PHONE_WEEK = 3
 const SOURCES_PANE = 'calendar-sources'
 // Vendor colors are untrusted text; only a hex color reaches a style.
 const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
-// Never the orange accent: it marks today, now and selection.
+// Never the orange accent: it marks today and now.
 const SPARE = [
   'var(--ocean)',
   'var(--rose-deep)',
@@ -200,7 +200,7 @@ function CalendarPage({
             )}
           </aside>
         )}
-        <main
+        <section
           className="calendar__main"
           aria-label="Calendar"
           aria-busy={calendar.isFetching}
@@ -239,7 +239,7 @@ function CalendarPage({
               onCreate={create}
             />
           )}
-        </main>
+        </section>
       </div>
       <Overlays
         overlays={overlays}

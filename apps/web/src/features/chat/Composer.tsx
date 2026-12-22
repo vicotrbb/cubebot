@@ -179,7 +179,6 @@ export function Composer({
           {attachable && <Picker add={attachments.add} disabled={disabled} />}
           <span className="composer__note faint small">{note}</span>
           <SendButton
-            label={label}
             busy={busy}
             retrying={retrying}
             blocked={disabled || !ready}
@@ -201,23 +200,17 @@ function namesOf(mentionables: Mentionable[] | undefined) {
 }
 
 function SendButton({
-  label,
   busy,
   retrying,
   blocked,
 }: {
-  label: string
   busy: boolean
   retrying: boolean
   blocked: boolean | undefined
 }) {
   const shown = retrying ? 'Retry send' : 'Send'
   return (
-    <button
-      className="btn btn--primary btn--sm"
-      disabled={blocked}
-      aria-label={retrying ? 'Retry send' : label}
-    >
+    <button className="btn btn--primary btn--sm" disabled={blocked}>
       {busy ? 'Sending…' : shown}
       <CornerDownLeft />
     </button>
