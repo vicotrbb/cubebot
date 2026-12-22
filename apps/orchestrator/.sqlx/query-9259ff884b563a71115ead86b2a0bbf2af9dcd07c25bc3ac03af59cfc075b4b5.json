@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, sequence, message, status, response, error\n        FROM chat_turns\n        WHERE id=$1 AND conversation_id=$2\n        ",
+  "query": "\n        INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, call_id, meeting_id, talk_only, app_id)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n        RETURNING id, sequence, (SELECT login FROM human_accounts WHERE id=actor_id) AS \"sender!\", message, status, response, error\n        ",
   "describe": {
     "columns": [
       {
@@ -15,21 +15,26 @@
       },
       {
         "ordinal": 2,
-        "name": "message",
+        "name": "sender!",
         "type_info": "Text"
       },
       {
         "ordinal": 3,
-        "name": "status",
+        "name": "message",
         "type_info": "Text"
       },
       {
         "ordinal": 4,
-        "name": "response",
+        "name": "status",
         "type_info": "Text"
       },
       {
         "ordinal": 5,
+        "name": "response",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
         "name": "error",
         "type_info": "Text"
       }
@@ -37,17 +42,24 @@
     "parameters": {
       "Left": [
         "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Bool",
         "Uuid"
       ]
     },
     "nullable": [
       false,
       false,
+      null,
       false,
       false,
       true,
       true
     ]
   },
-  "hash": "505fcf1afdbe10d9d9a51ba6484818618cb094bb5ba5763cf791c9ecd9a7460d"
+  "hash": "9259ff884b563a71115ead86b2a0bbf2af9dcd07c25bc3ac03af59cfc075b4b5"
 }

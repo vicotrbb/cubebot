@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT meeting_id AS \"meeting_id!\", id, sequence, message, status, response, error\n            FROM chat_turns\n            WHERE meeting_id=ANY($1) AND conversation_id=$2 AND NOT meeting_summary\n            ORDER BY sequence\n            ",
+  "query": "\n            SELECT meeting_id AS \"meeting_id!\", id, sequence, (SELECT login FROM human_accounts WHERE id=actor_id) AS \"sender!\", message, status, response, error\n            FROM chat_turns\n            WHERE meeting_id=ANY($1) AND conversation_id=$2 AND NOT meeting_summary\n            ORDER BY sequence\n            ",
   "describe": {
     "columns": [
       {
@@ -20,21 +20,26 @@
       },
       {
         "ordinal": 3,
-        "name": "message",
+        "name": "sender!",
         "type_info": "Text"
       },
       {
         "ordinal": 4,
-        "name": "status",
+        "name": "message",
         "type_info": "Text"
       },
       {
         "ordinal": 5,
-        "name": "response",
+        "name": "status",
         "type_info": "Text"
       },
       {
         "ordinal": 6,
+        "name": "response",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
         "name": "error",
         "type_info": "Text"
       }
@@ -49,11 +54,12 @@
       true,
       false,
       false,
+      null,
       false,
       false,
       true,
       true
     ]
   },
-  "hash": "15133b5a1a5a3202f9a48491c403891823e79c1153c7a3d7ce8a96276f6c40da"
+  "hash": "3cb1d74a01cd0942de36755b11bbd94eb8d10b54b1aee8062d5e7871af662e54"
 }

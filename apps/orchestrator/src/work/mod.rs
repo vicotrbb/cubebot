@@ -86,6 +86,8 @@ pub struct SendMessage {
 pub struct Turn {
     pub id: Uuid,
     pub sequence: i64,
+    /// Login of the person this was sent by or for; empty for a call or meeting, whose turns name their own.
+    pub sender: String,
     pub message: String,
     pub status: String,
     pub response: Option<String>,
@@ -109,6 +111,7 @@ pub struct Turn {
 pub(super) struct TurnRow {
     pub id: Uuid,
     pub sequence: i64,
+    pub sender: String,
     pub message: String,
     pub status: String,
     pub response: Option<String>,
@@ -120,6 +123,7 @@ impl From<TurnRow> for Turn {
         Self {
             id: row.id,
             sequence: row.sequence,
+            sender: row.sender,
             message: row.message,
             status: row.status,
             response: row.response,
@@ -189,7 +193,7 @@ impl Work {
         let mut turns: Vec<Turn> = sqlx::query_as!(
             TurnRow,
             "
-            SELECT id, sequence, message, status, response, error
+            SELECT id, sequence, (SELECT login FROM human_accounts WHERE id=actor_id) AS \"sender!\", message, status, response, error
             FROM chat_turns
             WHERE conversation_id=$1 AND room_message_id IS NULL AND call_id IS NULL AND (meeting_id IS NULL OR meeting_summary) AND NOT quiet AND sequence>$2
             ORDER BY sequence
@@ -263,7 +267,7 @@ async fn queue(
         "
         INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, call_id, meeting_id, talk_only, app_id)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        RETURNING id, sequence, message, status, response, error
+        RETURNING id, sequence, (SELECT login FROM human_accounts WHERE id=actor_id) AS \"sender!\", message, status, response, error
         ",
         conversation,
         actor.id,
@@ -386,7 +390,7 @@ async fn replayed(
     let turn = sqlx::query_as!(
         TurnRow,
         "
-        SELECT id, sequence, message, status, response, error
+        SELECT id, sequence, (SELECT login FROM human_accounts WHERE id=actor_id) AS \"sender!\", message, status, response, error
         FROM chat_turns
         WHERE id=$1
         ",

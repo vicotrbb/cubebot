@@ -28,7 +28,7 @@ function summary(call: Record) {
   ].join(' · ')
 }
 
-function sheetOf(call: Record, agent: string, you: string): Sheet {
+function sheetOf(call: Record, agent: string): Sheet {
   const started = call.started_at * 1000
   const length = call.duration_seconds
   const details: [string, string][] = [
@@ -49,7 +49,7 @@ function sheetOf(call: Record, agent: string, you: string): Sheet {
     summary: null,
     lines: call.turns.flatMap((turn): Line[] => {
       const said = {
-        speaker: you,
+        speaker: turn.sender,
         kind: 'person',
         at: null,
         text: turn.message,
@@ -67,12 +67,10 @@ function sheetOf(call: Record, agent: string, you: string): Sheet {
 export function CallMessage({
   call,
   agent,
-  you,
   children,
 }: {
   call: Record
   agent: string
-  you: string
   children: ReactNode
 }) {
   const unsettled = call.turns.some(isUnsettled)
@@ -110,7 +108,7 @@ export function CallMessage({
         {call.turns.length > 0 && (
           <ExportMenu
             label="Export call transcript"
-            sheet={() => sheetOf(call, agent, you)}
+            sheet={() => sheetOf(call, agent)}
             time={(at) => at}
           />
         )}

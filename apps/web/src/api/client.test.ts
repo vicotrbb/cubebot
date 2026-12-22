@@ -64,6 +64,7 @@ test('turn snapshots keep sequence order and never undo a finished turn', () => 
     id,
     sequence,
     status,
+    sender: 'ada',
     message: 'run',
     response: null,
     error: null,

@@ -1,53 +1,64 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, sequence, message, status, response, error\n            FROM chat_turns\n            WHERE conversation_id=$1 AND room_message_id IS NULL AND call_id IS NULL AND (meeting_id IS NULL OR meeting_summary) AND (status IN ('queued','running','waiting','delegated') OR id=ANY($2))\n            ORDER BY sequence\n            ",
+  "query": "\n            SELECT call_id AS \"call_id!\", id, sequence, (SELECT login FROM human_accounts WHERE id=actor_id) AS \"sender!\", message, status, response, error\n            FROM chat_turns\n            WHERE call_id=ANY($1)\n            ORDER BY sequence\n            ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "call_id!",
         "type_info": "Uuid"
       },
       {
         "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
         "name": "sequence",
         "type_info": "Int8"
       },
       {
-        "ordinal": 2,
-        "name": "message",
-        "type_info": "Text"
-      },
-      {
         "ordinal": 3,
-        "name": "status",
+        "name": "sender!",
         "type_info": "Text"
       },
       {
         "ordinal": 4,
-        "name": "response",
+        "name": "message",
         "type_info": "Text"
       },
       {
         "ordinal": 5,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "response",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
         "name": "error",
         "type_info": "Text"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
         "UuidArray"
       ]
     },
     "nullable": [
+      true,
       false,
       false,
+      null,
       false,
       false,
       true,
       true
     ]
   },
-  "hash": "959984e7744e727be76401444f91e3e82494da587ace45445e14cae89e797341"
+  "hash": "eb9262aaa80da5316eec5e5267f2769c8858e4feeefeb42abee03380f1d0382f"
 }

@@ -242,7 +242,7 @@ impl Work {
         let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
         let held = sqlx::query!(
             "
-            SELECT call_id AS \"call_id!\", id, sequence, message, status, response, error
+            SELECT call_id AS \"call_id!\", id, sequence, (SELECT login FROM human_accounts WHERE id=actor_id) AS \"sender!\", message, status, response, error
             FROM chat_turns
             WHERE call_id=ANY($1)
             ORDER BY sequence
@@ -258,6 +258,7 @@ impl Work {
                 Turn::from(TurnRow {
                     id: turn.id,
                     sequence: turn.sequence,
+                    sender: turn.sender,
                     message: turn.message,
                     status: turn.status,
                     response: turn.response,
@@ -292,6 +293,7 @@ fn message(row: CallRow, turns: Vec<Turn>) -> Turn {
     let mut call = Turn::from(TurnRow {
         id: row.id,
         sequence: row.sequence,
+        sender: String::new(),
         message: String::new(),
         status: status.to_owned(),
         response: None,

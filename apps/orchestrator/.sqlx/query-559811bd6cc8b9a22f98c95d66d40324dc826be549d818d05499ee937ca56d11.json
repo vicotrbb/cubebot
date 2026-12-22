@@ -1,22 +1,22 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT call_id AS \"call_id!\", id, sequence, message, status, response, error\n            FROM chat_turns\n            WHERE call_id=ANY($1)\n            ORDER BY sequence\n            ",
+  "query": "\n            SELECT id, sequence, (SELECT login FROM human_accounts WHERE id=actor_id) AS \"sender!\", message, status, response, error\n            FROM chat_turns\n            WHERE conversation_id=$1 AND room_message_id IS NULL AND call_id IS NULL AND (meeting_id IS NULL OR meeting_summary) AND (status IN ('queued','running','waiting','delegated') OR id=ANY($2))\n            ORDER BY sequence\n            ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "call_id!",
-        "type_info": "Uuid"
-      },
-      {
-        "ordinal": 1,
         "name": "id",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 2,
+        "ordinal": 1,
         "name": "sequence",
         "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "sender!",
+        "type_info": "Text"
       },
       {
         "ordinal": 3,
@@ -41,18 +41,19 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "UuidArray"
       ]
     },
     "nullable": [
-      true,
       false,
       false,
+      null,
       false,
       false,
       true,
       true
     ]
   },
-  "hash": "a2b959d81274503753064fcd2aebc542a7a8d7156d6443356afb2cfb6871cd2f"
+  "hash": "559811bd6cc8b9a22f98c95d66d40324dc826be549d818d05499ee937ca56d11"
 }

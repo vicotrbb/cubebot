@@ -385,10 +385,31 @@ async fn assert_explicit_shared_access(
     )
     .await
     .unwrap();
-    assert_eq!(
-        work.history(admin, agent.0, 0).await.unwrap()[0].message,
-        "Shared continuous context"
-    );
+    work.send(
+        admin,
+        agent.0,
+        &SendMessage {
+            request_id: Uuid::new_v4(),
+            message: "Answered by its owner".into(),
+            attachments: Vec::new(),
+            app: None,
+        },
+    )
+    .await
+    .unwrap();
+    for reader in [admin, member] {
+        let read = work.history(reader, agent.0, 0).await.unwrap();
+        assert_eq!(
+            read.iter()
+                .map(|turn| (turn.sender.as_str(), turn.message.as_str()))
+                .collect::<Vec<_>>(),
+            vec![
+                ("member", "Shared continuous context"),
+                ("admin", "Answered by its owner")
+            ],
+            "everyone sees who wrote each message"
+        );
+    }
 }
 
 struct Legacy {
