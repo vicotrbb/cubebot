@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT ($4 OR NOT EXISTS(SELECT 1 FROM human_team_members m WHERE m.team_id = $2 AND m.account_id = $3)) AND (EXISTS(\n            SELECT 1 FROM access_grants g\n            WHERE g.team_id = $2 AND g.revoked_at IS NULL\n              AND ($4 OR NOT EXISTS(\n                SELECT 1 FROM effective_human_grants p\n                WHERE p.actor_id = $3 AND p.scope_kind = g.scope_kind AND p.scope_id = g.scope_id AND p.capability = g.capability))\n              AND NOT EXISTS(\n                SELECT 1 FROM effective_human_grants p\n                JOIN effective_human_grants m ON m.actor_id = p.actor_id AND m.scope_id = p.scope_id AND m.capability IN ('agent.manage', 'room.manage')\n                WHERE p.actor_id = $1 AND p.scope_kind = g.scope_kind AND p.scope_id = g.scope_id AND p.capability = g.capability)\n        ) OR EXISTS(\n            SELECT 1 FROM file_shares s JOIN files f ON f.id = s.file_id\n            WHERE s.team_id = $2 AND f.owner_account_id IS DISTINCT FROM $1 AND f.owner_account_id IS DISTINCT FROM $3\n              AND NOT EXISTS(\n                SELECT 1 FROM effective_human_grants p\n                WHERE p.actor_id IN ($1, $3) AND p.scope_kind = 'agent' AND p.scope_id = f.owner_agent_id AND p.capability = 'workspace.write')\n        )) AS \"opens!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "opens!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b515675e5532a9ffd4525a5d6563f3a00e0b4b81c6b16cb5f2bd4fa410940d3a"
+}

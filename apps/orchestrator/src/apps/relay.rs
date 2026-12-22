@@ -397,8 +397,10 @@ impl Apps {
         async move {
             loop {
                 tokio::time::sleep(RECHECK).await;
-                if apps.admit(view.clone(), &view.slug).await.is_err() {
-                    return;
+                match apps.admit(view.clone(), &view.slug).await {
+                    // A database that is away for a moment withdraws nothing.
+                    Ok(_) | Err(IdentityError::Database(_)) => (),
+                    Err(_) => return,
                 }
             }
         }

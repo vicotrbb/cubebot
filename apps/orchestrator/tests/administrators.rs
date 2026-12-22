@@ -354,6 +354,54 @@ async fn no_administrator_reaches_content_through_a_group_an_auditor_or_a_backup
     let bob = text(&bob.json("GET", "/api/identity/me", None).await.1, "id");
     // Nor anyone else, who could be a second account of theirs.
     assert_eq!(adm.json("POST", path, Some(join(bob))).await.0, 403);
+    // A manager of a group adds people to it, an administrator too, but not by making themselves one.
+    let run = async |present: bool, manager: Option<bool>, account: Uuid| {
+        let revision: i64 =
+            sqlx::query_scalar("SELECT revision FROM human_teams WHERE name = 'Desk'")
+                .fetch_one(&home.town.pool)
+                .await
+                .unwrap();
+        let change = json!({"request_id": request(), "group": desk["id"], "account_id": account,
+            "present": present, "manager": manager, "expected_revision": revision});
+        adm.json("POST", path, Some(change)).await.0
+    };
+    let sit = "INSERT INTO human_team_members (team_id, account_id) SELECT id, $1 FROM human_teams WHERE name = 'Desk'";
+    sqlx::query(sit)
+        .bind(me)
+        .execute(&home.town.pool)
+        .await
+        .unwrap();
+    assert_eq!(run(true, Some(true), me).await, 403);
+    sqlx::query("UPDATE human_team_members SET manager = true")
+        .execute(&home.town.pool)
+        .await
+        .unwrap();
+    assert_eq!(run(true, None, bob).await, 200);
+    // What their own agent shared with a group is theirs to open.
+    let mine = home.town.identity.login("adm", PASSWORD).await.unwrap();
+    let mine = home.town.identity.authenticate(&mine.token).await.unwrap();
+    let mine = home.town.agent(&mine, "Mine").await;
+    let files = adm
+        .json("POST", "/api/identity/groups", Some(group("Files")))
+        .await
+        .1;
+    for (file_of, status) in [(mine.0, 200), (agent, 403)] {
+        sqlx::query("WITH f AS (INSERT INTO files (id, owner_agent_id, name) VALUES (gen_random_uuid(), $1, 'Reports') RETURNING id) INSERT INTO file_shares (file_id, team_id, permission) SELECT id, $2, 'read' FROM f")
+            .bind(file_of)
+            .bind(text(&files, "id"))
+            .execute(&home.town.pool)
+            .await
+            .unwrap();
+        let revision: i64 =
+            sqlx::query_scalar("SELECT revision FROM human_teams WHERE name = 'Files'")
+                .fetch_one(&home.town.pool)
+                .await
+                .unwrap();
+        let account = if status == 200 { bob } else { me };
+        let join = json!({"request_id": request(), "group": files["id"], "account_id": account,
+            "present": true, "expected_revision": revision});
+        assert_eq!(adm.json("POST", path, Some(join)).await.0, status);
+    }
     // An auditor reads everything, so only the installation owner makes one, by any path.
     let audits = adm
         .json("POST", "/api/identity/groups", Some(group("Audits")))

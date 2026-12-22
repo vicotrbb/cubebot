@@ -218,16 +218,25 @@ pub(super) async fn may_open(
     current: Option<&ProviderAccess>,
     access: &ProviderAccess,
 ) -> Result<(), IdentityError> {
-    validate_access(tx, access).await?;
+    let kept = current.and_then(|access| chosen(access).ok());
+    let kept = kept.unwrap_or_default();
+    // Only what is new is checked, so a list that grew past the limit one by one still changes.
+    let added: Vec<Uuid> = match (access, owner) {
+        (ProviderAccess::ExplicitGrants { agents }, _) => agents
+            .iter()
+            .filter(|agent| !kept.contains(agent))
+            .copied()
+            .collect(),
+        (ProviderAccess::AllAgents, None) => return Ok(()),
+        (ProviderAccess::AllAgents, Some(_)) => return Err(IdentityError::InvalidInput),
+    };
+    let asked = ProviderAccess::ExplicitGrants {
+        agents: added.clone(),
+    };
+    validate_access(tx, &asked).await?;
     let Some(owner) = owner else {
         return Ok(());
     };
-    let kept = current.map(chosen).transpose()?.unwrap_or_default();
-    let added: Vec<Uuid> = chosen(access)?
-        .iter()
-        .filter(|agent| !kept.contains(agent))
-        .copied()
-        .collect();
     let usable = sqlx::query_scalar!(
         r#"SELECT COALESCE(bool_and(personal_usable($1, n.id)), true) AS "usable!" FROM unnest($2::uuid[]) n(id)"#,
         owner,

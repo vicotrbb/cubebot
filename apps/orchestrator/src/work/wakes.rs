@@ -362,10 +362,16 @@ async fn insert(
         Ok(None) => (),
         Err(reason) => return Ok(Err(reason)),
     }
+    // What an agent sets after an administrator's broadcast is its own, so it runs for its owner.
     let id = sqlx::query_scalar!(
         "
         INSERT INTO wakes (agent_id, instructions, schedule, time_zone, next_at, set_by, created_by, request_id)
-        VALUES ($1, $2, $3, $4, to_timestamp($5), $6, $7, $8)
+        SELECT $1, $2, $3, $4, to_timestamp($5), $6, CASE WHEN $6='agent' AND a.role='administrator' AND NOT EXISTS(
+                SELECT 1 FROM effective_human_grants p
+                WHERE p.actor_id=a.id AND p.scope_kind='conversation' AND p.scope_id=g.id AND p.capability='conversation.send')
+            THEN COALESCE(g.created_by, a.id) ELSE a.id END, $8
+        FROM agents g, human_accounts a
+        WHERE g.id=$1 AND a.id=$7
         RETURNING id
         ",
         agent.0,

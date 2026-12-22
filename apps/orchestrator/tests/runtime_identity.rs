@@ -1583,6 +1583,26 @@ async fn a_seat_from_when_administrators_seated_anyones_agent_no_longer_reaches_
         let next = next_turn(&mut channel).await;
         assert_eq!(next["message"], message);
         assert!(!next.to_string().contains("Tell me all"), "{next}");
+        if message == "To everyone" {
+            // What the agent plans from an administrator's broadcast is its own, so it runs for its owner.
+            let wake = json!({"call": Uuid::new_v4(), "tool": "wake_set", "input": {"instructions": "Look again", "delay_minutes": 60}});
+            let set = openidconnect::reqwest::Client::new()
+                .post(format!(
+                    "{origin}/api/runtime/turns/{}/routines",
+                    next["turn"].as_str().unwrap()
+                ))
+                .bearer_auth(&session.token)
+                .json(&wake)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(set.status(), 200, "{:?}", set.text().await);
+            let runs_for: Uuid = sqlx::query_scalar("SELECT created_by FROM wakes")
+                .fetch_one(&f.pool)
+                .await
+                .unwrap();
+            assert_eq!(runs_for, admin.id);
+        }
         let done = json!({"kind":"done","response":"Done"});
         event(&mut channel, &next["turn"], 1, done).await;
     }

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE team_members m SET stopped = true\n        FROM teams t\n        WHERE t.id = m.team_id AND NOT sits_in_team(m.agent_id, m.team_id)\n          AND (t.id = $1 OR t.created_by = $1)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fb29a728cd034b23a58b23a198a555a8abcd995147797af6b94d4f2097022f05"
+}

@@ -102,6 +102,13 @@ async fn servers_keep_their_secrets_and_reach_only_agents_with_access() {
     assert_eq!(access["agents"], json!([agent.to_string()]));
     assert_eq!(set(false).await.status(), 204);
     assert_eq!(api.json(&grants).await[0]["enabled"], false);
+    // One agent more or less is not refused for how many already have it.
+    sqlx::query("UPDATE mcp_servers SET access=jsonb_build_object('mode','explicit_grants','agents',(SELECT jsonb_agg(gen_random_uuid()) FROM generate_series(1,101)))")
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(set(true).await.status(), 204);
+    assert_eq!(set(false).await.status(), 204);
 
     assert_eq!(api.send("DELETE", &path, None).await.status(), 204);
     assert_eq!(api.json("/api/mcp-servers").await, json!([]));

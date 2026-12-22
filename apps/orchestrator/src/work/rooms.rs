@@ -703,7 +703,12 @@ async fn landed(
         }
         return Ok(());
     }
-    for agent in mentioned {
+    // The first turn is the run's lead, so one that may not answer never goes first.
+    let answering = answering(tx, room).await?;
+    let (answers, silent): (Vec<Uuid>, Vec<Uuid>) = mentioned
+        .into_iter()
+        .partition(|agent| answering.iter().any(|member| member.id == *agent));
+    for agent in answers.into_iter().chain(silent) {
         deliver(tx, message, agent, "").await?;
     }
     Ok(())

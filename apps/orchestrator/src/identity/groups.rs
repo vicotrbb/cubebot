@@ -358,9 +358,10 @@ async fn revise_group(
     revision.ok_or(IdentityError::Conflict)
 }
 
-/// Administrators change any local group's members and its managers, but add nobody to one that opens
-/// agents, rooms or files they may not share themselves. A group's managers add
-/// and remove its members, unless the group carries a role. Mirrored groups follow their source.
+/// A group's managers, administrators included, add and remove its members, unless the group carries
+/// a role. Administrators change any local group's members and managers, but where a group opens
+/// agents, rooms or files they may not share themselves, they neither add anybody nor make
+/// themselves its manager. Mirrored groups follow their source.
 async fn may_change_members(
     transaction: &mut Transaction<'_, Postgres>,
     actor: &Actor,
@@ -383,10 +384,15 @@ async fn may_change_members(
         return Err(IdentityError::Conflict);
     }
     let allowed = match actor.role {
+        Role::Administrator | Role::Member
+            if group.manages && group.role.is_none() && input.manager.is_none() =>
+        {
+            true
+        }
         Role::Administrator => {
             administrator_may_change(transaction, actor, input, group.role.as_deref()).await?
         }
-        Role::Member => group.manages && group.role.is_none() && input.manager.is_none(),
+        Role::Member => false,
         Role::Auditor | Role::Guest => false,
     };
     if !allowed {
@@ -414,21 +420,23 @@ async fn administrator_may_change(
 }
 
 /// Whether adding this account would open to it an agent, room or files that the actor may not
-/// share themselves. An administrator changes any group's members, and must hand nobody, a second
-/// account of their own included, someone else's private content that way.
+/// share themselves, or make the actor the one who adds people to such a group. An administrator
+/// changes any group's members, and must hand nobody, a second account of their own included,
+/// someone else's private content that way.
 async fn opens_others(
     transaction: &mut Transaction<'_, Postgres>,
     actor: Uuid,
     input: &MembershipChange,
 ) -> Result<bool, IdentityError> {
+    let managing = input.account_id == actor && input.manager == Some(true);
     Ok(sqlx::query_scalar!(
         r#"
-        SELECT NOT EXISTS(SELECT 1 FROM human_team_members m WHERE m.team_id = $2 AND m.account_id = $3) AND (EXISTS(
+        SELECT ($4 OR NOT EXISTS(SELECT 1 FROM human_team_members m WHERE m.team_id = $2 AND m.account_id = $3)) AND (EXISTS(
             SELECT 1 FROM access_grants g
             WHERE g.team_id = $2 AND g.revoked_at IS NULL
-              AND NOT EXISTS(
+              AND ($4 OR NOT EXISTS(
                 SELECT 1 FROM effective_human_grants p
-                WHERE p.actor_id = $3 AND p.scope_kind = g.scope_kind AND p.scope_id = g.scope_id AND p.capability = g.capability)
+                WHERE p.actor_id = $3 AND p.scope_kind = g.scope_kind AND p.scope_id = g.scope_id AND p.capability = g.capability))
               AND NOT EXISTS(
                 SELECT 1 FROM effective_human_grants p
                 JOIN effective_human_grants m ON m.actor_id = p.actor_id AND m.scope_id = p.scope_id AND m.capability IN ('agent.manage', 'room.manage')
@@ -436,11 +444,15 @@ async fn opens_others(
         ) OR EXISTS(
             SELECT 1 FROM file_shares s JOIN files f ON f.id = s.file_id
             WHERE s.team_id = $2 AND f.owner_account_id IS DISTINCT FROM $1 AND f.owner_account_id IS DISTINCT FROM $3
+              AND NOT EXISTS(
+                SELECT 1 FROM effective_human_grants p
+                WHERE p.actor_id IN ($1, $3) AND p.scope_kind = 'agent' AND p.scope_id = f.owner_agent_id AND p.capability = 'workspace.write')
         )) AS "opens!"
         "#,
         actor,
         input.group.0,
         input.account_id,
+        managing,
     )
     .fetch_one(&mut **transaction)
     .await?)

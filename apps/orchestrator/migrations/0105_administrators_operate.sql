@@ -8,8 +8,8 @@ LANGUAGE sql STABLE AS $$
             WHERE p.actor_id = $1 AND p.scope_kind = 'agent' AND p.scope_id = $2 AND p.capability = 'agent.manage')
 $$;
 
--- Who put the agent in the room. Making its owner run the room must not vouch for a seat they never
--- gave, so only this person and the room's owner do.
+-- Who put the agent in the room. An earlier release did not say: the agent's owner counts where they
+-- run the room, or else someone who runs it and may message the agent.
 ALTER TABLE room_members ADD COLUMN added_by uuid REFERENCES human_accounts(id);
 UPDATE room_members m SET added_by = (
     SELECT k.actor_id FROM effective_human_grants k
@@ -18,8 +18,32 @@ UPDATE room_members m SET added_by = (
     WHERE k.scope_kind = 'room' AND k.scope_id = m.room_id AND k.capability = 'room.manage'
     ORDER BY k.actor_id = (SELECT created_by FROM agents WHERE id = m.agent_id) DESC, k.actor_id LIMIT 1);
 
+-- A seat that no longer worked when its room or team changed hands. The new owner may have every
+-- right to the agent and never chose to seat it, so only taking it out and adding it again does.
+ALTER TABLE room_members ADD COLUMN stopped boolean NOT NULL DEFAULT false;
+ALTER TABLE team_members ADD COLUMN stopped boolean NOT NULL DEFAULT false;
+
 -- The turn whose request this one reports on, such as a finished login: it runs on that turn's authority.
 ALTER TABLE chat_turns ADD COLUMN follows_id uuid REFERENCES chat_turns(id);
+
+-- Whether a person was given something, directly or through a group, whether or not their account is
+-- active: what a suspended person set up keeps working for the people it is shared with.
+CREATE FUNCTION was_given(person uuid, kind text, scope uuid, wanted text) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+    SELECT EXISTS(
+        SELECT 1 FROM access_grants p
+        WHERE p.scope_kind = $2 AND p.scope_id = $3 AND p.capability = $4 AND p.revoked_at IS NULL
+          AND (p.account_id = $1 OR EXISTS(
+            SELECT 1 FROM human_team_members m JOIN human_teams t ON t.id = m.team_id AND t.active
+            WHERE m.team_id = p.team_id AND m.account_id = $1)))
+$$;
+-- Managing an agent is enough to seat it in a team, whose room must then answer.
+CREATE FUNCTION may_seat(person uuid, agent uuid) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+    SELECT EXISTS(SELECT 1 FROM agents g WHERE g.id = $2 AND g.created_by = $1)
+        OR was_given($1, 'conversation', $2, 'conversation.send')
+        OR was_given($1, 'agent', $2, 'agent.manage')
+$$;
 
 -- An agent answers in a room, and is told a team's text, only while the owner of that room or team,
 -- or whoever seated it and still runs the room, could ask it directly. Rooms and teams from when
@@ -28,24 +52,28 @@ ALTER TABLE chat_turns ADD COLUMN follows_id uuid REFERENCES chat_turns(id);
 CREATE FUNCTION sits_in_room(agent uuid, room uuid) RETURNS boolean
 LANGUAGE sql STABLE AS $$
     SELECT EXISTS(
-        SELECT 1 FROM rooms r JOIN agents g ON g.id = $1
-        LEFT JOIN room_members b ON b.room_id = r.id AND b.agent_id = g.id
-        WHERE r.id = $2 AND (r.task OR g.created_by = r.created_by OR EXISTS(
-            SELECT 1 FROM effective_human_grants m
-            JOIN effective_human_grants s ON s.actor_id = m.actor_id AND s.scope_kind = 'conversation'
-                AND s.scope_id = g.id AND s.capability = 'conversation.send'
-            WHERE m.actor_id IN (r.created_by, b.added_by)
-                AND m.scope_kind = 'room' AND m.scope_id = r.id AND m.capability = 'room.manage')))
+        SELECT 1 FROM rooms r
+        LEFT JOIN room_members b ON b.room_id = r.id AND b.agent_id = $1
+        WHERE r.id = $2 AND (r.task OR (b.stopped IS NOT TRUE AND (
+            may_seat(r.created_by, $1)
+            OR (was_given(b.added_by, 'room', r.id, 'room.manage') AND may_seat(b.added_by, $1))))))
 $$;
 CREATE FUNCTION sits_in_team(agent uuid, team uuid) RETURNS boolean
 LANGUAGE sql STABLE AS $$
     SELECT EXISTS(
         SELECT 1 FROM teams t JOIN agents g ON g.id = $1
-        WHERE t.id = $2 AND (g.created_by = t.created_by OR EXISTS(
-            SELECT 1 FROM effective_human_grants m
-            WHERE m.actor_id = t.created_by AND m.scope_kind = 'agent' AND m.scope_id = g.id
-                AND m.capability = 'agent.manage')))
+        LEFT JOIN team_members b ON b.team_id = t.id AND b.agent_id = g.id
+        WHERE t.id = $2 AND b.stopped IS NOT TRUE
+          AND (g.created_by = t.created_by OR was_given(t.created_by, 'agent', g.id, 'agent.manage')))
 $$;
+
+-- An agent's own wakes run for its owner where an administrator's broadcast led to them.
+UPDATE wakes w SET created_by = g.created_by
+FROM agents g, human_accounts a
+WHERE g.id = w.agent_id AND a.id = w.created_by AND w.set_by = 'agent' AND a.role = 'administrator'
+  AND g.created_by IS NOT NULL
+  AND NOT EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id = a.id
+    AND p.scope_kind = 'conversation' AND p.scope_id = g.id AND p.capability = 'conversation.send');
 
 -- Whoever signs in as an auditor reads everything, so only the owner resets one, as for administrators.
 CREATE OR REPLACE FUNCTION reset_still_authorized(account uuid, maker uuid) RETURNS boolean

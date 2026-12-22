@@ -5,6 +5,7 @@ use cubebot_orchestrator::{
     identity::{
         Actor, Identity, IdentityError,
         access::{Capability, GrantRequest, Recipient, Scope},
+        members::{Owned, Transfer},
     },
     work::{CreateRoom, RoomMembers, SendMessage, Work},
 };
@@ -466,6 +467,19 @@ async fn a_seat_counts_for_whoever_gave_it_and_the_room_names_an_agent_that_may_
             .unwrap()
     };
     assert!(sits(cara).await && !sits(dot).await);
+    // The first turn is the lead's, so it is never the one that may not answer.
+    let named = work
+        .post_room_message(&admin, room, &message("@Dot @Ada look again"))
+        .await
+        .unwrap();
+    let first: Uuid = sqlx::query_scalar(
+        "SELECT conversation_id FROM chat_turns WHERE room_message_id=$1 ORDER BY sequence LIMIT 1",
+    )
+    .bind(named.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(first, ada);
     // Whoever seated it no longer runs the room.
     sqlx::query("UPDATE access_grants SET revoked_at=clock_timestamp() WHERE scope_id=$1 AND capability='room.manage'")
         .bind(room)
@@ -473,4 +487,41 @@ async fn a_seat_counts_for_whoever_gave_it_and_the_room_names_an_agent_that_may_
         .await
         .unwrap();
     assert!(!sits(cara).await);
+    // Given to Dot's owner, the room does not bring back a seat she never gave; adding it again does.
+    let given = Transfer {
+        request_id: Uuid::new_v4(),
+        kind: Owned::Room,
+        id: room,
+        to: carol.id,
+    };
+    identity.transfer(&admin, &given).await.unwrap();
+    assert!(!sits(dot).await && !sits(cara).await);
+    work.set_room_members(&carol, room, &seats).await.unwrap();
+    assert!(!sits(dot).await, "saving the list as it was seats nobody");
+    let without = RoomMembers {
+        agents: vec![ada],
+        lead: None,
+    };
+    work.set_room_members(&carol, room, &without).await.unwrap();
+    let again = RoomMembers {
+        agents: vec![ada, cara, dot],
+        lead: None,
+    };
+    work.set_room_members(&carol, room, &again).await.unwrap();
+    assert!(sits(dot).await && sits(cara).await);
+    // Whom a suspended person's room was shared with still get answers from agents shared with them.
+    let shared = GrantRequest {
+        request_id: Uuid::new_v4(),
+        recipient: Recipient::User { id: carol.id },
+        scope: Scope::Conversation { id: ada },
+        capability: Capability::ConversationSend,
+    };
+    identity.grant(&admin, &shared).await.unwrap();
+    assert!(sits(ada).await);
+    sqlx::query("UPDATE human_accounts SET active=false WHERE id=$1")
+        .bind(carol.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(sits(ada).await && sits(dot).await);
 }

@@ -424,23 +424,27 @@ async fn retext(
     Ok(())
 }
 
-/// Replaces the roster; the deferred lines are checked when the transaction commits.
+/// Replaces the roster, where a stopped seat stays stopped until it is taken out; the deferred lines are checked when the transaction commits.
 async fn seat(
     tx: &mut Transaction<'_, Postgres>,
     id: Uuid,
     members: &[SaveMember],
 ) -> Result<(), sqlx::Error> {
-    sqlx::query!("DELETE FROM team_members WHERE team_id=$1", id)
-        .execute(&mut **tx)
-        .await?;
+    let stopped = sqlx::query_scalar!(
+        "DELETE FROM team_members WHERE team_id=$1 RETURNING CASE WHEN stopped THEN agent_id END",
+        id,
+    )
+    .fetch_all(&mut **tx)
+    .await?;
     for member in members {
         sqlx::query!(
-            "INSERT INTO team_members (team_id, agent_id, title, role, reports_to) VALUES ($1, $2, $3, $4, $5)",
+            "INSERT INTO team_members (team_id, agent_id, title, role, reports_to, stopped) VALUES ($1, $2, $3, $4, $5, $6)",
             id,
             member.agent,
             member.title.trim(),
             member.role.trim(),
             member.reports_to,
+            stopped.contains(&Some(member.agent)),
         )
         .execute(&mut **tx)
         .await?;
