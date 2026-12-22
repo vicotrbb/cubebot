@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT call_id AS \"call_id!\", id, sequence, (SELECT login FROM human_accounts WHERE id=actor_id) AS \"sender!\", message, status, response, error\n            FROM chat_turns\n            WHERE call_id=ANY($1)\n            ORDER BY sequence\n            ",
+  "query": "\n            SELECT meeting_id AS \"meeting_id!\", id, sequence, turn_sender(chat_turns) AS \"sender!\", message, status, response, error\n            FROM chat_turns\n            WHERE meeting_id=ANY($1) AND conversation_id=$2 AND NOT meeting_summary\n            ORDER BY sequence\n            ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "call_id!",
+        "name": "meeting_id!",
         "type_info": "Uuid"
       },
       {
@@ -46,7 +46,8 @@
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "UuidArray",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -60,5 +61,5 @@
       true
     ]
   },
-  "hash": "eb9262aaa80da5316eec5e5267f2769c8858e4feeefeb42abee03380f1d0382f"
+  "hash": "d0e8f13f63bca9632239b4e025ca8d03c19bb6bb3a865e242f4c4c81810c1d7c"
 }

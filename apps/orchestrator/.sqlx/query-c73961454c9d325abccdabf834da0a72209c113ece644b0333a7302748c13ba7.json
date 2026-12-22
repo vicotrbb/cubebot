@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, sequence, (SELECT login FROM human_accounts WHERE id=actor_id) AS \"sender!\", message, status, response, error\n            FROM chat_turns\n            WHERE conversation_id=$1 AND room_message_id IS NULL AND call_id IS NULL AND (meeting_id IS NULL OR meeting_summary) AND NOT quiet AND sequence>$2\n            ORDER BY sequence\n            LIMIT 100\n            ",
+  "query": "\n            SELECT id, sequence, turn_sender(chat_turns) AS \"sender!\", message, status, response, error\n            FROM chat_turns\n            WHERE conversation_id=$1 AND room_message_id IS NULL AND call_id IS NULL AND (meeting_id IS NULL OR meeting_summary) AND NOT quiet AND sequence>$2\n            ORDER BY sequence\n            LIMIT 100\n            ",
   "describe": {
     "columns": [
       {
@@ -55,5 +55,5 @@
       true
     ]
   },
-  "hash": "3e45f29d99d956ed49a683edbe2c8ca7baae0f54c709c0fbe14c7594ca638143"
+  "hash": "c73961454c9d325abccdabf834da0a72209c113ece644b0333a7302748c13ba7"
 }

@@ -386,9 +386,13 @@ const listed = (tool: Turn['terminal'][number]) => tool.name !== 'todo_write'
 
 const SETTLED = ['complete', 'failed', 'cancelled']
 
+/** A report on an approval or a login has no writer: Cubebot tells the agent. */
+const writer = (turn: Turn) => turn.sender || 'Cubebot'
+
 function OriginAvatar({ turn }: { turn: Turn }) {
   const from = personOrigin(turn)
-  if (!from) return <PersonAvatar login={turn.sender} className="msg__avatar" />
+  if (!from)
+    return <PersonAvatar login={writer(turn)} className="msg__avatar" />
   return (
     <span className="avatar-initial msg__avatar" aria-hidden="true">
       {from.kind === 'routine' && <Repeat size={16} />}
@@ -440,7 +444,7 @@ function PersonMessage({
           <>
             <div className="msg__head">
               <span className="msg__author">
-                {via ? capital(via) : turn.sender}
+                {via ? capital(via) : writer(turn)}
               </span>
               <AppVia turn={turn} />
             </div>

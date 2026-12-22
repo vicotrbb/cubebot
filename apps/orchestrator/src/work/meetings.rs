@@ -276,7 +276,7 @@ impl Work {
     ) -> Result<HashMap<Uuid, Vec<Turn>>, IdentityError> {
         let rows = sqlx::query!(
             r#"
-            SELECT meeting_id AS "meeting_id!", id, sequence, (SELECT login FROM human_accounts WHERE id=actor_id) AS "sender!", message, status, response, error
+            SELECT meeting_id AS "meeting_id!", id, sequence, turn_sender(chat_turns) AS "sender!", message, status, response, error
             FROM chat_turns
             WHERE meeting_id=ANY($1) AND conversation_id=$2 AND NOT meeting_summary
             ORDER BY sequence

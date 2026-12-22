@@ -102,7 +102,7 @@ async fn ordinary_members_cannot_read_or_send_to_another_conversation() {
         )
         .await
         .unwrap();
-    let work = Work::new(pool);
+    let work = Work::new(pool.clone());
     let conversation = work.conversation(&admin, AgentId(agent.id)).await.unwrap();
     assert!(matches!(
         work.history(&member, conversation.id, 0).await,
@@ -122,7 +122,8 @@ async fn ordinary_members_cannot_read_or_send_to_another_conversation() {
         work.conversation(&member, AgentId(agent.id)).await,
         Err(IdentityError::NotFound)
     ));
-    assert_explicit_shared_access(&identity, &work, &admin, &member, AgentId(agent.id)).await;
+    assert_explicit_shared_access(&pool, &identity, &work, &admin, &member, AgentId(agent.id))
+        .await;
 }
 
 #[tokio::test]
@@ -335,6 +336,7 @@ async fn assert_legacy_provenance(pool: &sqlx::PgPool, first: Uuid, second: Uuid
 }
 
 async fn assert_explicit_shared_access(
+    pool: &sqlx::PgPool,
     identity: &Identity,
     work: &Work,
     admin: &cubebot_orchestrator::identity::Actor,
@@ -373,6 +375,16 @@ async fn assert_explicit_shared_access(
             .unwrap();
     }
     assert_eq!(work.conversation(member, agent).await.unwrap().id, agent.0);
+    assert_senders_named(pool, work, admin, member, agent).await;
+}
+
+async fn assert_senders_named(
+    pool: &sqlx::PgPool,
+    work: &Work,
+    admin: &cubebot_orchestrator::identity::Actor,
+    member: &cubebot_orchestrator::identity::Actor,
+    agent: AgentId,
+) {
     work.send(
         member,
         agent.0,
@@ -410,6 +422,14 @@ async fn assert_explicit_shared_access(
             "everyone sees who wrote each message"
         );
     }
+    // A report on what the member asked for is not theirs.
+    sqlx::query("INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, follows_id) SELECT conversation_id, actor_id, gen_random_uuid(), 'A person declined it', id FROM chat_turns WHERE conversation_id=$1 ORDER BY sequence LIMIT 1")
+        .bind(agent.0)
+        .execute(pool)
+        .await
+        .unwrap();
+    let read = work.history(member, agent.0, 0).await.unwrap();
+    assert_eq!(read.last().unwrap().sender, "");
 }
 
 struct Legacy {

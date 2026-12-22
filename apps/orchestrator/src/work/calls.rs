@@ -242,7 +242,7 @@ impl Work {
         let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
         let held = sqlx::query!(
             "
-            SELECT call_id AS \"call_id!\", id, sequence, (SELECT login FROM human_accounts WHERE id=actor_id) AS \"sender!\", message, status, response, error
+            SELECT call_id AS \"call_id!\", id, sequence, turn_sender(chat_turns) AS \"sender!\", message, status, response, error
             FROM chat_turns
             WHERE call_id=ANY($1)
             ORDER BY sequence
