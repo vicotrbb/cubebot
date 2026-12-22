@@ -105,6 +105,7 @@ impl Console {
         let request = match verb {
             "POST" => self.http.post(url),
             "PUT" => self.http.put(url),
+            "PATCH" => self.http.patch(url),
             "DELETE" => self.http.delete(url),
             _ => self.http.get(url),
         }
@@ -900,7 +901,7 @@ async fn an_apps_client_credentials_are_traded_for_tokens_again_before_they_laps
     vendor.answer(token, 400, json!({"error": "invalid_client"}));
     let refused = connections.create_connection(admin.id, zoom("wrong")).await;
     assert!(matches!(refused, Err(ConnectError::Refused(_))));
-    assert!(connections.connections().await.unwrap().is_empty());
+    assert!(connections.connections(admin.id).await.unwrap().is_empty());
 
     let granted =
         |access: &str| json!({"access_token": access, "token_type": "bearer", "expires_in": 3599});

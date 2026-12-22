@@ -2,8 +2,8 @@
 use crate::{
     agents::AgentId,
     connections::{
-        AgentConnection, Catalog, ConnectError, ConnectionActivity, ConnectionSummary, Connections,
-        FinishSignIn, ProviderAccess, SaveConnection, SignInStarted, StartSignIn, UpdateConnection,
+        AgentConnection, Authority, Catalog, ConnectError, ConnectionActivity, ConnectionSummary,
+        Connections, FinishSignIn, SaveConnection, SignInStarted, StartSignIn, UpdateConnection,
     },
     identity::{
         Actor, Identity, IdentityError,
@@ -85,16 +85,10 @@ async fn connector(api: &Api, headers: &HeaderMap) -> Result<Actor, IdentityErro
     Ok(actor)
 }
 
-/// Administrators change any connection; anyone else only their own personal ones.
+/// Administrators change the shared connections, and everyone only their own personal ones.
 async fn editor(api: &Api, headers: &HeaderMap, id: Uuid) -> Result<Actor, IdentityError> {
     let actor = super::identity::actor(&api.identity, headers).await?;
-    if actor.administrator {
-        return Ok(actor);
-    }
-    let connection = api.connections.connection_summary(id).await?;
-    if !connection.personal || connection.owner != actor.id {
-        return Err(IdentityError::NotFound);
-    }
+    api.connections.manages_connection(actor.id, id).await?;
     Ok(actor)
 }
 
@@ -138,20 +132,17 @@ async fn catalog(
     Ok(Json(api.connections.catalog(origin)))
 }
 
+/// The caller's own connections, and the shared ones for administrators. Other people's are only
+/// named, in the ownership inventory.
 #[utoipa::path(get, path = "/api/connections", operation_id = "list_connections", responses((status = 200, body = Vec<ConnectionSummary>)))]
 async fn list(
     State(api): State<Api>,
     headers: HeaderMap,
 ) -> Result<Json<Vec<ConnectionSummary>>, IdentityError> {
     let actor = super::identity::actor(&api.identity, &headers).await?;
-    let all = api.connections.connections().await?;
-    Ok(Json(match actor.administrator {
-        true => all,
-        false => all
-            .into_iter()
-            .filter(|connection| connection.personal && connection.owner == actor.id)
-            .collect(),
-    }))
+    let mut listed = api.connections.connections(actor.id).await?;
+    listed.retain(|connection| connection.personal || actor.administrator);
+    Ok(Json(listed))
 }
 
 /// Saves a connection signed in with pasted secrets or another connection, once its check
@@ -177,39 +168,21 @@ async fn update(
     Json(input): Json<UpdateConnection>,
 ) -> Result<Json<ConnectionSummary>, ConnectError> {
     let actor = editor(&api, &headers, id).await?;
-    let current = api.connections.connection_summary(id).await?;
-    if let (true, Some(access)) = (current.personal, &input.access) {
-        // Only its owner hands a personal connection to agents; anyone else only withdraws it.
-        if actor.id != current.owner && !withdraws(&current.access.0, access) {
-            return Err(IdentityError::Forbidden.into());
-        }
-        api.connections
-            .personal_access(current.owner, access)
-            .await?;
-    }
     let connection = api.connections.update_connection(id, input).await?;
     audit(&api, &actor, "connection.update", &connection).await;
     Ok(Json(connection))
 }
 
-fn withdraws(current: &ProviderAccess, next: &ProviderAccess) -> bool {
-    match (current, next) {
-        (
-            ProviderAccess::ExplicitGrants { agents: now },
-            ProviderAccess::ExplicitGrants { agents },
-        ) => agents.iter().all(|agent| now.contains(agent)),
-        _ => false,
-    }
-}
-
-/// Forgets the connection and asks the vendor to revoke an OAuth sign-in.
+/// Forgets the connection and asks the vendor to revoke an OAuth sign-in. An administrator may
+/// delete someone's personal connection too.
 #[utoipa::path(delete, path = "/api/connections/{id}", operation_id = "delete_connection", params(("id" = Uuid, Path)), responses((status = 204), (status = 404)))]
 async fn delete(
     State(api): State<Api>,
     headers: HeaderMap,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, IdentityError> {
-    let actor = editor(&api, &headers, id).await?;
+    let actor = super::identity::actor(&api.identity, &headers).await?;
+    api.connections.connection_authority(actor.id, id).await?;
     let slug = api.connections.delete_connection(id).await?;
     let event = Event::by(actor.id, "connection.delete").on(id);
     api.identity
@@ -328,7 +301,8 @@ fn url_state(landed: &str) -> Option<String> {
         .map(|(_, value)| value.into_owned())
 }
 
-/// Every connection with whether this agent may use it; needs `agent.manage` on the agent.
+/// The shared connections and the caller's own with whether this agent may use each, and the names
+/// of other people's it was given; needs `agent.manage` on the agent.
 #[utoipa::path(get, path = "/api/agents/{id}/connections", operation_id = "agent_connections", params(("id" = Uuid, Path)), responses((status = 200, body = Vec<AgentConnection>)))]
 async fn agent_connections(
     State(api): State<Api>,
@@ -340,23 +314,14 @@ async fn agent_connections(
     api.identity
         .authorize(&actor, scope, Capability::AgentManage)
         .await?;
-    // Someone else's personal connection shows only while this agent uses it.
-    let listed = api.connections.agent_connections(agent).await?;
-    Ok(Json(
-        listed
-            .into_iter()
-            .filter(|connection| {
-                !connection.personal
-                    || connection.owner == actor.id
-                    || connection.enabled
-                    || actor.administrator
-            })
-            .collect(),
-    ))
+    let listed = api.connections.agent_connections(actor.id, agent).await?;
+    Ok(Json(listed))
 }
 
-/// Grants or withdraws the agent's use of a connection with explicit grants, for administrators;
-/// 409 for a connection every agent may use, whose access is changed on the connection.
+/// Grants or withdraws the agent's use of a connection with explicit grants: a shared one for
+/// administrators, a personal one for its owner, on agents they manage. An administrator may
+/// withdraw someone's personal one. 409 for a connection every agent may use, whose access is
+/// changed on the connection.
 #[utoipa::path(put, path = "/api/agents/{id}/connections/{connection}", operation_id = "grant_connection", params(("id" = Uuid, Path), ("connection" = Uuid, Path)), request_body = ConnectionGrant, responses((status = 204), (status = 409)))]
 async fn grant(
     State(api): State<Api>,
@@ -365,21 +330,11 @@ async fn grant(
     Json(input): Json<ConnectionGrant>,
 ) -> Result<StatusCode, IdentityError> {
     let actor = super::identity::actor(&api.identity, &headers).await?;
-    let current = api.connections.connection_summary(connection).await?;
-    // A personal connection is its owner's to grant, to agents they manage; an administrator
-    // may only withdraw it.
-    let allowed = match (current.personal, actor.administrator) {
-        (false, administrator) => administrator,
-        (true, administrator) if current.owner != actor.id => administrator && !input.enabled,
-        (true, _) => {
-            let scope = Scope::Agent { id: agent.0 };
-            api.identity
-                .authorize(&actor, scope, Capability::AgentManage)
-                .await
-                .is_ok()
-        }
-    };
-    if !allowed {
+    let authority = api
+        .connections
+        .connection_authority(actor.id, connection)
+        .await?;
+    if input.enabled && authority == Authority::Withdraw {
         return Err(IdentityError::Forbidden);
     }
     api.connections

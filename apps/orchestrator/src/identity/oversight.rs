@@ -16,10 +16,12 @@ pub struct OwnedResource {
     pub owner_login: String,
     /// False when the owner is suspended: the resource needs a new owner.
     pub owner_active: bool,
-    /// Grants that share it with people or groups.
+    /// Grants that share it with people or groups; for a personal connection, agents it is given to.
     pub shares: i64,
     /// A personal connection; installation connections are shared by administrators.
     pub personal: bool,
+    /// A connection's connector, such as `google`.
+    pub connector: Option<String>,
 }
 
 /// One person's agents' model spend over the period asked for.
@@ -42,20 +44,21 @@ impl Identity {
             OwnedResource,
             r#"
             WITH owned AS (
-                SELECT 'agent' AS kind, id, name, created_by AS owner, false AS personal
+                SELECT 'agent' AS kind, id, name, created_by AS owner, false AS personal, NULL AS connector
                 FROM agents WHERE desired_state <> 'retired'
                 UNION ALL
-                SELECT 'room', r.id, r.name, r.created_by, false
+                SELECT 'room', r.id, r.name, r.created_by, false, NULL
                 FROM rooms r
                 WHERE NOT r.task AND NOT r.archived AND NOT EXISTS(SELECT 1 FROM teams t WHERE t.room_id = r.id)
                 UNION ALL
-                SELECT 'team', id, name, created_by, false FROM teams WHERE deleted_at IS NULL
+                SELECT 'team', id, name, created_by, false, NULL FROM teams WHERE deleted_at IS NULL
                 UNION ALL
-                SELECT 'connection', id, slug, created_by, personal FROM connections
+                SELECT 'connection', id, slug, created_by, personal, connector FROM connections
             )
             SELECT o.kind AS "kind!", o.id AS "id!", o.name AS "name!", o.owner AS "owner!",
-                   h.login AS "owner_login!", h.active AS "owner_active!", o.personal AS "personal!",
-                   (SELECT count(*) FROM access_grants g WHERE g.scope_id = o.id AND g.revoked_at IS NULL) AS "shares!"
+                   h.login AS "owner_login!", h.active AS "owner_active!", o.personal AS "personal!", o.connector,
+                   CASE WHEN o.personal THEN (SELECT jsonb_array_length(c.access->'agents') FROM connections c WHERE c.id = o.id)
+                       ELSE (SELECT count(*) FROM access_grants g WHERE g.scope_id = o.id AND g.revoked_at IS NULL) END AS "shares!"
             FROM owned o JOIN human_accounts h ON h.id = o.owner
             ORDER BY h.active, o.kind, lower(o.name)
             "#,

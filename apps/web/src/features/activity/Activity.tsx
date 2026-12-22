@@ -10,6 +10,7 @@ import {
   PauseCircle,
   ShieldAlert,
   ShieldCheck,
+  Unplug,
   Video,
   Wallet,
   type LucideIcon,
@@ -50,6 +51,7 @@ const KINDS: Record<string, [string, LucideIcon]> = {
 
 function destination(item: Item) {
   if (item.kind === 'watchdog') return '/watchdog'
+  if (item.kind === 'connection_paused') return '/connections'
   if (item.meeting) return `/meetings/${item.meeting}`
   if (item.task) return `/tasks/${item.task}`
   if (item.room) return `/rooms/${item.room}`
@@ -531,6 +533,7 @@ function Updates({
 }
 
 const UPDATE_ICONS: Record<string, LucideIcon> = {
+  connection_paused: Unplug,
   invitation_pending: Mail,
   recording_ready: Video,
   recording_failed: CircleAlert,

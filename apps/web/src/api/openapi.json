@@ -1379,7 +1379,7 @@
     "/api/agents/{id}/connections": {
       "get": {
         "tags": [],
-        "summary": "Every connection with whether this agent may use it; needs `agent.manage` on the agent.",
+        "summary": "The shared connections and the caller's own with whether this agent may use each, and the names\nof other people's it was given; needs `agent.manage` on the agent.",
         "operationId": "agent_connections",
         "parameters": [
           {
@@ -1412,7 +1412,7 @@
     "/api/agents/{id}/connections/{connection}": {
       "put": {
         "tags": [],
-        "summary": "Grants or withdraws the agent's use of a connection with explicit grants, for administrators;\n409 for a connection every agent may use, whose access is changed on the connection.",
+        "summary": "Grants or withdraws the agent's use of a connection with explicit grants: a shared one for\nadministrators, a personal one for its owner, on agents they manage. An administrator may\nwithdraw someone's personal one. 409 for a connection every agent may use, whose access is\nchanged on the connection.",
         "operationId": "grant_connection",
         "parameters": [
           {
@@ -2555,6 +2555,7 @@
     "/api/connections": {
       "get": {
         "tags": [],
+        "summary": "The caller's own connections, and the shared ones for administrators. Other people's are only\nnamed, in the ownership inventory.",
         "operationId": "list_connections",
         "responses": {
           "200": {
@@ -2740,7 +2741,7 @@
       },
       "delete": {
         "tags": [],
-        "summary": "Forgets the connection and asks the vendor to revoke an OAuth sign-in.",
+        "summary": "Forgets the connection and asks the vendor to revoke an OAuth sign-in. An administrator may\ndelete someone's personal connection too.",
         "operationId": "delete_connection",
         "parameters": [
           {
@@ -8403,7 +8404,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`watchdog`, `approval_pending`, `attention`, `login_pending`, `turn_waiting`, `turn_failed`,\n`invitation_pending`, `dream_published_skill`, `agent_published_skill`, `recording_ready` or\n`recording_failed`."
+            "description": "`watchdog`, `approval_pending`, `attention`, `login_pending`, `turn_waiting`, `turn_failed`,\n`invitation_pending`, `connection_paused`, `dream_published_skill`, `agent_published_skill`,\n`recording_ready` or `recording_failed`."
           },
           "meeting": {
             "type": ["string", "null"],
@@ -8600,17 +8601,17 @@
           "id",
           "connector",
           "slug",
-          "level",
-          "status",
           "all_agents",
           "enabled",
+          "paused",
           "events",
           "personal",
           "owner"
         ],
         "properties": {
           "account": {
-            "type": ["string", "null"]
+            "type": ["string", "null"],
+            "description": "`None` too for someone else's personal connection, as are `level` and `status`."
           },
           "all_agents": {
             "type": "boolean",
@@ -8635,11 +8636,22 @@
             "format": "uuid"
           },
           "level": {
-            "$ref": "#/components/schemas/Level"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Level"
+              }
+            ]
           },
           "owner": {
             "type": "string",
             "format": "uuid"
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "It was granted, but its owner does not manage this agent now, so it stopped working."
           },
           "personal": {
             "type": "boolean"
@@ -8648,7 +8660,7 @@
             "type": "string"
           },
           "status": {
-            "type": "string"
+            "type": ["string", "null"]
           }
         }
       },
@@ -10069,7 +10081,8 @@
           "free",
           "status",
           "personal",
-          "owner"
+          "owner",
+          "paused"
         ],
         "properties": {
           "access": {
@@ -10118,6 +10131,14 @@
             "type": "string",
             "format": "uuid",
             "description": "Who connected it."
+          },
+          "paused": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The agents a personal connection was granted to and no longer serves, because its owner\nstopped managing them or may not own things now."
           },
           "personal": {
             "type": "boolean",
@@ -13119,6 +13140,10 @@
           "personal"
         ],
         "properties": {
+          "connector": {
+            "type": ["string", "null"],
+            "description": "A connection's connector, such as `google`."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -13148,7 +13173,7 @@
           "shares": {
             "type": "integer",
             "format": "int64",
-            "description": "Grants that share it with people or groups."
+            "description": "Grants that share it with people or groups; for a personal connection, agents it is given to."
           }
         }
       },

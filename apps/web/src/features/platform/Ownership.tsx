@@ -2,7 +2,13 @@ import { useQuery } from '@tanstack/react-query'
 import { Search } from 'lucide-react'
 import { useState } from 'react'
 import { admin, type Owned } from '../../api/admin'
-import { Alert, Empty, Skeleton, Status } from '../../components/primitives'
+import {
+  Alert,
+  confirmAction,
+  Empty,
+  Skeleton,
+  Status,
+} from '../../components/primitives'
 import { heirs } from './roles'
 import { useAdminAction } from './useAdminAction'
 import { useViewer } from './useViewer'
@@ -169,7 +175,12 @@ function Inventory({
         {items.map((item) => (
           <tr key={`${item.kind}:${item.id}`}>
             <td>{item.name}</td>
-            <td>{KIND[item.kind] ?? item.kind}</td>
+            <td>
+              {KIND[item.kind] ?? item.kind}
+              {item.connector && (
+                <span className="faint"> · {item.connector}</span>
+              )}
+            </td>
             <td>
               {item.owner_login}
               {!item.owner_active && (
@@ -193,6 +204,8 @@ function Inventory({
 
 function shared(item: Item) {
   if (item.kind === 'connection' && !item.personal) return 'Installation'
+  if (item.personal)
+    return `${item.shares} ${item.shares === 1 ? 'agent' : 'agents'}`
   if (item.shares === 0) return <span className="faint">Not shared</span>
   return `${item.shares} ${item.shares === 1 ? 'grant' : 'grants'}`
 }
@@ -207,13 +220,10 @@ function GiveTo({
   action: Action
 }) {
   if (item.kind === 'connection')
-    return (
-      <span
-        className="small faint"
-        title="A personal connection holds its owner’s own credentials, so it cannot change hands."
-      >
-        Stays with its owner
-      </span>
+    return item.personal ? (
+      <TakeAway item={item} action={action} />
+    ) : (
+      <span className="small faint">Everyone’s</span>
     )
   const choices = heirs(people, item.owner)
   return (
@@ -240,6 +250,33 @@ function GiveTo({
         </option>
       ))}
     </select>
+  )
+}
+
+/** A personal connection holds its owner's own credentials: it cannot change hands, only go. */
+function TakeAway({ item, action }: { item: Item; action: Action }) {
+  const remove = async () => {
+    const yes = await confirmAction({
+      title: `Delete ${item.owner_login}’s ${item.name}?`,
+      body: 'Their agents lose its tools from their next call. To stop one agent only, switch it off on that agent’s Connections tab.',
+      action: 'Delete',
+    })
+    if (yes)
+      await action.run(
+        () => admin.removeConnection(item.id),
+        `${item.name} is deleted.`,
+      )
+  }
+  return (
+    <button
+      type="button"
+      className="btn btn--ghost btn--sm"
+      aria-label={`Delete ${item.owner_login}’s ${item.name}`}
+      disabled={action.busy}
+      onClick={() => void remove()}
+    >
+      Delete
+    </button>
   )
 }
 

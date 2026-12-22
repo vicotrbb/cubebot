@@ -489,7 +489,8 @@ pub async fn tick(pool: &PgPool) -> Result<usize, IdentityError> {
     Ok(due.len())
 }
 
-/// Runs the enabled routines that wait for `kind` events from `connection`, with `events` (JSON
+/// Runs the enabled routines that wait for `kind` events from `connection`, on the agents that may
+/// use it, with `events` (JSON
 /// holding untrusted vendor content) in their message. Returns how many turns it made.
 pub(crate) async fn triggered(
     tx: &mut Transaction<'_, Postgres>,
@@ -498,7 +499,12 @@ pub(crate) async fn triggered(
     events: &str,
 ) -> Result<i32, IdentityError> {
     let waiting = sqlx::query_scalar!(
-        "SELECT id FROM routines WHERE trigger_connection=$1 AND trigger_event=$2 AND enabled ORDER BY id",
+        "
+        SELECT r.id FROM routines r JOIN connections c ON c.id=r.trigger_connection
+        WHERE c.id=$1 AND r.trigger_event=$2 AND r.enabled
+            AND agent_may_use(c.access, c.personal, c.created_by, r.agent_id)
+        ORDER BY r.id
+        ",
         connection,
         kind,
     )
@@ -717,17 +723,27 @@ fn time_zone(input: &SaveRoutine) -> &str {
     input.time_zone.as_deref().unwrap_or("UTC")
 }
 
-/// The connection and event kind a trigger names, when that connection's connector reports it.
+/// The connection and event kind a trigger names, when `agent` may use that connection and its
+/// connector reports it. `routine` keeps a trigger it already has, so it can still be paused after
+/// the connection was withdrawn.
 async fn trigger<'a>(
     tx: &mut Transaction<'_, Postgres>,
+    agent: AgentId,
+    routine: Option<Uuid>,
     input: &'a SaveRoutine,
 ) -> Result<(Option<Uuid>, Option<&'a str>), IdentityError> {
     let Some(trigger) = &input.trigger else {
         return Ok((None, None));
     };
     let connection = sqlx::query!(
-        "SELECT id, connector FROM connections WHERE slug=$1",
+        "
+        SELECT id, connector FROM connections c
+        WHERE slug=$1 AND (agent_may_use(access, personal, created_by, $2)
+            OR EXISTS(SELECT 1 FROM routines r WHERE r.id=$3 AND r.trigger_connection=c.id))
+        ",
         trigger.connection,
+        agent.0,
+        routine,
     )
     .fetch_optional(&mut **tx)
     .await?
@@ -758,7 +774,7 @@ async fn insert(
     input: &SaveRoutine,
 ) -> Result<Result<(Uuid, bool), &'static str>, IdentityError> {
     let next = next_at(tx, input).await?;
-    let trigger = trigger(tx, input).await?;
+    let trigger = trigger(tx, agent, None, input).await?;
     match admit(tx, agent, request_id).await? {
         Ok(Some(existing)) => return Ok(Ok((existing, false))),
         Ok(None) => (),
@@ -858,7 +874,7 @@ async fn update(
     managed_by: &str,
 ) -> Result<(), IdentityError> {
     let next = next_at(tx, input).await?;
-    let (connection, event) = trigger(tx, input).await?;
+    let (connection, event) = trigger(tx, routine.agent, Some(routine.id), input).await?;
     sqlx::query!(
         "
         UPDATE routines

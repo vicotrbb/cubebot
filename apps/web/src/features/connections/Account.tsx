@@ -319,20 +319,40 @@ function Access({
         agents: on ? [...granted, id] : granted.filter((agent) => agent !== id),
       },
     })
-  const live = notRetired(agents.data).filter(
-    (agent) => !personal || agent.capabilities.includes('agent_manage'),
+  const own = personal || connection.personal
+  const known = notRetired(agents.data)
+  const live = known.filter(
+    (agent) =>
+      !own ||
+      (agent.capabilities.includes('agent_manage') &&
+        !connection.paused.includes(agent.id)),
   )
-  // A personal connection is never shared with every agent, whoever looks at it.
-  if (personal || connection.personal)
+  if (own)
     return (
       <section className="account__part">
         <h4>Agents that may use it</h4>
         <p className="small faint">
-          {personal
-            ? 'Only agents you manage are listed. None may use it until you choose.'
-            : 'Someone’s own account: it works only for agents they manage.'}
+          Only agents you manage are listed. None may use it until you choose.
         </p>
         <Agents agents={live} granted={granted} busy={busy} onGrant={grant} />
+        {connection.paused.map((id) => (
+          <p key={id} className="notice account__paused">
+            <span>
+              Stopped for{' '}
+              {known.find((agent) => agent.id === id)?.name ??
+                'an agent you can no longer see'}
+              , which you do not manage.
+            </span>
+            <button
+              type="button"
+              className="btn btn--sm"
+              disabled={busy}
+              onClick={() => grant(id, false)}
+            >
+              Withdraw
+            </button>
+          </p>
+        ))}
       </section>
     )
   return (

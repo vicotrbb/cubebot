@@ -7,8 +7,8 @@ use uuid::Uuid;
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct ActivityItem {
     /// `watchdog`, `approval_pending`, `attention`, `login_pending`, `turn_waiting`, `turn_failed`,
-    /// `invitation_pending`, `dream_published_skill`, `agent_published_skill`, `recording_ready` or
-    /// `recording_failed`.
+    /// `invitation_pending`, `connection_paused`, `dream_published_skill`, `agent_published_skill`,
+    /// `recording_ready` or `recording_failed`.
     pub kind: String,
     pub agent: Option<Uuid>,
     pub room: Option<Uuid>,
@@ -100,6 +100,12 @@ impl Work {
                 SELECT 'invitation_pending', NULL, NULL, NULL, v.created_at, format('Invitation for %s is pending', v.login), NULL
                 FROM invitations v
                 WHERE a.role='administrator' AND v.accepted_by IS NULL AND v.revoked_by IS NULL AND v.expires_at > clock_timestamp()
+                UNION ALL
+                SELECT 'connection_paused', NULL, NULL, NULL, c.paused_at,
+                       format('Your account %s stopped working for %s: only agents you manage can use it', c.slug,
+                           (SELECT string_agg(g.name, ', ' ORDER BY g.name) FROM agents g WHERE g.id=ANY(c.paused))), NULL
+                FROM connections c
+                WHERE c.personal AND c.created_by=a.id AND c.paused <> '{}'
                 UNION ALL
                 SELECT CASE WHEN r.turn_id IS NULL THEN 'dream_published_skill' ELSE 'agent_published_skill' END,
                        g.id, NULL, r.turn_id, r.created_at,

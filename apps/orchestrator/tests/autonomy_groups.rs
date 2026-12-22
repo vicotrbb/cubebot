@@ -333,7 +333,7 @@ async fn personal_connections_serve_only_their_owners_agents() {
         let connections = connections.clone();
         async move {
             connections
-                .agent_connections(agent)
+                .agent_connections(ada.id, agent)
                 .await
                 .unwrap()
                 .into_iter()
@@ -348,12 +348,6 @@ async fn personal_connections_serve_only_their_owners_agents() {
         .await
         .unwrap();
     assert!(!usable(hers).await);
-    assert!(
-        connections
-            .personal_access(ada.id, &ProviderAccess::AllAgents)
-            .await
-            .is_err()
-    );
 }
 
 #[tokio::test]
@@ -600,13 +594,13 @@ async fn connections_and_keys_stay_with_those_who_may_use_them() {
         )
         .await;
     assert_ne!(status, 404);
-    // Only the owner hands their personal connection to more agents; others only withdraw it.
+    // Only the owner changes their personal connection; an administrator withdraws it per agent.
     let path = format!("/api/connections/{}", mine.id);
     let both = json!({"access": {"mode": "explicit_grants", "agents": [hers.0, also.0]}});
     assert_eq!(admin.json("PUT", &path, Some(both.clone())).await.0, 403);
     assert_eq!(member.json("PUT", &path, Some(both)).await.0, 200);
     let none = json!({"access": {"mode": "explicit_grants", "agents": []}});
-    assert_eq!(admin.json("PUT", &path, Some(none)).await.0, 200);
+    assert_eq!(admin.json("PUT", &path, Some(none)).await.0, 403);
 
     // A personal key serves while its owner may bring one.
     let key = SavePersonalProvider {

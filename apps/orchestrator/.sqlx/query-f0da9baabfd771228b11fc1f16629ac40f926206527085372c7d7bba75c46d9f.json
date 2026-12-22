@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, connector, slug, account, config, level, disabled_tools AS \"disabled_tools!: sqlx::types::Json<Vec<String>>\", free\n            FROM connections\n            WHERE (access->>'mode' = 'all_agents' OR access->'agents' @> jsonb_build_array($1::uuid))\n              AND (NOT personal OR EXISTS(SELECT 1 FROM human_accounts o WHERE o.id = created_by AND o.active AND (o.role = 'administrator' OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id = o.id AND p.scope_kind = 'agent' AND p.scope_id = $1 AND p.capability = 'agent.manage'))))\n            ORDER BY slug\n            ",
+  "query": "\n            SELECT id, connector, slug, account, config, level, disabled_tools AS \"disabled_tools!: sqlx::types::Json<Vec<String>>\", free\n            FROM connections\n            WHERE agent_may_use(access, personal, created_by, $1)\n            ORDER BY slug\n            ",
   "describe": {
     "columns": [
       {
@@ -60,5 +60,5 @@
       false
     ]
   },
-  "hash": "f437a5e1b8208319d06a1f5b3e79eee24ec83b1879194fe8a7ba85d37b3af348"
+  "hash": "f0da9baabfd771228b11fc1f16629ac40f926206527085372c7d7bba75c46d9f"
 }

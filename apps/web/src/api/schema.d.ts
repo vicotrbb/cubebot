@@ -463,7 +463,10 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Every connection with whether this agent may use it; needs `agent.manage` on the agent. */
+    /**
+     * The shared connections and the caller's own with whether this agent may use each, and the names
+     *     of other people's it was given; needs `agent.manage` on the agent.
+     */
     get: operations['agent_connections']
     put?: never
     post?: never
@@ -482,8 +485,10 @@ export interface paths {
     }
     get?: never
     /**
-     * Grants or withdraws the agent's use of a connection with explicit grants, for administrators;
-     *     409 for a connection every agent may use, whose access is changed on the connection.
+     * Grants or withdraws the agent's use of a connection with explicit grants: a shared one for
+     *     administrators, a personal one for its owner, on agents they manage. An administrator may
+     *     withdraw someone's personal one. 409 for a connection every agent may use, whose access is
+     *     changed on the connection.
      */
     put: operations['grant_connection']
     post?: never
@@ -956,6 +961,10 @@ export interface paths {
       path?: never
       cookie?: never
     }
+    /**
+     * The caller's own connections, and the shared ones for administrators. Other people's are only
+     *     named, in the ownership inventory.
+     */
     get: operations['list_connections']
     put?: never
     /**
@@ -1017,7 +1026,10 @@ export interface paths {
     /** Changed settings or secrets are checked again; the result is in the status. */
     put: operations['update_connection']
     post?: never
-    /** Forgets the connection and asks the vendor to revoke an OAuth sign-in. */
+    /**
+     * Forgets the connection and asks the vendor to revoke an OAuth sign-in. An administrator may
+     *     delete someone's personal connection too.
+     */
     delete: operations['delete_connection']
     options?: never
     head?: never
@@ -3571,8 +3583,8 @@ export interface components {
       at: string
       /**
        * @description `watchdog`, `approval_pending`, `attention`, `login_pending`, `turn_waiting`, `turn_failed`,
-       *     `invitation_pending`, `dream_published_skill`, `agent_published_skill`, `recording_ready` or
-       *     `recording_failed`.
+       *     `invitation_pending`, `connection_paused`, `dream_published_skill`, `agent_published_skill`,
+       *     `recording_ready` or `recording_failed`.
        */
       kind: string
       /** Format: uuid */
@@ -3670,6 +3682,7 @@ export interface components {
     }
     /** @description A connection as one agent's Connections tab shows it. */
     AgentConnection: {
+      /** @description `None` too for someone else's personal connection, as are `level` and `status`. */
       account?: string | null
       /** @description Every agent may use it; access is changed on the connection, not per agent. */
       all_agents: boolean
@@ -3680,12 +3693,14 @@ export interface components {
       events: string[]
       /** Format: uuid */
       id: string
-      level: components['schemas']['Level']
+      level?: null | components['schemas']['Level']
       /** Format: uuid */
       owner: string
+      /** @description It was granted, but its owner does not manage this agent now, so it stopped working. */
+      paused: boolean
       personal: boolean
       slug: string
-      status: string
+      status?: string | null
     }
     /** Format: uuid */
     AgentId: string
@@ -4214,6 +4229,11 @@ export interface components {
        * @description Who connected it.
        */
       owner: string
+      /**
+       * @description The agents a personal connection was granted to and no longer serves, because its owner
+       *     stopped managing them or may not own things now.
+       */
+      paused: string[]
       /** @description One person's own account, usable only by agents they manage. */
       personal: boolean
       polled_at?: string | null
@@ -5365,6 +5385,8 @@ export interface components {
     Owned: 'agent' | 'room' | 'team'
     /** @description One agent, room, team or connection and its owner. */
     OwnedResource: {
+      /** @description A connection's connector, such as `google`. */
+      connector?: string | null
       /** Format: uuid */
       id: string
       /** @description `agent`, `room`, `team` or `connection`. */
@@ -5379,7 +5401,7 @@ export interface components {
       personal: boolean
       /**
        * Format: int64
-       * @description Grants that share it with people or groups.
+       * @description Grants that share it with people or groups; for a personal connection, agents it is given to.
        */
       shares: number
     }

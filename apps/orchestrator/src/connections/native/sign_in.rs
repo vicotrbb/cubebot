@@ -558,6 +558,7 @@ impl Connections {
             let account = (signed.account, signed.expires_in, signed.problem);
             return self.insert(actor, draft, &signed.sealed, account).await;
         };
+        self.manages_connection(actor, id).await?;
         let mut tx = self.pool.begin().await?;
         let credential = self.seal_connection(&mut *tx, id, &signed.sealed).await?;
         sqlx::query!(
