@@ -329,7 +329,7 @@ async fn read(
         JOIN human_accounts o ON o.id=t.created_by
         LEFT JOIN teams g ON g.id=t.team_id
         JOIN human_accounts a ON a.id=$1 AND a.active
-        WHERE (a.role='administrator' OR t.created_by=a.id) AND ($2::uuid IS NULL OR t.id=$2)
+        WHERE (a.role='auditor' OR t.created_by=a.id) AND ($2::uuid IS NULL OR t.id=$2)
         ORDER BY t.updated_at DESC
         LIMIT 100
         "#,
@@ -401,10 +401,13 @@ async fn lock_room(tx: &mut Transaction<'_, Postgres>, room: Uuid) -> Result<(),
     Ok(())
 }
 
+/// A turn that came from a room or task is that room's or task's, whoever may use the agent:
+/// `capability` is what the caller needs there. Auditors read tasks too.
 pub(super) async fn guard(
     tx: &mut Transaction<'_, Postgres>,
     actor: &Actor,
     turn: Uuid,
+    capability: &str,
 ) -> Result<(), IdentityError> {
     let refused = sqlx::query_scalar!(
         r#"
@@ -414,15 +417,16 @@ pub(super) async fn guard(
             JOIN room_messages m ON m.id=c.room_message_id
             JOIN human_accounts a ON a.id=$1
             LEFT JOIN tasks t ON t.room_id=m.room_id
-            WHERE c.id=$2 AND a.role<>'administrator'
-                AND CASE WHEN t.id IS NOT NULL THEN t.created_by<>a.id
+            WHERE c.id=$2
+                AND CASE WHEN t.id IS NOT NULL THEN t.created_by<>a.id AND NOT ($3='conversation.read' AND a.role='auditor')
                     ELSE NOT EXISTS(SELECT 1 FROM effective_human_grants g WHERE g.actor_id=a.id
-                        AND g.scope_kind='room' AND g.scope_id=m.room_id AND g.capability='conversation.send')
+                        AND g.scope_kind='room' AND g.scope_id=m.room_id AND g.capability=$3)
                 END
         ) AS "refused!"
         "#,
         actor.id,
         turn,
+        capability,
     )
     .fetch_one(&mut **tx)
     .await?;
@@ -455,7 +459,7 @@ pub(super) async fn eligible(
         FROM agents g
         JOIN human_accounts a ON a.id=$1 AND a.active
         WHERE g.desired_state<>'retired'
-            AND (a.role='administrator' OR EXISTS(SELECT 1 FROM effective_human_grants e WHERE e.actor_id=a.id AND e.scope_kind='conversation' AND e.scope_id=g.id AND e.capability='conversation.send'))
+            AND EXISTS(SELECT 1 FROM effective_human_grants e WHERE e.actor_id=a.id AND e.scope_kind='conversation' AND e.scope_id=g.id AND e.capability='conversation.send')
         ORDER BY "open!", random()
         "#,
         owner,

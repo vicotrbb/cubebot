@@ -1,0 +1,79 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT l.sequence, (to_jsonb(l.at) #>> '{}') AS \"at!\", l.kind,\n                l.actor_id AS actor, h.login AS \"actor_name?\", l.agent_id AS agent,\n                a.name AS \"agent_name?\", l.resource_id AS resource,\n                COALESCE(ra.name, rh.login, rt.name, rg.name, rr.name, rv.name, rm.name) AS resource_name,\n                -- Entries from before 0.9 hold the instructions an agent was given. An administrator\n                -- reads what was done, not a meeting's title, the reason somebody wrote or where an agent logs in.\n                CASE\n                    WHEN NOT $4 THEN l.detail - 'instructions'\n                    WHEN l.kind LIKE 'meeting.%' THEN l.detail - 'name'\n                    -- An agent's own logins and cards, and where it asks a person to log in.\n                    WHEN l.kind LIKE 'login.%' OR l.kind LIKE 'desktop.%'\n                        OR (l.kind LIKE 'vault.%' AND (rv.id IS NULL OR rv.agent_id IS NOT NULL))\n                        THEN l.detail - ARRAY['site', 'login', 'username', 'page', 'domain', 'amount', 'reason']\n                    ELSE l.detail - ARRAY['instructions', 'reason']\n                END AS \"detail!\"\n            FROM audit_log l\n            LEFT JOIN human_accounts h ON h.id = l.actor_id\n            LEFT JOIN agents a ON a.id = l.agent_id\n            LEFT JOIN agents ra ON ra.id = l.resource_id\n            LEFT JOIN human_accounts rh ON rh.id = l.resource_id\n            LEFT JOIN human_teams rt ON rt.id = l.resource_id\n            LEFT JOIN teams rg ON rg.id = l.resource_id\n            LEFT JOIN rooms rr ON rr.id = l.resource_id\n            LEFT JOIN vault_items rv ON rv.id = l.resource_id\n            LEFT JOIN mcp_servers rm ON rm.id = l.resource_id\n            WHERE l.sequence < COALESCE($1, 9223372036854775807)\n                AND (cardinality($2::text[]) = 0 OR split_part(l.kind, '.', 1) = ANY($2))\n            ORDER BY l.sequence DESC\n            LIMIT $3\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sequence",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "at!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "actor",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "actor_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "agent",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "agent_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "resource",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 8,
+        "name": "resource_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "detail!",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "866b02aff83f6151d1c6c1eb205a1583f9fc2ec2cec5d2c4cdc5d84b468a9269"
+}

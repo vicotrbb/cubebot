@@ -8,8 +8,6 @@ export const Route = createFileRoute('/_app/agents/$agentId/memories')({
 })
 
 function MemoriesTab() {
-  const { agent, session } = useAgentScreen()
-  return (
-    <Memories agent={agent} editable={can(agent, 'memory_edit', session)} />
-  )
+  const { agent } = useAgentScreen()
+  return <Memories agent={agent} editable={can(agent, 'memory_edit')} />
 }

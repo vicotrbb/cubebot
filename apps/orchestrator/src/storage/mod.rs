@@ -332,7 +332,7 @@ impl Storage {
                         AND g.capability IN ('workspace.read', 'workspace.write')
                     WHERE f.id = $1),
                 (SELECT 1 FROM human_accounts
-                    WHERE id = $2 AND active AND role = 'administrator'),
+                    WHERE id = $2 AND active AND role = 'auditor'),
                 (SELECT 1 FROM turn_attachments x JOIN chat_turns t ON t.id = x.turn_id
                     WHERE x.file_id = $1 AND x.inbound AND t.conversation_id = $3),
                 (SELECT MAX(CASE s.permission WHEN 'write' THEN 2 ELSE 1 END)

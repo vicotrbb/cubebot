@@ -24,7 +24,7 @@ const STATES: Record<string, string> = {
 
 function Thread() {
   const { turnId } = Route.useParams()
-  const { agent, session, turns } = useAgentScreen()
+  const { agent, turns } = useAgentScreen()
   const turn = turns.find((item) => item.id === turnId)
   if (!turn)
     return (
@@ -68,7 +68,7 @@ function Thread() {
       <section className="panel__section">
         <h2>Steering</h2>
         <Steering turn={turn} />
-        {isOpen(turn) && can(agent, 'conversation_send', session) ? (
+        {isOpen(turn) && can(agent, 'conversation_send') ? (
           <Steer key={turn.id} conversation={agent.id} turnId={turn.id} />
         ) : (
           <p className="panel__lead">

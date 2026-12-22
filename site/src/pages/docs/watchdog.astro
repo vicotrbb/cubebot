@@ -7,7 +7,7 @@ const flow = [
   { label: 'What it reads', tone: 'paper', items: ['Inside: a sensor in each sandbox', 'Around: each KVM guest’s traffic', 'Platform: tool calls, audit log, pods'] },
   { label: 'Watchdog worker', tone: 'orange', items: ['New records every 10 s', 'Rates and traffic every 5 min', 'Rules match, evidence masked'] },
   { label: 'Findings', tone: 'sage', items: ['One open per rule and agent', 'Repeats are counted', 'High and medium notify'] },
-  { label: 'An administrator', tone: 'wood', items: ['Opens the trace', 'Dismisses or mutes', 'Stops the agent'] },
+  { label: 'An administrator', tone: 'wood', items: ['Reads the finding', 'Dismisses or mutes', 'Stops the agent'] },
 ] as const
 
 type Rule = [string, 'high' | 'medium' | 'low', string]
@@ -154,7 +154,7 @@ const tone = { high: 'orange', medium: 'wood', low: 'paper' } as const
   <ul>
     <li>One open finding per rule and agent, or per rule for the installation. A repeat counts on it instead of opening another.</li>
     <li>Evidence is at most 300 characters of what matched, with credential shapes masked.</li>
-    <li>A finding from a turn opens that reply's trace, so you see every step that led to it.</li>
+    <li>A finding from a turn opens that reply's trace for auditors and people who may read the agent. Other administrators see the rule, a one-line summary and the agent.</li>
   </ul>
 
   <h2 id="decide">People decide</h2>

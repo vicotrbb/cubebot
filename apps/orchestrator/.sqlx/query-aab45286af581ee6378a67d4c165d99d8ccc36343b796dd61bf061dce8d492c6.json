@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT EXISTS(\n            SELECT 1\n            FROM agents g\n            JOIN human_accounts a ON a.id=$1 AND a.active\n            WHERE g.id=$2\n                AND may_operate(a.id, g.id)\n        ) AS \"allowed!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "allowed!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "aab45286af581ee6378a67d4c165d99d8ccc36343b796dd61bf061dce8d492c6"
+}

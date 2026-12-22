@@ -36,7 +36,7 @@ pub(crate) async fn conversation(
         FROM conversations c
         JOIN human_accounts a ON a.id=$1 AND a.active
         WHERE c.id=COALESCE((SELECT id FROM agents WHERE id=$2),(SELECT agent_id FROM conversation_origins WHERE id=$2))
-            AND (a.role='administrator' OR EXISTS(SELECT 1 FROM effective_human_grants g WHERE g.actor_id=a.id AND g.scope_kind='conversation' AND g.scope_id=c.id AND g.capability=$3))
+            AND EXISTS(SELECT 1 FROM effective_human_grants g WHERE g.actor_id=a.id AND g.scope_kind='conversation' AND g.scope_id=c.id AND g.capability=$3)
         "#,
         actor.id,
         id,

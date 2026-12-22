@@ -77,19 +77,21 @@ export function Broadcast({ session }: { session: Session }) {
           ))}
         </div>
         <Alert>{feed.isError ? 'Broadcasts could not be loaded.' : ''}</Alert>
-        <Composer
-          draftKey={`cubebot:${session.id}:broadcast`}
-          label="Message every agent"
-          placeholder="Message every agent"
-          note={`Reaches ${live.length} ${live.length === 1 ? 'agent' : 'agents'}, each in its own conversation; stopped agents start to answer.`}
-          send={async (request_id, message) => {
-            await ok(
-              api.POST('/api/broadcasts', { body: { request_id, message } }),
-            )
-            pinned.current = true
-            await client.invalidateQueries({ queryKey: keys.broadcasts })
-          }}
-        />
+        {session.administrator && (
+          <Composer
+            draftKey={`cubebot:${session.id}:broadcast`}
+            label="Message every agent"
+            placeholder="Message every agent"
+            note={`Reaches ${live.length} ${live.length === 1 ? 'agent' : 'agents'}, each in its own conversation; stopped agents start to answer.`}
+            send={async (request_id, message) => {
+              await ok(
+                api.POST('/api/broadcasts', { body: { request_id, message } }),
+              )
+              pinned.current = true
+              await client.invalidateQueries({ queryKey: keys.broadcasts })
+            }}
+          />
+        )}
       </section>
     </div>
   )

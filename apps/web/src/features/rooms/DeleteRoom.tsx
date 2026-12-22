@@ -15,7 +15,7 @@ export function DeleteRoom({ room }: { room: RoomSummary }) {
   async function remove() {
     const yes = await confirmAction({
       title: `Delete #${room.name}?`,
-      body: 'It leaves everyone’s sidebar and nobody can write in it again. Agents keep their own conversations, and administrators can still read the room’s history.',
+      body: 'It leaves everyone’s sidebar and nobody can write in it again. Agents keep their own conversations. Of the people who could read it, administrators and auditors still can.',
       action: 'Delete room',
     })
     if (!yes) return

@@ -14,6 +14,7 @@ import { fileSize } from '../files/viewer'
 import { STATUS, backupName, lastVerified, took } from './backups'
 import { bytesFrom, unitsOf } from './limits'
 import { SaveBar, Section } from './Section'
+import { useViewer } from './useViewer'
 import './platform.css'
 
 type View = components['schemas']['BackupView']
@@ -24,6 +25,7 @@ const KEY = ['installation-backup']
 const MIB = 1024 ** 2
 
 export function PlatformBackup() {
+  const { owner } = useViewer()
   const backup = useQuery({
     queryKey: KEY,
     queryFn: () => ok(api.GET('/api/installation/backup')),
@@ -40,10 +42,16 @@ export function PlatformBackup() {
         description="Copies of the database, shared files and every agent’s workspace, kept in a bucket you own."
       >
         <Overview view={backup.data} />
+        {!owner && (
+          <p className="small faint">
+            A backup holds everyone’s conversations and files, so only the
+            installation owner chooses where it goes.
+          </p>
+        )}
         <History backups={backup.data.backups} />
       </Section>
-      <Terms view={backup.data} />
-      <BackupForm key={backup.data.revision} view={backup.data} />
+      <Terms view={backup.data} owner={owner} />
+      {owner && <BackupForm key={backup.data.revision} view={backup.data} />}
       {backup.data.restores.length > 0 && <Restores view={backup.data} />}
     </div>
   )
@@ -92,7 +100,7 @@ function Overview({ view }: { view: View }) {
             ? schedule === 'off'
               ? 'Scheduled backups are off; start one here when you need it.'
               : 'One runs every day. The database, shared files and every agent’s workspace go to the bucket below.'
-            : 'Set a bucket and its access key below to start backing up.'}
+            : 'No bucket and access key are set yet.'}
         </p>
         <Alert>{error}</Alert>
       </div>
@@ -108,7 +116,7 @@ function Overview({ view }: { view: View }) {
   )
 }
 
-function Terms({ view }: { view: View }) {
+function Terms({ view, owner }: { view: View; owner: boolean }) {
   return (
     <Section
       title="Nothing pauses"
@@ -134,7 +142,7 @@ function Terms({ view }: { view: View }) {
           installation’s credential key, which no backup contains. A restore
           refuses to start without that key.
         </p>
-        <CredentialKey view={view} />
+        {owner && <CredentialKey view={view} />}
       </div>
     </Section>
   )
@@ -163,8 +171,8 @@ function CredentialKey({ view }: { view: View }) {
       <p className="small backup__key">
         <KeyRound aria-hidden="true" />
         <span>
-          {view.key.downloaded_by ?? 'An administrator'} downloaded the key on{' '}
-          {at}; it is offered once. To read it again, {elsewhere}.
+          {view.key.downloaded_by ?? 'Someone'} downloaded the key on {at}; it
+          is offered once. To read it again, {elsewhere}.
         </span>
       </p>
     )
@@ -197,7 +205,7 @@ function CredentialKey({ view }: { view: View }) {
         <KeyRound aria-hidden="true" /> Download the credential key
       </button>
       <p className="small faint">
-        Once, for administrators. Otherwise {elsewhere}.
+        Once, for the installation owner. Otherwise {elsewhere}.
       </p>
       <Alert>{error}</Alert>
     </div>

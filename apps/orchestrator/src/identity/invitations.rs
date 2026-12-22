@@ -53,7 +53,8 @@ impl Identity {
             .await
     }
 
-    /// Invites someone as a member, guest or auditor; administrators are promoted afterwards.
+    /// Invites someone as a member, a guest or, by the installation owner, an auditor;
+    /// administrators are promoted afterwards.
     #[tracing::instrument(skip_all, fields(actor = %actor.id, request = %request_id))]
     pub async fn invite_as(
         &self,
@@ -77,6 +78,9 @@ impl Identity {
                 token: None,
                 revision: receipt.revision,
             });
+        }
+        if role.sees_or_runs_all() && !super::members::is_owner(&mut transaction, actor.id).await? {
+            return Err(IdentityError::Forbidden);
         }
         passwords::validate_login(login)?;
         let exists = sqlx::query_scalar!(
@@ -246,6 +250,7 @@ async fn load<'e>(
         WHERE token_hash = $1
             AND expires_at > clock_timestamp()
             AND revoked_by IS NULL
+            AND (role NOT IN ('administrator', 'auditor') OR created_by = (SELECT owner_id FROM installation WHERE singleton))
         "#,
         digest(token),
     )

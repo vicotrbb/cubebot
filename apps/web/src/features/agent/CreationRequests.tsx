@@ -125,7 +125,7 @@ export function Request({
       )
     setError(
       response.status === 403
-        ? `Only someone allowed to create a ${kind} can approve this; for rooms and teams, an administrator.`
+        ? `You may not create this ${kind}. Someone who may, and who can message ${agent.name}, can approve it.`
         : new ApiError(response.status).message,
     )
   }

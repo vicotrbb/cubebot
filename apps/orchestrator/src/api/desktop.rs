@@ -149,7 +149,7 @@ async fn vitals(
         .await
         .is_err()
     {
-        allowed(&api.identity, &actor, agent, Capability::AgentManage).await?;
+        api.identity.operates(&actor, agent.0).await?;
     }
     let reading = desktop.and_then(|Extension(desktop)| desktop.reading(agent));
     Ok(match reading {

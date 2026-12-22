@@ -1,7 +1,7 @@
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { Layers, Maximize2, X } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { can, type AgentSummary, type Session } from '../../api/types'
+import { can, type AgentSummary } from '../../api/types'
 import { useAgents } from '../../app/queries'
 import { Cube } from '../../components/Cube'
 import { useIsPhone } from '../shell/viewport'
@@ -11,14 +11,14 @@ import './desktop.css'
 const PIP_W = 320
 const GAP = 12
 
-export function FloatingPreviews({ session }: { session: Session }) {
+export function FloatingPreviews() {
   const agents = useAgents()
   const location = useLocation()
   const phone = useIsPhone()
   const [dismissed, setDismissed] = useState<Set<string>>(new Set())
   const [front, setFront] = useState<string | null>(null)
   const active = (agents.data ?? []).filter(
-    (agent) => agent.desktop_active && can(agent, 'browser_view', session),
+    (agent) => agent.desktop_active && can(agent, 'browser_view'),
   )
   const live = new Set(active.map((agent) => agent.id))
   const kept = new Set([...dismissed].filter((id) => live.has(id)))

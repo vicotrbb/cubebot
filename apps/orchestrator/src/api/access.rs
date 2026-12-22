@@ -95,7 +95,7 @@ async fn delete_group(
     Ok(no_store(identity.delete_group(&actor, &input).await?))
 }
 
-/// Gives a group's members a role; only the installation owner maps a group to administrators.
+/// Gives a group's members a role; only the installation owner maps a group to administrators or auditors.
 #[utoipa::path(post, path = "/api/identity/groups/role", request_body = GroupRole, responses((status = 200, body = Receipt)))]
 async fn group_role(
     State(identity): State<Identity>,
@@ -190,7 +190,7 @@ async fn events(
     ))
 }
 
-/// The installation audit log, newest first; administrators only.
+/// The installation audit log, newest first; administrators and auditors. Administrators get no private text.
 #[utoipa::path(get, path = "/api/audit", operation_id = "audit_log", params(crate::identity::audit::AuditQuery), responses((status = 200, body = Vec<crate::identity::audit::AuditEntry>)))]
 async fn audit_log(
     State(identity): State<Identity>,

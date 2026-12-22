@@ -52,13 +52,12 @@ export function useResourceAccess(id: string, enabled = true) {
 
 /** The agent's Access tab: anyone who manages it shares it, up to what they hold. */
 export function Access({ agent }: { agent: AgentSummary }) {
-  const administrator = Boolean(useSession().data?.administrator)
   return (
     <Sharing
       target={{ kind: 'agent', id: agent.id }}
       name={agent.name}
       held={agent.capabilities}
-      editable={administrator || agent.capabilities.includes('agent_manage')}
+      editable={agent.capabilities.includes('agent_manage')}
     />
   )
 }
@@ -132,11 +131,7 @@ export function Sharing({
       data={data}
       me={session?.id ?? ''}
       administrator={administrator}
-      choices={
-        editable
-          ? levelsWithin(target, administrator ? null : new Set(held))
-          : []
-      }
+      choices={editable ? levelsWithin(target, new Set(held)) : []}
       transferable={transferable}
     />
   )
@@ -218,7 +213,7 @@ function SharingBody({
         busy={action.busy}
         onAdd={set}
       />
-      {transferable && (administrator || me === data.owner) && (
+      {transferable && me === data.owner && (
         <TransferOwnership
           target={target}
           name={name}
@@ -251,7 +246,7 @@ function Legend() {
   )
 }
 
-/** Administrators and auditors reach everything through their role, so they are not shared with. */
+/** Auditors read everything through their role, so they are not shared with. */
 function holdersOf(
   groups: Group[],
   people: Person[],
@@ -275,7 +270,7 @@ function holdersOf(
       group,
     })),
     ...people
-      .filter((person) => person.role === 'member' || person.role === 'guest')
+      .filter((person) => person.role !== 'auditor')
       .filter((person) => person.id !== owner)
       .map((person) =>
         holder(
@@ -335,7 +330,7 @@ function Overseers({
         <RoleRow
           people={admins}
           icon={<Shield aria-hidden="true" />}
-          what={`${admins.length === 1 ? 'Administrator' : 'Administrators'}: everything, through their role`}
+          what={`${admins.length === 1 ? 'Administrator' : 'Administrators'}: status and cost, and can stop it. Nothing said or kept in it, unless shared above`}
         />
       )}
       {auditors.length > 0 && (

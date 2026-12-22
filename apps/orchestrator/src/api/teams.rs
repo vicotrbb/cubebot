@@ -32,7 +32,7 @@ pub(super) fn router(pool: sqlx::PgPool, identity: Identity) -> Router {
         })
 }
 
-/// Administrators see every team; others the teams whose room they can read.
+/// The teams whose room the caller can read; an auditor reads every one.
 #[utoipa::path(get, path = "/api/teams", responses((status = 200, body = Vec<Team>)))]
 async fn list_teams(
     State(api): State<Api>,
@@ -45,7 +45,7 @@ async fn list_teams(
     ))
 }
 
-/// Administrators only; also creates the team's room. `request_id` makes a retry return the same team.
+/// Whom the member policy lets; also creates the team's room. `request_id` makes a retry return the same team.
 #[utoipa::path(post, path = "/api/teams", request_body = CreateTeam, responses((status = 201, body = Team)))]
 async fn create_team(
     State(api): State<Api>,
@@ -62,7 +62,7 @@ async fn create_team(
     ))
 }
 
-/// Replaces the team's text, place and roster; administrators only.
+/// Replaces the team's text, place and roster; its owner only.
 #[utoipa::path(put, path = "/api/teams/{team}", params(("team" = Uuid, Path)), request_body = UpdateTeam, responses((status = 200, body = Team)))]
 async fn update_team(
     State(api): State<Api>,

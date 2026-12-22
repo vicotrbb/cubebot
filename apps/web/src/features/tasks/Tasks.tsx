@@ -2,10 +2,10 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, ok } from '../../api/client'
-import type { AgentSummary } from '../../api/types'
+import { can, type AgentSummary } from '../../api/types'
 import {
   keys,
-  notRetired,
+  reachable,
   useAgents,
   useSession,
   useTasks,
@@ -40,7 +40,9 @@ export function Tasks() {
   const tasks = useTasks()
   const client = useQueryClient()
   const navigate = useNavigate()
-  const crew = notRetired(agents.data)
+  const crew = reachable(agents.data).filter((agent) =>
+    can(agent, 'conversation_send'),
+  )
   const noAgents = agents.isSuccess && crew.length === 0
   return (
     <div className="tasks">
@@ -77,8 +79,8 @@ export function Tasks() {
           )}
           {noAgents && (
             <Alert>
-              There is no agent you can hand work to yet. An administrator can
-              create one or give you access.
+              There is no agent you can hand work to yet. Create one, or ask
+              someone to share theirs with you.
             </Alert>
           )}
         </div>

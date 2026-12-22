@@ -107,6 +107,10 @@ export function useAgents() {
 export function notRetired(agents: AgentSummary[] = []) {
   return agents.filter((agent) => agent.desired_state !== 'retired')
 }
+/** Agents the viewer uses or reads. An administrator also lists everyone else's, by status and cost only. */
+export function reachable(agents: AgentSummary[] = []) {
+  return notRetired(agents).filter((agent) => agent.capabilities.length > 0)
+}
 export function useAgent(id: string) {
   const list = useAgents()
   return { ...list, agent: list.data?.find((agent) => agent.id === id) }

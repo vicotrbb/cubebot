@@ -229,8 +229,8 @@ async fn listed(tx: &mut Transaction<'_, Postgres>, person: Uuid) -> Result<Valu
         SELECT r.id, r.name, ARRAY(SELECT g.name FROM room_members m JOIN agents g ON g.id=m.agent_id WHERE m.room_id=r.id AND g.desired_state<>'retired' ORDER BY g.name) AS "agents!"
         FROM rooms r
         JOIN human_accounts a ON a.id=$1 AND a.active
-        WHERE NOT r.task AND NOT r.archived AND (a.role='administrator'
-            OR EXISTS(SELECT 1 FROM effective_human_grants g WHERE g.actor_id=a.id AND g.scope_kind='room' AND g.scope_id=r.id AND g.capability='conversation.read'))
+        WHERE NOT r.task AND NOT r.archived
+            AND EXISTS(SELECT 1 FROM effective_human_grants g WHERE g.actor_id=a.id AND g.scope_kind='room' AND g.scope_id=r.id AND g.capability='conversation.read')
         ORDER BY r.name
         "#,
         person,

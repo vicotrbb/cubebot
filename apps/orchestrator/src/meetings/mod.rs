@@ -15,7 +15,7 @@ pub use settings::{MeetingSettings, SaveMeetingSettings};
 use crate::{
     agents::{Avatar, sandbox::Desktop},
     connections::Connections,
-    identity::{Actor, IdentityError, oidc::Config},
+    identity::{Actor, IdentityError, Role, oidc::Config},
     speech::Speech,
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -488,7 +488,7 @@ impl Meetings {
                     PARTITION BY m.ended_at IS NULL ORDER BY m.ended_at DESC
                 ) AS recent
                 FROM meetings m
-                WHERE m.owner_id=$1 OR EXISTS(
+                WHERE m.owner_id=$1 OR $2 OR EXISTS(
                     SELECT 1 FROM meeting_invitations i WHERE i.meeting_id=m.id AND i.account_id=$1
                 )
             )
@@ -510,13 +510,16 @@ impl Meetings {
                 COALESCE(v.starts_at, v.created_at), v.id
             "#,
             actor.id,
+            actor.role == Role::Auditor,
         )
         .fetch_all(&self.pool)
         .await?)
     }
 
+    /// Its owner and those invited; an auditor reads it without the link, which lets people in.
     #[tracing::instrument(skip_all, fields(actor = %actor.id, meeting = %id))]
     pub async fn meeting(&self, actor: &Actor, id: Uuid) -> Result<Meeting, IdentityError> {
+        let auditor = actor.role == Role::Auditor;
         let row = sqlx::query!(
             r#"
             SELECT m.id, m.title, m.description, m.owner_id=$2 AS "owner!",
@@ -529,12 +532,13 @@ impl Meetings {
                 m.summary, (to_jsonb(m.created_at) #>> '{}') AS "created_at!"
             FROM meetings m
             JOIN human_accounts o ON o.id=m.owner_id
-            WHERE m.id=$1 AND (m.owner_id=$2 OR EXISTS(
+            WHERE m.id=$1 AND (m.owner_id=$2 OR $3 OR EXISTS(
                 SELECT 1 FROM meeting_invitations i WHERE i.meeting_id=m.id AND i.account_id=$2
             ))
             "#,
             id,
             actor.id,
+            auditor,
         )
         .fetch_optional(&self.pool)
         .await?
@@ -554,7 +558,7 @@ impl Meetings {
             state: row.state,
             starts_at: row.starts_at,
             ends_at: row.ends_at,
-            link: self.link(row.link_token),
+            link: self.link(row.link_token).filter(|_| !auditor),
             open_join: row.open_join,
             locked: row.locked,
             agent_mode: row.agent_mode,

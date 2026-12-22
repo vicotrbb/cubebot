@@ -75,17 +75,11 @@ function RoomScreen() {
               to="/rooms/$roomId/members"
               params={{ roomId: room.id }}
               className="btn btn--sm"
-              aria-label={
-                editable(room, session.data.administrator)
-                  ? 'Edit members'
-                  : 'Members'
-              }
+              aria-label={editable(room) ? 'Edit members' : 'Members'}
             >
               <Users />
               <span className="agent-head__word">
-                {editable(room, session.data.administrator)
-                  ? 'Edit members'
-                  : 'Members'}
+                {editable(room) ? 'Edit members' : 'Members'}
               </span>
             </Link>
           )}
@@ -119,7 +113,6 @@ function RoomScreen() {
               <RoomMembersPanel
                 room={room}
                 agents={agents.data ?? []}
-                administrator={session.data.administrator}
                 onSaved={(changed) =>
                   client.setQueryData<RoomSummary[]>(keys.rooms, (current) =>
                     current?.map((known) =>
@@ -156,12 +149,10 @@ function DeleteWhenOwned({
 function RoomMembersPanel({
   room,
   agents,
-  administrator,
   onSaved,
 }: {
   room: RoomSummary
   agents: AgentSummary[]
-  administrator: boolean
   onSaved: (room: RoomSummary) => void
 }) {
   const solo = useStanding().data?.solo ?? true
@@ -169,14 +160,9 @@ function RoomMembersPanel({
     <>
       <section className="panel__section">
         <h2>Members</h2>
-        <Members
-          room={room}
-          agents={agents}
-          administrator={administrator}
-          onSaved={onSaved}
-        />
+        <Members room={room} agents={agents} onSaved={onSaved} />
       </section>
-      {!solo && !room.archived && (administrator || room.manage) && (
+      {!solo && !room.archived && room.manage && (
         <Sharing
           target={{ kind: 'room', id: room.id }}
           name={`#${room.name}`}
@@ -192,8 +178,8 @@ function RoomMembersPanel({
 /** The manage level and ownership both carry reading and posting; the server refuses anything more. */
 const ROOM_HELD = ['conversation_read', 'conversation_send', 'room_manage']
 
-function editable(room: RoomSummary, administrator: boolean) {
-  return !room.archived && (administrator || room.manage)
+function editable(room: RoomSummary) {
+  return !room.archived && room.manage
 }
 
 function RoomTitle({ room }: { room: RoomSummary }) {
@@ -217,7 +203,7 @@ function RoomTitle({ room }: { room: RoomSummary }) {
           )}
           <span className="agent-head__members">
             {room.archived
-              ? 'Deleted; administrators can still read it'
+              ? 'Deleted; you can still read it'
               : room.members.map((member) => member.name).join(', ') ||
                 'No agents yet'}
           </span>

@@ -1,9 +1,12 @@
 use crate::support;
 
-use cubebot_orchestrator::identity::{
-    Identity, IdentityError,
-    access::{Capability, GrantRequest, Recipient, Scope},
-    groups::{CreateGroup, GroupId, MembershipChange},
+use cubebot_orchestrator::{
+    agents::{Agents, CreateAgent},
+    identity::{
+        Actor, Identity, IdentityError,
+        access::{Capability, GrantRequest, Recipient, Scope},
+        groups::{CreateGroup, GroupId, MembershipChange},
+    },
 };
 use uuid::Uuid;
 
@@ -55,6 +58,21 @@ fn membership(
     }
 }
 
+/// An agent `owner` made, which they may share.
+async fn agent(pool: &sqlx::PgPool, owner: &Actor) -> Scope {
+    let input = CreateAgent {
+        request_id: Uuid::new_v4(),
+        name: "Shared".into(),
+        instructions: String::new(),
+        avatar: None,
+        voice: None,
+    };
+    let made = Agents::new(pool.clone()).create(owner, &input).await;
+    Scope::Agent {
+        id: made.unwrap().id,
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL; run just integration"]
 async fn team_access_is_scoped_explainable_and_revoked_without_relogin() {
@@ -78,7 +96,7 @@ async fn team_access_is_scoped_explainable_and_revoked_without_relogin() {
         .change_membership(&admin, &membership(team_id, member.id, team.revision, true))
         .await
         .unwrap();
-    let scope = Scope::Agent { id: Uuid::new_v4() };
+    let scope = agent(&pool, &admin).await;
     let grant = identity
         .grant(
             &admin,
@@ -126,13 +144,8 @@ async fn team_access_is_scoped_explainable_and_revoked_without_relogin() {
             .unwrap()
             .allowed
     );
-    assert!(
-        identity
-            .explain_access(&admin, scope, Capability::MemoryRead)
-            .await
-            .unwrap()
-            .administrator
-    );
+    let own = identity.explain_access(&admin, scope, Capability::MemoryRead);
+    assert!(own.await.unwrap().owner);
     let retained: i64 = sqlx::query_scalar!(
         r#"
         SELECT count(*) AS "count!"
@@ -209,9 +222,10 @@ async fn team_commands_replay_after_reconnect_and_reject_changed_input_or_stale_
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL; run just integration"]
 async fn manager_permissions_never_confer_administration_or_content_and_suspension_wins() {
-    let identity = Identity::new(support::database().await);
+    let pool = support::database().await;
+    let identity = Identity::new(pool.clone());
     let (admin, member) = people(&identity).await;
-    let scope = Scope::Agent { id: Uuid::new_v4() };
+    let scope = agent(&pool, &admin).await;
     let command = GrantRequest {
         request_id: Uuid::new_v4(),
         recipient: Recipient::User { id: member.id },
@@ -233,8 +247,14 @@ async fn manager_permissions_never_confer_administration_or_content_and_suspensi
             .unwrap()
             .allowed
     );
+    // Whoever manages it shares it, but nothing they do not hold.
+    let read = GrantRequest {
+        request_id: Uuid::new_v4(),
+        capability: Capability::MemoryRead,
+        ..command
+    };
     assert!(matches!(
-        identity.grant(&member, &command).await,
+        identity.grant(&member, &read).await,
         Err(IdentityError::Forbidden)
     ));
     identity
@@ -275,7 +295,7 @@ async fn revoking_a_direct_grant_preserves_team_access_until_team_deletion() {
         .change_membership(&admin, &membership(GroupId(team.id), member.id, 1, true))
         .await
         .unwrap();
-    let scope = Scope::Agent { id: Uuid::new_v4() };
+    let scope = agent(&pool, &admin).await;
     let direct = identity
         .grant(
             &admin,

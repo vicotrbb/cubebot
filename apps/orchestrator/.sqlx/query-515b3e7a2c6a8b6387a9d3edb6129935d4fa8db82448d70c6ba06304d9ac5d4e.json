@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT a.name, string_agg(DISTINCT r.name,', ' ORDER BY r.name) AS \"rooms!\"\n        FROM room_members m\n        JOIN room_members n ON n.room_id=m.room_id AND n.agent_id<>m.agent_id\n        JOIN agents a ON a.id=n.agent_id AND a.desired_state<>'retired'\n        JOIN rooms r ON r.id=m.room_id AND NOT r.task AND NOT r.archived\n        WHERE m.agent_id=$1 AND sits_in_room(m.agent_id, r.id) AND sits_in_room(n.agent_id, r.id)\n        GROUP BY a.name\n        ORDER BY a.name\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "rooms!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "515b3e7a2c6a8b6387a9d3edb6129935d4fa8db82448d70c6ba06304d9ac5d4e"
+}

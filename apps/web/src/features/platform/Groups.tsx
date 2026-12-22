@@ -71,7 +71,8 @@ export function GroupRole({
   writer: boolean
   action: Action
 }) {
-  const locked = !owner && group.role === 'administrator'
+  const locked =
+    !owner && (group.role === 'administrator' || group.role === 'auditor')
   return (
     <section className="access__section">
       <h3>Role</h3>
@@ -104,7 +105,7 @@ export function GroupRole({
           ? 'Everyone in it has this role, which nobody can change by hand while they are in the group. In several groups, the strongest role wins.'
           : 'Members keep their own roles. Give the group a role to set everyone’s at once.'}
         {locked &&
-          ' Only the installation owner changes an administrator group.'}
+          ' Only the installation owner changes a group that makes administrators or auditors.'}
       </p>
     </section>
   )

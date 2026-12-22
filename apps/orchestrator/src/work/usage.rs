@@ -92,9 +92,11 @@ impl Work {
         agent: AgentId,
     ) -> Result<AgentUsage, IdentityError> {
         let mut tx = self.pool.begin().await?;
-        let canonical = access::conversation(&mut tx, actor, agent.0, "conversation.read").await?;
-        if canonical != agent {
-            return Err(IdentityError::NotFound);
+        if authorize_operate(&mut tx, actor, agent).await.is_err() {
+            let read = access::conversation(&mut tx, actor, agent.0, "conversation.read").await?;
+            if read != agent {
+                return Err(IdentityError::NotFound);
+            }
         }
         let usage = read(&mut tx, agent).await?;
         tx.commit().await?;
@@ -114,7 +116,7 @@ impl Work {
         }
         let mut tx = self.pool.begin().await?;
         access::lock_actor(&mut tx, actor).await?;
-        authorize_manage(&mut tx, actor, agent).await?;
+        authorize_operate(&mut tx, actor, agent).await?;
         sqlx::query!(
             "
             UPDATE agents
@@ -143,7 +145,8 @@ impl Work {
     }
 }
 
-async fn authorize_manage(
+/// Administrators see what every agent spends and cap it.
+async fn authorize_operate(
     tx: &mut Transaction<'_, Postgres>,
     actor: &Actor,
     agent: AgentId,
@@ -155,7 +158,7 @@ async fn authorize_manage(
             FROM agents g
             JOIN human_accounts a ON a.id=$1 AND a.active
             WHERE g.id=$2
-                AND (a.role='administrator' OR EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id=a.id AND p.scope_kind='agent' AND p.scope_id=g.id AND p.capability='agent.manage'))
+                AND may_operate(a.id, g.id)
         ) AS "allowed!"
         "#,
         actor.id,

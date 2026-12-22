@@ -91,7 +91,7 @@ async fn pending(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> Result<Optio
     };
     let (id, room, name, message) = (row.id, row.room_id, row.name, row.message);
     let sender = row.actor_id;
-    let members = rooms::members(tx, room).await?;
+    let members = rooms::answering(tx, room).await?;
     let described = sqlx::query!(
         r#"
         SELECT a.id, a.name, left(a.instructions,300) AS "about!"
@@ -352,7 +352,7 @@ async fn assign(
     room: Uuid,
     agent: Uuid,
 ) -> Result<(&'static str, Option<String>), Error> {
-    let current = rooms::members(tx, room).await?;
+    let current = rooms::answering(tx, room).await?;
     if !current.iter().any(|member| member.id == agent) {
         return attempt(tx, id, room, "coordinator_chose_no_member").await;
     }
@@ -382,7 +382,7 @@ async fn attempt(
     if attempts < ATTEMPTS {
         return Ok(("routing", Some(code.into())));
     }
-    let Some(first) = rooms::members(tx, room).await?.into_iter().next() else {
+    let Some(first) = rooms::answering(tx, room).await?.into_iter().next() else {
         return Ok(("failed", Some(code.into())));
     };
     tracing::warn!(

@@ -29,6 +29,13 @@ pub struct OwnedResource {
     pub personal: bool,
     /// A connection's connector, such as `google`; an MCP server's transport; a vault item's kind.
     pub sort: Option<String>,
+    /// An agent's `running` or `stopped`; whether a room's or team's agents are `working` or `idle`.
+    pub status: Option<String>,
+    /// What stopping an agent or closing a team must name.
+    pub revision: Option<i64>,
+    /// An agent's use this calendar month, or what answering in a room or a team's room took.
+    pub month_tokens: Option<i64>,
+    pub month_cost_usd: Option<f64>,
     /// The agents something personal was given to.
     #[schema(value_type = Vec<GivenTo>)]
     pub agents: sqlx::types::Json<Vec<GivenTo>>,
@@ -54,27 +61,39 @@ impl Identity {
             OwnedResource,
             r#"
             WITH owned AS (
-                SELECT 'agent' AS kind, id, name, created_by AS owner, false AS personal, NULL AS sort, NULL::jsonb AS access
+                SELECT 'agent' AS kind, id, name, created_by AS owner, false AS personal, NULL AS sort, NULL::jsonb AS access, desired_state AS status, revision, NULL::uuid AS room
                 FROM agents WHERE desired_state <> 'retired'
                 UNION ALL
-                SELECT 'room', r.id, r.name, r.created_by, false, NULL, NULL
+                SELECT 'room', r.id, r.name, r.created_by, false, NULL, NULL, NULL, NULL, r.id
                 FROM rooms r
                 WHERE NOT r.task AND NOT r.archived AND NOT EXISTS(SELECT 1 FROM teams t WHERE t.room_id = r.id)
                 UNION ALL
-                SELECT 'team', id, name, created_by, false, NULL, NULL FROM teams WHERE deleted_at IS NULL
+                SELECT 'team', id, name, created_by, false, NULL, NULL, NULL, revision, room_id FROM teams WHERE deleted_at IS NULL
                 UNION ALL
-                SELECT 'connection', id, slug, created_by, personal, connector, access FROM connections
+                SELECT 'connection', id, slug, created_by, personal, connector, access, NULL, NULL, NULL FROM connections
                 UNION ALL
-                SELECT 'mcp_server', id, name, created_by, personal, transport, access FROM mcp_servers
+                SELECT 'mcp_server', id, name, created_by, personal, transport, access, NULL, NULL, NULL FROM mcp_servers
                 UNION ALL
-                SELECT 'vault_item', id, name, created_by, personal, kind, access FROM vault_items WHERE agent_id IS NULL
+                SELECT 'vault_item', id, name, created_by, personal, kind, access, NULL, NULL, NULL FROM vault_items WHERE agent_id IS NULL
             )
             SELECT o.kind AS "kind!", o.id AS "id!", o.name AS "name!", o.owner AS "owner!",
                    h.login AS "owner_login!", h.active AS "owner_active!", o.personal AS "personal!", o.sort,
+                   COALESCE(o.status, CASE WHEN o.room IS NOT NULL THEN CASE WHEN EXISTS(
+                       SELECT 1 FROM room_messages m JOIN chat_turns t ON t.room_message_id = m.id
+                       WHERE m.room_id = o.room AND t.status IN ('queued', 'running', 'delegated', 'waiting')
+                   ) THEN 'working' ELSE 'idle' END END) AS status,
+                   o.revision, spent.tokens AS month_tokens, spent.cost AS month_cost_usd,
                    (SELECT count(*) FROM access_grants g WHERE g.scope_id = o.id AND g.revoked_at IS NULL) AS "shares!",
                    (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name) ORDER BY g.name, g.id), '[]')
                        FROM agents g WHERE o.personal AND o.access->'agents' @> jsonb_build_array(g.id)) AS "agents!: _"
             FROM owned o JOIN human_accounts h ON h.id = o.owner
+            LEFT JOIN LATERAL (
+                SELECT COALESCE(sum(u.input_tokens + u.output_tokens), 0)::int8 AS tokens, sum(u.cost_usd) AS cost
+                FROM usage_events u
+                WHERE u.created_at >= date_trunc('month', clock_timestamp(), 'UTC')
+                  AND CASE WHEN o.kind = 'agent' THEN u.agent_id = o.id
+                      ELSE u.turn_id IN (SELECT t.id FROM room_messages m JOIN chat_turns t ON t.room_message_id = m.id WHERE m.room_id = o.room) END
+            ) spent ON o.kind IN ('agent', 'room', 'team')
             ORDER BY h.active, o.kind, lower(o.name)
             "#,
         )

@@ -43,6 +43,10 @@
   flex: 1;
   min-height: 0;
 }
+.agent-split > .empty {
+  flex: 1;
+  align-content: center;
+}
 .agent-split > .conversation {
   flex: 1;
   min-width: 0;
@@ -169,6 +173,7 @@
     white-space: nowrap;
   }
   .agent-screen[data-panel='true'] .conversation,
+  .agent-screen[data-panel='true'] .agent-split > .empty,
   .agent-screen[data-panel='true'] .login-handoff {
     display: none;
   }

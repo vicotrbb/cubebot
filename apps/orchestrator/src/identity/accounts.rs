@@ -152,7 +152,7 @@ impl Identity {
             .await
     }
 
-    /// Only the installation owner creates administrators.
+    /// Only the installation owner creates administrators and auditors.
     #[tracing::instrument(skip_all, fields(actor = %actor.id, request = %request_id))]
     pub async fn create_account_as(
         &self,
@@ -162,7 +162,6 @@ impl Identity {
         role: Role,
         request_id: Uuid,
     ) -> Result<Uuid, IdentityError> {
-        let administrator = role == Role::Administrator;
         let command = Command::new(
             actor,
             "account.create",
@@ -186,7 +185,7 @@ impl Identity {
                 .replay_account(actor, request_id, password, receipt)
                 .await;
         }
-        if administrator && !members::is_owner(&mut transaction, actor.id).await? {
+        if role.sees_or_runs_all() && !members::is_owner(&mut transaction, actor.id).await? {
             return Err(IdentityError::Forbidden);
         }
         let id = insert_account(&mut transaction, login, &verifier, role.as_str()).await?;

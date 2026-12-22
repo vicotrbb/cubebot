@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND btrim(regexp_replace(query, '\\s+', ' ', 'g')) LIKE '%FROM agents WHERE id = $1 FOR UPDATE%') AS \"value!\"\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0cf3cc0f768f591db63f362b78510c6077248ddeab4fd8c0570564ee29f4764f"
+}

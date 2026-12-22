@@ -857,8 +857,12 @@ impl Connections {
         })
     }
 
-    /// Recent events and the routines they start.
-    pub async fn connection_activity(&self, id: Uuid) -> Result<ConnectionActivity, IdentityError> {
+    /// Recent events and the routines they start, on agents the caller may read.
+    pub async fn connection_activity(
+        &self,
+        id: Uuid,
+        viewer: Uuid,
+    ) -> Result<ConnectionActivity, IdentityError> {
         let events = sqlx::query_as!(
             ConnectionEvent,
             r#"
@@ -878,9 +882,12 @@ impl Connections {
             SELECT r.id, r.name, r.agent_id AS agent, a.name AS agent_name, r.trigger_event AS "event!", r.enabled
             FROM routines r JOIN agents a ON a.id = r.agent_id
             WHERE r.trigger_connection = $1
+              AND EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id = $2 AND p.scope_kind = 'conversation'
+                AND p.scope_id = r.agent_id AND p.capability = 'conversation.read')
             ORDER BY a.name, r.name
             "#,
             id,
+            viewer,
         )
         .fetch_all(&self.pool)
         .await?;

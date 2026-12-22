@@ -122,7 +122,17 @@ impl Identity {
                 l.actor_id AS actor, h.login AS "actor_name?", l.agent_id AS agent,
                 a.name AS "agent_name?", l.resource_id AS resource,
                 COALESCE(ra.name, rh.login, rt.name, rg.name, rr.name, rv.name, rm.name) AS resource_name,
-                l.detail
+                -- Entries from before 0.9 hold the instructions an agent was given. An administrator
+                -- reads what was done, not a meeting's title, the reason somebody wrote or where an agent logs in.
+                CASE
+                    WHEN NOT $4 THEN l.detail - 'instructions'
+                    WHEN l.kind LIKE 'meeting.%' THEN l.detail - 'name'
+                    -- An agent's own logins and cards, and where it asks a person to log in.
+                    WHEN l.kind LIKE 'login.%' OR l.kind LIKE 'desktop.%'
+                        OR (l.kind LIKE 'vault.%' AND (rv.id IS NULL OR rv.agent_id IS NOT NULL))
+                        THEN l.detail - ARRAY['site', 'login', 'username', 'page', 'domain', 'amount', 'reason']
+                    ELSE l.detail - ARRAY['instructions', 'reason']
+                END AS "detail!"
             FROM audit_log l
             LEFT JOIN human_accounts h ON h.id = l.actor_id
             LEFT JOIN agents a ON a.id = l.agent_id
@@ -141,6 +151,7 @@ impl Identity {
             query.before,
             &areas,
             PAGE,
+            actor.role != super::Role::Auditor,
         )
         .fetch_all(&self.pool)
         .await?)

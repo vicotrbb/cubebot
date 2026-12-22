@@ -147,7 +147,7 @@
     "/api/agents/{agent}/budget": {
       "put": {
         "tags": [],
-        "summary": "Needs `agent.manage`. Room to spend requeues the work the old limit paused.",
+        "summary": "Needs `agent.manage`, or to be an administrator. Room to spend requeues the work the old limit paused.",
         "operationId": "set_agent_budget",
         "parameters": [
           {
@@ -1015,7 +1015,7 @@
     "/api/agents/{agent}/usage": {
       "get": {
         "tags": [],
-        "summary": "Needs `conversation.read` on the agent.",
+        "summary": "Needs `conversation.read` on the agent, or to be an administrator.",
         "operationId": "agent_usage",
         "parameters": [
           {
@@ -1379,7 +1379,7 @@
     "/api/agents/{id}/connections": {
       "get": {
         "tags": [],
-        "summary": "The shared connections and the caller's own with whether this agent may use each, and the names\nof other people's it was given; needs `agent.manage` on the agent.",
+        "summary": "The shared connections and the caller's own with whether this agent may use each, and the names\nof other people's it was given; for those who manage the agent, and\nadministrators.",
         "operationId": "agent_connections",
         "parameters": [
           {
@@ -1727,7 +1727,7 @@
     "/api/agents/{id}/mcp-servers": {
       "get": {
         "tags": [],
-        "summary": "The shared servers and the caller's own with whether this agent may use each, and the names of\nother people's it was given; needs `agent.manage` on the agent.",
+        "summary": "The shared servers and the caller's own with whether this agent may use each, and the names of\nother people's it was given; for those who manage the agent, and\nadministrators.",
         "operationId": "agent_mcp_servers",
         "parameters": [
           {
@@ -2327,7 +2327,7 @@
     "/api/audit": {
       "get": {
         "tags": [],
-        "summary": "The installation audit log, newest first; administrators only.",
+        "summary": "The installation audit log, newest first; administrators and auditors. Administrators get no private text.",
         "operationId": "audit_log",
         "parameters": [
           {
@@ -4301,7 +4301,7 @@
     "/api/identity/groups/role": {
       "post": {
         "tags": [],
-        "summary": "Gives a group's members a role; only the installation owner maps a group to administrators.",
+        "summary": "Gives a group's members a role; only the installation owner maps a group to administrators or auditors.",
         "operationId": "group_role",
         "requestBody": {
           "content": {
@@ -5400,7 +5400,7 @@
       },
       "put": {
         "tags": [],
-        "summary": "Administrators only. Values the deployment sets are kept whatever is sent. 409 when\n`revision` is not the current one.",
+        "summary": "The installation owner only: a backup holds everything. Values the deployment sets are kept whatever is sent. 409 when\n`revision` is not the current one.",
         "operationId": "save_backup",
         "requestBody": {
           "content": {
@@ -5435,7 +5435,7 @@
     "/api/installation/backup/key": {
       "post": {
         "tags": [],
-        "summary": "Administrators only, once per installation: the credential key, base64 encoded, as\n`cubebot key` prints it. 409 once it was downloaded; 404 without a key.",
+        "summary": "The installation owner only, once per installation: the credential key, base64 encoded, as\n`cubebot key` prints it. 409 once it was downloaded; 404 without a key.",
         "operationId": "download_key",
         "responses": {
           "200": {
@@ -7308,7 +7308,7 @@
       },
       "post": {
         "tags": [],
-        "summary": "Administrators create rooms; `request_id` makes a retry return the same room.",
+        "summary": "Whom the member policy lets; `request_id` makes a retry return the same room.",
         "operationId": "create_room",
         "requestBody": {
           "content": {
@@ -7420,7 +7420,7 @@
     "/api/rooms/{room}/members": {
       "put": {
         "tags": [],
-        "summary": "Replaces the member set; administrators and `room.manage` holders only.",
+        "summary": "Replaces the member set; `room.manage` holders only.",
         "operationId": "set_members",
         "parameters": [
           {
@@ -7786,7 +7786,7 @@
     "/api/tasks": {
       "get": {
         "tags": [],
-        "summary": "The caller's tasks, or every task for an administrator, most recently active first.",
+        "summary": "The caller's tasks, or every task for an auditor, most recently active first.",
         "operationId": "list_tasks",
         "responses": {
           "200": {
@@ -7940,7 +7940,7 @@
     "/api/teams": {
       "get": {
         "tags": [],
-        "summary": "Administrators see every team; others the teams whose room they can read.",
+        "summary": "The teams whose room the caller can read; an auditor reads every one.",
         "operationId": "list_teams",
         "responses": {
           "200": {
@@ -7960,7 +7960,7 @@
       },
       "post": {
         "tags": [],
-        "summary": "Administrators only; also creates the team's room. `request_id` makes a retry return the same team.",
+        "summary": "Whom the member policy lets; also creates the team's room. `request_id` makes a retry return the same team.",
         "operationId": "create_team",
         "requestBody": {
           "content": {
@@ -7989,7 +7989,7 @@
     "/api/teams/{team}": {
       "put": {
         "tags": [],
-        "summary": "Replaces the team's text, place and roster; administrators only.",
+        "summary": "Replaces the team's text, place and roster; its owner only.",
         "operationId": "update_team",
         "parameters": [
           {
@@ -8218,7 +8218,7 @@
     "/api/watchdog": {
       "get": {
         "tags": [],
-        "summary": "Open and recently dismissed findings, mutes and posture checks; administrators only.",
+        "summary": "Open and recently dismissed findings, mutes and posture checks; administrators and auditors.",
         "operationId": "watchdog",
         "responses": {
           "200": {
@@ -8390,11 +8390,8 @@
       },
       "AccessExplanation": {
         "type": "object",
-        "required": ["allowed", "administrator", "owner", "auditor", "grants"],
+        "required": ["allowed", "owner", "auditor", "grants"],
         "properties": {
-          "administrator": {
-            "type": "boolean"
-          },
           "allowed": {
             "type": "boolean"
           },
@@ -8579,9 +8576,14 @@
             "type": "string",
             "description": "RFC 3339."
           },
+          "card": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The card payment an `approval_pending` item asks the caller to approve or decline."
+          },
           "kind": {
             "type": "string",
-            "description": "`watchdog`, `approval_pending`, `attention`, `login_pending`, `turn_waiting`, `turn_failed`,\n`invitation_pending`, `connection_paused`, `dream_published_skill`, `agent_published_skill`,\n`recording_ready` or `recording_failed`."
+            "description": "`watchdog`, `approval_pending`, `attention`, `login_pending`, `turn_waiting`, `turn_failed`,\n`invitation_pending`, `connection_paused`, `dream_published_skill`, `agent_published_skill`,\n`sign_in_reset`, `recording_ready` or `recording_failed`."
           },
           "meeting": {
             "type": ["string", "null"],
@@ -8611,7 +8613,7 @@
       },
       "Agent": {
         "type": "object",
-        "description": "What the caller may know about an agent: everyone holding any capability on it sees it,\nwith their own capabilities; administrators see every agent with every capability.",
+        "description": "What the caller may know about an agent: everyone holding any capability on it sees it,\nwith their own capabilities, and administrators see every agent, without capabilities on others'.",
         "required": [
           "id",
           "name",
@@ -8629,6 +8631,7 @@
           "activity",
           "capabilities",
           "manages",
+          "operates",
           "avatar",
           "desktop_active",
           "pending_login",
@@ -8691,7 +8694,7 @@
           },
           "instructions": {
             "type": ["string", "null"],
-            "description": "`None` without `agent_manage`."
+            "description": "`None` without `agent_manage`; auditors read them too."
           },
           "instructions_revision": {
             "type": "integer",
@@ -8712,6 +8715,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "operates": {
+            "type": "boolean",
+            "description": "The caller sees its status, usage and cost, and starts, stops or retires it: they manage it\nor are an administrator, who otherwise sees nothing it says or keeps."
           },
           "pending_creations": {
             "type": "integer",
@@ -13501,6 +13508,15 @@
             "type": "string",
             "description": "`agent`, `room`, `team`, `connection`, `mcp_server` or `vault_item`."
           },
+          "month_cost_usd": {
+            "type": ["number", "null"],
+            "format": "double"
+          },
+          "month_tokens": {
+            "type": ["integer", "null"],
+            "format": "int64",
+            "description": "An agent's use this calendar month, or what answering in a room or a team's room took."
+          },
           "name": {
             "type": "string"
           },
@@ -13519,6 +13535,11 @@
             "type": "boolean",
             "description": "One person's own connection, MCP server or vault item, not one shared with everyone."
           },
+          "revision": {
+            "type": ["integer", "null"],
+            "format": "int64",
+            "description": "What stopping an agent or closing a team must name."
+          },
           "shares": {
             "type": "integer",
             "format": "int64",
@@ -13527,6 +13548,10 @@
           "sort": {
             "type": ["string", "null"],
             "description": "A connection's connector, such as `google`; an MCP server's transport; a vault item's kind."
+          },
+          "status": {
+            "type": ["string", "null"],
+            "description": "An agent's `running` or `stopped`; whether a room's or team's agents are `working` or `idle`."
           }
         }
       },

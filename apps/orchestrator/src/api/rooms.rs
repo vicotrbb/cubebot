@@ -71,7 +71,7 @@ async fn list_rooms(
     ))
 }
 
-/// Administrators create rooms; `request_id` makes a retry return the same room.
+/// Whom the member policy lets; `request_id` makes a retry return the same room.
 #[utoipa::path(post, path = "/api/rooms", request_body = CreateRoom, responses((status = 201, body = crate::work::Room)))]
 async fn create_room(
     State(api): State<Api>,
@@ -107,7 +107,7 @@ async fn delete_room(
     Ok(([("cache-control", "no-store")], Json(room)))
 }
 
-/// Replaces the member set; administrators and `room.manage` holders only.
+/// Replaces the member set; `room.manage` holders only.
 #[utoipa::path(put, path = "/api/rooms/{room}/members", params(("room" = Uuid, Path)), request_body = RoomMembers, responses((status = 200, body = crate::work::Room)))]
 async fn set_members(
     State(api): State<Api>,

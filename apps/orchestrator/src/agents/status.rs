@@ -76,17 +76,7 @@ impl Agents {
             LEFT JOIN agent_runtime_drains d ON d.attempt_id = p.id
             LEFT JOIN runtime_session_access s ON s.attempt_id = p.id
             WHERE g.id = $2
-              AND (
-                a.role = 'administrator'
-                OR EXISTS(
-                    SELECT 1
-                    FROM effective_human_grants e
-                    WHERE e.actor_id = a.id
-                      AND e.scope_kind = 'agent'
-                      AND e.scope_id = g.id
-                      AND e.capability = 'agent.manage'
-                )
-              )
+              AND (a.role = 'auditor' OR may_operate(a.id, g.id))
             "#,
             actor.id,
             id.0,

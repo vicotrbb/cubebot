@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ok, type RoomMessage } from '../../api/client'
 import type { AgentSummary, RoomSummary, Session } from '../../api/types'
 import { recall, remember } from '../../app/opened'
-import { markRead, useAgents } from '../../app/queries'
+import { markRead, reachable, useAgents } from '../../app/queries'
 import { followHistory } from '../../app/stream'
 import { Cube } from '../../components/Cube'
 import { PersonAvatar } from '../../components/PersonAvatar'
@@ -117,7 +117,7 @@ export function RoomView({
   const agents = useAgents()
   const agentOf = (id: string) => agents.data?.find((agent) => agent.id === id)
   const mentionables: Mentionable[] = [
-    ...(mentionable ?? agents.data ?? []).map((member) => ({
+    ...(mentionable ?? reachable(agents.data)).map((member) => ({
       id: member.id,
       name: member.name,
       avatar: agentOf(member.id)?.avatar ?? null,
@@ -261,8 +261,7 @@ export function RoomView({
         <Alert>{readError}</Alert>
         {closed ? (
           <p className="room__closed small faint">
-            This room was deleted. Its history stays for administrators; nobody
-            can write here.
+            This room was deleted. Its history stays; nobody can write here.
           </p>
         ) : (
           <Composer

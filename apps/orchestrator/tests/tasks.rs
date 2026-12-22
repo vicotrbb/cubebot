@@ -514,7 +514,12 @@ async fn tasks_belong_to_their_person_and_reach_only_agents_they_may_use() {
     let task = work.create_task(owner, &request("Do it")).await.unwrap();
 
     assert_eq!(work.tasks(owner).await.unwrap().len(), 1);
-    assert_eq!(work.tasks(&admin).await.unwrap().len(), 1);
+    // Neither an administrator nor anyone else reads somebody's task.
+    assert!(work.tasks(&admin).await.unwrap().is_empty());
+    assert!(matches!(
+        work.task(&admin, task.id).await,
+        Err(IdentityError::NotFound)
+    ));
     assert!(work.tasks(other).await.unwrap().is_empty());
     assert!(matches!(
         work.task(other, task.id).await,
@@ -534,8 +539,13 @@ async fn tasks_belong_to_their_person_and_reach_only_agents_they_may_use() {
         .fetch_one(&f.pool)
         .await
         .unwrap();
+    let go = message(&format!("@{name} go"));
+    assert!(matches!(
+        work.post_room_message(&admin, task.room_id, &go).await,
+        Err(IdentityError::NotFound)
+    ));
     let posted = work
-        .post_room_message(&admin, task.room_id, &message(&format!("@{name} go")))
+        .post_room_message(owner, task.room_id, &go)
         .await
         .unwrap();
     let delivered = posted.deliveries[0].turn;

@@ -185,7 +185,7 @@ Visibility contract:
 - Results also show skills created or revised, supporting sources, revision changes, installation outcomes and any validation actually performed. Saved revisions and active installations remain distinguishable.
 - Past results remain inspectable while the agent sleeps. Result retention and pagination remain to be specified.
 
-Reports expose outcomes and evidence, not hidden model reasoning. They follow existing content-access rules: administrators have full access under [Administrator content access](identity.md#administrator-content-access), while ordinary users need the relevant grants. Status visibility must not accidentally disclose protected memory content through previews or summaries.
+Reports expose outcomes and evidence, not hidden model reasoning. They follow existing content-access rules: auditors read them all, and everyone else, administrators included, needs the relevant grants ([Administrator content access](identity.md#administrator-content-access)). Status visibility must not accidentally disclose protected memory content through previews or summaries.
 
 Ownership: the agent owns idle eligibility and yielding; the orchestrator refuses a run while work is queued, running or waiting. The memory commit contract owns memory changes, provenance and conflict checks. The skills module owns skill revisions and installation outcomes. Run records associate committed changes with the originating dreaming run. The console reads these records through the orchestrator.
 
@@ -213,7 +213,7 @@ Usage: a dreaming report reveals that an agent inferred the wrong project deadli
 
 Direct edits are authenticated domain operations through the orchestrator. They can complete while the agent sleeps. They record the human actor and become authoritative when the operation commits. Conversational changes retain the requesting user and source-message provenance and follow the agent's successful-turn commit rules ([Agent execution lanes](agents.md#agent-execution-lanes)). A proposed correction must not be presented as persisted before its commit succeeds.
 
-Reading memory and editing memory are distinct permissions. Administrator read access ([Administrator content access](identity.md#administrator-content-access)) does not itself settle mutation rights. Conversational tools must not turn an unauthorized request into an authorized human correction. Ordinary agent learning remains governed by its own grants and memory policy.
+Reading memory and editing memory are distinct permissions. An auditor's read access ([Administrator content access](identity.md#administrator-content-access)) gives neither correction nor deletion. Conversational tools must not turn an unauthorized request into an authorized human correction. Ordinary agent learning remains governed by its own grants and memory policy.
 
 Ownership: the memory commit contract owns mutation validation, revision checks, provenance and suppression rules for both routes. The console and conversational tools are callers of that interface. No separate editable copy of memory is introduced. A stale edit or background candidate must not silently overwrite a newer committed revision.
 
@@ -325,7 +325,7 @@ Ownership: the skills module owns shared catalog entries, immutable revisions an
 
 Reusable packages must be written with their shared audience in mind. An agent's private task history does not become generally readable merely because it produced a skill. Generated instructions should extract procedures without embedding credentials, private transcripts or unnecessary source-specific data. Internal provenance can link to protected source records, whose original access checks still apply. Discovering a package cannot authorize following a protected source link. Automated checks cannot guarantee that generated content contains no sensitive information, so sharing and provenance must stay inspectable.
 
-Human members can read shared packages and contribute revisions. These capabilities do not grant unrestricted library administration or access to protected underlying histories. Administrators keep their existing content-access rights.
+Human members can read shared packages and contribute revisions. These capabilities do not grant unrestricted library administration or access to protected underlying histories. Being an administrator opens no underlying history.
 
 Skill registration and dream results must make shared-library publication visible, including identity and revision. Publication does not prove that other agents adopted the skill. A failed registration must not appear discoverable, and a successful registration followed by failed local installation must remain a distinct recoverable outcome.
 

@@ -286,7 +286,7 @@ impl Work {
                     LEFT JOIN room_messages m ON m.id=t.room_message_id
                     LEFT JOIN tasks k ON k.room_id=m.room_id
                     WHERE x.turn_id=$2 AND x.file_id=f.id
-                        AND (a.role='administrator'
+                        AND (a.role='auditor'
                             OR k.created_by=a.id
                             OR k.id IS NULL AND EXISTS(
                             SELECT 1 FROM effective_human_grants g
@@ -301,7 +301,7 @@ impl Work {
                     JOIN room_messages m ON m.id=x.room_message_id
                     LEFT JOIN tasks k ON k.room_id=m.room_id
                     WHERE x.room_message_id=$2 AND x.file_id=f.id
-                        AND (a.role='administrator'
+                        AND (a.role='auditor'
                             OR k.created_by=a.id
                             OR k.id IS NULL AND EXISTS(
                             SELECT 1 FROM effective_human_grants g
@@ -335,7 +335,7 @@ impl Work {
         let mut tx = self.pool.begin().await?;
         let canonical =
             super::access::conversation(&mut tx, actor, conversation, "conversation.send").await?;
-        super::tasks::guard(&mut tx, actor, turn).await?;
+        super::tasks::guard(&mut tx, actor, turn, "conversation.send").await?;
         super::collaboration::cancel_subtree(&mut tx, canonical, turn).await?;
         tx.commit().await?;
         Ok(())

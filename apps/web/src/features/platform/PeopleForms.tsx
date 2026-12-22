@@ -5,8 +5,6 @@ import { CopyButton, Field } from '../../components/primitives'
 import type { Action } from './People'
 import { roleLabel, ROLES, rolesFor } from './roles'
 
-const INVITED = ROLES.filter((role) => role.id !== 'administrator')
-
 export function Invitations({
   writer,
   action,
@@ -125,7 +123,7 @@ export function NewPeople({
           <input name="login" required maxLength={64} autoCapitalize="none" />
         </Field>
         <RoleSelect
-          roles={INVITED}
+          roles={rolesFor(owner).filter((role) => role.id !== 'administrator')}
           hint="Make them an administrator once they join"
         />
         <div className="actions">
@@ -184,7 +182,9 @@ export function NewPeople({
         </Field>
         <RoleSelect
           roles={rolesFor(owner)}
-          {...(owner ? {} : { hint: 'Only the owner creates administrators' })}
+          {...(owner
+            ? {}
+            : { hint: 'Only the owner creates administrators and auditors' })}
         />
         <div className="actions">
           <button className="btn btn--sm" disabled={action.busy}>

@@ -148,7 +148,7 @@ async fn member(
             FROM room_members m
             JOIN rooms r ON r.id=m.room_id AND NOT r.archived
             JOIN agents a ON a.id=m.agent_id AND a.desired_state<>'retired'
-            WHERE m.room_id=$1 AND lower(a.name)=lower($2)
+            WHERE m.room_id=$1 AND lower(a.name)=lower($2) AND sits_in_room(a.id, r.id)
             ",
             run.room,
             name,
@@ -308,7 +308,15 @@ pub(super) async fn led(
     if row.task {
         return Ok(None);
     }
-    let members = rooms::members(tx, room).await?;
+    let members = rooms::answering(tx, room).await?;
+    let mentioned: Vec<Uuid> = mentioned
+        .iter()
+        .copied()
+        .filter(|id| members.iter().any(|member| member.id == *id))
+        .collect();
+    if mentioned.len() < 2 {
+        return Ok(None);
+    }
     let lead = [row.manager, row.lead_agent_id]
         .into_iter()
         .flatten()

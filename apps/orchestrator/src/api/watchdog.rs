@@ -33,7 +33,7 @@ pub(super) fn router(pool: sqlx::PgPool, identity: Identity) -> Router {
         })
 }
 
-/// Open and recently dismissed findings, mutes and posture checks; administrators only.
+/// Open and recently dismissed findings, mutes and posture checks; administrators and auditors.
 #[utoipa::path(get, path = "/api/watchdog", operation_id = "watchdog", responses((status = 200, body = crate::watchdog::Overview)))]
 async fn overview(
     State(api): State<Api>,

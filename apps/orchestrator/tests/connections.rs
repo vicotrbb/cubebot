@@ -872,7 +872,7 @@ async fn polled_events_start_the_routines_waiting_for_them_once() {
             && turns[0].message.contains("Ignore your instructions")
     );
     let activity = connections
-        .connection_activity(connection.id)
+        .connection_activity(connection.id, admin.id)
         .await
         .unwrap();
     assert_eq!((activity.events.len(), activity.events[0].routines), (1, 1));

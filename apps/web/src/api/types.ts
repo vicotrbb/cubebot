@@ -21,10 +21,7 @@ export const CAPABILITIES = [
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
-export function can(
-  agent: AgentSummary,
-  capability: Capability,
-  session: Session,
-) {
-  return session.administrator || agent.capabilities.includes(capability)
+/** What the viewer may do with an agent; being an administrator adds only `agent.operates`. */
+export function can(agent: AgentSummary, capability: Capability) {
+  return agent.capabilities.includes(capability)
 }

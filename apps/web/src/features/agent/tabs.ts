@@ -29,6 +29,9 @@ export type AgentTab = {
   icon: LucideIcon
 }
 
+/** What an administrator sees of an agent nobody shared with them. */
+const OPERATED = ['Usage', 'Connections', 'Access', 'Status']
+
 const at = (
   part: string,
   label: string,
@@ -53,11 +56,14 @@ const TABS = [
   at('status', 'Status', 'agent_manage', Activity),
 ]
 
-/** Sharing has nobody to share with in a solo install; auditors read who has access, guests never share. */
+/** Sharing has nobody to share with in a solo install; auditors read who has access and what the agent is told, guests never share. */
 export function tabsFor(agent: AgentSummary, me: Session, solo: boolean) {
   return TABS.filter((tab) => {
-    if (tab.label !== 'Access') return can(agent, tab.needs, me)
+    const open =
+      can(agent, tab.needs) || (agent.operates && OPERATED.includes(tab.label))
+    if (tab.label === 'About') return open || me.role === 'auditor'
+    if (tab.label !== 'Access') return open
     if (solo || me.role === 'guest') return false
-    return me.role === 'auditor' || can(agent, tab.needs, me)
+    return me.role === 'auditor' || open
   })
 }

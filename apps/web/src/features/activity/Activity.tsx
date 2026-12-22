@@ -4,6 +4,7 @@ import {
   BellRing,
   BookOpen,
   CircleAlert,
+  CreditCard,
   KeyRound,
   Mail,
   MessageCircleQuestion,
@@ -43,7 +44,7 @@ const budget = (item: Item) => item.text.startsWith('Spent its budget')
 const KINDS: Record<string, [string, LucideIcon]> = {
   watchdog: ['Watchdog', ShieldAlert],
   attention: ['Asks you', MessageCircleQuestion],
-  approval_pending: ['Approval', ShieldCheck],
+  approval_pending: ['Payment', CreditCard],
   login_pending: ['Log in', KeyRound],
   turn_waiting: ['Retry', PauseCircle],
   turn_failed: ['Failed', CircleAlert],
@@ -60,6 +61,7 @@ function tab(item: Item) {
 function destination(item: Item) {
   if (item.kind === 'watchdog') return '/watchdog'
   if (item.kind === 'connection_paused') return '/connections'
+  if (item.kind === 'sign_in_reset') return '/you'
   if (item.meeting) return `/meetings/${item.meeting}`
   if (item.task) return `/tasks/${item.task}`
   if (item.room) return `/rooms/${item.room}`
@@ -213,11 +215,16 @@ function NeedsYou({
   const approvals = [
     ...new Set(
       items
-        .filter((item) => item.kind === 'approval_pending' && item.agent)
+        .filter(
+          (item) =>
+            item.kind === 'approval_pending' && item.agent && !item.card,
+        )
         .map((item) => item.agent as string),
     ),
   ]
-  const rest = items.filter((item) => item.kind !== 'approval_pending')
+  const rest = items.filter(
+    (item) => item.kind !== 'approval_pending' || item.card,
+  )
   return (
     <Section
       id="needs-you"
@@ -291,21 +298,25 @@ function Need({
     ? (['Paused', Wallet] as const)
     : (KINDS[item.kind] ?? ['Asks you', CircleAlert])
   const to = destination(item)
-  async function done() {
+  async function settle(work: () => Promise<unknown>) {
     setBusy(true)
     setError('')
     try {
-      await ok(
-        api.PUT('/api/activity/attention/{turn}', {
-          params: { path: { turn: item.turn as string } },
-        }),
-      )
+      await work()
       await client.invalidateQueries({ queryKey: keys.activity })
     } catch (caught) {
       setError(failure(caught))
       setBusy(false)
     }
   }
+  const done = () =>
+    settle(() =>
+      ok(
+        api.PUT('/api/activity/attention/{turn}', {
+          params: { path: { turn: item.turn as string } },
+        }),
+      ),
+    )
   return (
     <li
       className="need"
@@ -338,19 +349,75 @@ function Need({
             {busy ? 'Marking…' : 'Mark done'}
           </button>
         )}
-        <Link
-          to={to}
-          search={tab(item)}
-          className={
-            item.kind === 'attention'
-              ? 'btn btn--primary btn--sm'
-              : 'btn btn--sm'
-          }
-        >
-          {verb(item)}
-        </Link>
+        {item.card ? (
+          <Payment item={item} busy={busy} settle={settle} />
+        ) : (
+          <Link
+            to={to}
+            search={tab(item)}
+            className={
+              item.kind === 'attention'
+                ? 'btn btn--primary btn--sm'
+                : 'btn btn--sm'
+            }
+          >
+            {verb(item)}
+          </Link>
+        )}
       </div>
     </li>
+  )
+}
+
+/** A card payment is settled here: whoever answers for the card may not read the chat that asks. */
+function Payment({
+  item,
+  busy,
+  settle,
+}: {
+  item: Item
+  busy: boolean
+  settle: (work: () => Promise<unknown>) => Promise<void>
+}) {
+  const path = {
+    path: { id: item.agent as string, request: item.card as string },
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="btn btn--ghost btn--sm"
+        disabled={busy}
+        onClick={() =>
+          void settle(() =>
+            ok(
+              api.POST('/api/agents/{id}/card-fills/{request}/decline', {
+                params: path,
+                body: { reason: '' },
+              }),
+            ),
+          )
+        }
+      >
+        Decline
+      </button>
+      <button
+        type="button"
+        className="btn btn--primary btn--sm"
+        disabled={busy}
+        onClick={() =>
+          void settle(() =>
+            ok(
+              api.POST('/api/agents/{id}/card-fills/{request}/approve', {
+                params: path,
+              }),
+            ),
+          )
+        }
+      >
+        Approve payment
+      </button>
+    </>
   )
 }
 
@@ -547,6 +614,7 @@ function Updates({
 
 const UPDATE_ICONS: Record<string, LucideIcon> = {
   connection_paused: Unplug,
+  sign_in_reset: KeyRound,
   invitation_pending: Mail,
   recording_ready: Video,
   recording_failed: CircleAlert,

@@ -42,6 +42,11 @@ impl Role {
             _ => Self::Guest,
         }
     }
+
+    /// The roles only the installation owner gives.
+    pub fn sees_or_runs_all(self) -> bool {
+        matches!(self, Self::Administrator | Self::Auditor)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -376,7 +381,7 @@ impl Identity {
             return Ok(receipt);
         }
         let subject = subject(&mut transaction, input.id).await?;
-        let promoting = input.role == Role::Administrator;
+        let promoting = input.role.sees_or_runs_all();
         guard_subject(&mut transaction, actor, &subject, promoting).await?;
         // A role that comes from a group changes with the group.
         let grouped = sqlx::query_scalar!(
@@ -453,7 +458,8 @@ impl Identity {
             .await
     }
 
-    /// Hands one agent, room or team to someone else: its owner or an administrator may.
+    /// Hands one agent, room or team to someone else: its owner may, and an administrator once its
+    /// owner is suspended. The new owner sees what is in it.
     #[tracing::instrument(skip_all, fields(actor = %actor.id, request = %input.request_id))]
     pub async fn transfer(
         &self,
@@ -478,7 +484,7 @@ impl Identity {
             .await
     }
 
-    /// Moves everything one person owns to another, such as when someone leaves.
+    /// Moves everything a suspended person owns to someone else, or an administrator's own.
     #[tracing::instrument(skip_all, fields(actor = %actor.id, request = %input.request_id))]
     pub async fn transfer_all(
         &self,
@@ -492,6 +498,9 @@ impl Identity {
         }
         if input.from == input.to {
             return Err(IdentityError::InvalidInput);
+        }
+        if input.from != actor.id && !suspended(&mut transaction, input.from).await? {
+            return Err(IdentityError::Forbidden);
         }
         may_own(&mut transaction, input.to).await?;
         sqlx::query!(
@@ -557,8 +566,23 @@ impl Identity {
     }
 }
 
+/// Held until the command ends, so the person cannot be reactivated halfway.
+async fn suspended(
+    transaction: &mut Transaction<'_, Postgres>,
+    account: Uuid,
+) -> Result<bool, IdentityError> {
+    let active = sqlx::query_scalar!(
+        "SELECT active FROM human_accounts WHERE id = $1 FOR SHARE",
+        account,
+    )
+    .fetch_optional(&mut **transaction)
+    .await?;
+    Ok(active == Some(false))
+}
+
 /// Rewrites the owner of one agent, room or team (a team's room moves with it); `None` when it
-/// is not there or the actor may not move it.
+/// is not there or the actor may not move it: an administrator who could take an agent from someone
+/// still here could read it.
 async fn move_owned(
     transaction: &mut Transaction<'_, Postgres>,
     actor: Uuid,
@@ -567,13 +591,13 @@ async fn move_owned(
 ) -> Result<Option<Uuid>, IdentityError> {
     Ok(match input.kind {
         Owned::Agent => sqlx::query_scalar!(
-            "UPDATE agents SET created_by = $3 WHERE id = $1 AND desired_state <> 'retired' AND (created_by = $2 OR $4) RETURNING id",
+            "UPDATE agents SET created_by = $3 WHERE id = $1 AND desired_state <> 'retired' AND (created_by = $2 OR ($4 AND created_by IN (SELECT id FROM human_accounts WHERE NOT active))) RETURNING id",
             input.id, actor, input.to, administrator,
         )
         .fetch_optional(&mut **transaction)
         .await?,
         Owned::Room => sqlx::query_scalar!(
-            "UPDATE rooms SET created_by = $3 WHERE id = $1 AND NOT task AND (created_by = $2 OR $4) RETURNING id",
+            "UPDATE rooms SET created_by = $3 WHERE id = $1 AND NOT task AND (created_by = $2 OR ($4 AND created_by IN (SELECT id FROM human_accounts WHERE NOT active))) RETURNING id",
             input.id, actor, input.to, administrator,
         )
         .fetch_optional(&mut **transaction)
@@ -589,16 +613,18 @@ async fn move_team(
     administrator: bool,
 ) -> Result<Option<Uuid>, IdentityError> {
     let room = sqlx::query_scalar!(
-            "UPDATE teams SET created_by = $3 WHERE id = $1 AND deleted_at IS NULL AND (created_by = $2 OR $4) RETURNING room_id",
+            "UPDATE teams SET created_by = $3 WHERE id = $1 AND deleted_at IS NULL AND (created_by = $2 OR ($4 AND created_by IN (SELECT id FROM human_accounts WHERE NOT active))) RETURNING room_id",
             input.id, actor, input.to, administrator,
         )
         .fetch_optional(&mut **transaction)
         .await?;
     if let Some(room) = room {
         sqlx::query!(
-            "UPDATE rooms SET created_by = $2 WHERE id = $1",
+            "UPDATE rooms SET created_by = $3 WHERE id = $1 AND (created_by = $2 OR ($4 AND created_by IN (SELECT id FROM human_accounts WHERE NOT active)))",
             room,
-            input.to
+            actor,
+            input.to,
+            administrator,
         )
         .execute(&mut **transaction)
         .await?;
@@ -608,7 +634,8 @@ async fn move_team(
 
 pub(super) struct Subject {
     pub id: Uuid,
-    pub administrator: bool,
+    /// An administrator or auditor, whom only the installation owner appoints.
+    pub appointed: bool,
     pub owner: bool,
 }
 
@@ -618,7 +645,7 @@ pub(super) async fn subject(
 ) -> Result<Subject, IdentityError> {
     let row = sqlx::query!(
         r#"
-        SELECT a.id, a.role = 'administrator' AS "administrator!",
+        SELECT a.id, a.role IN ('administrator', 'auditor') AS "appointed!",
                i.owner_id IS NOT DISTINCT FROM a.id AS "owner!"
         FROM human_accounts a CROSS JOIN installation i
         WHERE a.id = $1
@@ -631,9 +658,19 @@ pub(super) async fn subject(
     .ok_or(IdentityError::NotFound)?;
     Ok(Subject {
         id: row.id,
-        administrator: row.administrator,
+        appointed: row.appointed,
         owner: row.owner,
     })
+}
+
+impl Identity {
+    pub async fn require_owner(&self, actor: Uuid) -> Result<(), IdentityError> {
+        let mut transaction = self.pool.begin().await?;
+        is_owner(&mut transaction, actor)
+            .await?
+            .then_some(())
+            .ok_or(IdentityError::Forbidden)
+    }
 }
 
 pub(super) async fn is_owner(
@@ -649,7 +686,7 @@ pub(super) async fn is_owner(
 }
 
 /// Nobody changes their own standing or the owner's, and only the installation owner changes
-/// an administrator's standing or makes someone an administrator.
+/// the standing or sign-in of an administrator or an auditor, who reads everything, or makes one.
 pub(super) async fn guard_subject(
     transaction: &mut Transaction<'_, Postgres>,
     actor: &Actor,
@@ -659,7 +696,7 @@ pub(super) async fn guard_subject(
     if subject.id == actor.id || subject.owner {
         return Err(IdentityError::InvalidInput);
     }
-    if (subject.administrator || promoting) && !is_owner(transaction, actor.id).await? {
+    if (subject.appointed || promoting) && !is_owner(transaction, actor.id).await? {
         return Err(IdentityError::Forbidden);
     }
     Ok(())

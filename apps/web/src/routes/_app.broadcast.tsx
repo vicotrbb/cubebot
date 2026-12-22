@@ -15,7 +15,7 @@ function BroadcastScreen() {
         <Skeleton lines={2} width="40%" />
       </div>
     )
-  if (!session.data.administrator)
+  if (!['administrator', 'auditor'].includes(session.data.role))
     return (
       <Empty title="Broadcast is for administrators.">
         It reaches every agent on the installation at once.

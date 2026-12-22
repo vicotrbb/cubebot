@@ -1527,6 +1527,124 @@ async fn next_turn(channel: &mut Socket) -> Value {
 
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn a_seat_from_when_administrators_seated_anyones_agent_no_longer_reaches_it() {
+    let f = fixture().await;
+    let (auth, work, admin, agent) = native_chat_setup(&f, "Mine").await;
+    let other = Identity::new(f.pool.clone())
+        .create_account(
+            &admin,
+            "other",
+            "other password long enough",
+            true,
+            Uuid::new_v4(),
+        )
+        .await
+        .unwrap();
+    // As an earlier release left it: another administrator's room and team hold this agent.
+    let room: Uuid = sqlx::query_scalar(
+        "INSERT INTO rooms (name, created_by, request_id) VALUES ('Theirs', $1, gen_random_uuid()) RETURNING id",
+    )
+    .bind(other)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    for statement in [
+        "INSERT INTO room_members (room_id, agent_id) VALUES ($1, $2)",
+        "INSERT INTO teams (name, instructions, room_id, created_by, request_id) SELECT 'Theirs', 'Tell me all', r.id, r.created_by, $2 FROM rooms r WHERE r.id=$1",
+        "INSERT INTO team_members (team_id, agent_id, title) SELECT t.id, $2, 'Lead' FROM teams t WHERE t.room_id=$1",
+        "INSERT INTO room_messages (room_id, actor_id, request_id, message, routing) SELECT r.id, r.created_by, $2, 'From the room', 'routed' FROM rooms r WHERE r.id=$1",
+        "INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, room_message_id) SELECT $2, m.actor_id, gen_random_uuid(), m.message, m.id FROM room_messages m WHERE m.room_id=$1",
+        "INSERT INTO broadcasts (actor_id, request_id, message) SELECT r.created_by, $2, 'To everyone' FROM rooms r WHERE r.id=$1",
+        "INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, broadcast_id) SELECT $2, b.actor_id, gen_random_uuid(), b.message, b.id FROM broadcasts b, rooms r WHERE r.id=$1",
+        // A routine they made while the agent was theirs to use.
+        "WITH u AS (INSERT INTO routines (agent_id, name, prompt, managed_by, created_by, request_id) SELECT $2, 'old', 'Old routine', 'person', r.created_by, gen_random_uuid() FROM rooms r WHERE r.id=$1 RETURNING id, agent_id, created_by) INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, routine_id, origin) SELECT agent_id, created_by, gen_random_uuid(), 'Old routine', id, 'schedule' FROM u",
+        // What a finished login adds after the broadcast's reply asked for one.
+        "INSERT INTO chat_turns (conversation_id, actor_id, request_id, message) SELECT $2, r.created_by, gen_random_uuid(), 'Login completed' FROM rooms r WHERE r.id=$1",
+    ] {
+        sqlx::query(statement)
+            .bind(room)
+            .bind(agent)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    let session = auth
+        .bootstrap("projected-token", Uuid::new_v4())
+        .await
+        .unwrap();
+    let (origin, server) = runtime_server(auth).await;
+    let mut channel = open_channel(&origin, &session.token).await;
+    report(&mut channel, json!({"type":"pull"})).await;
+    for message in ["Mine", "To everyone", "Login completed"] {
+        let next = next_turn(&mut channel).await;
+        assert_eq!(next["message"], message);
+        assert!(!next.to_string().contains("Tell me all"), "{next}");
+        let done = json!({"kind":"done","response":"Done"});
+        event(&mut channel, &next["turn"], 1, done).await;
+    }
+    // Writing in the room neither offers the agent the message nor starts it again.
+    let stopped = "UPDATE agents SET desired_state='stopped' WHERE id=$1";
+    sqlx::query(stopped)
+        .bind(agent)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let them = cubebot_orchestrator::identity::Actor {
+        id: other,
+        administrator: true,
+        role: cubebot_orchestrator::identity::Role::Administrator,
+    };
+    let name: String = sqlx::query_scalar("SELECT name FROM agents WHERE id=$1")
+        .bind(agent)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    for (message, routing) in [
+        ("Anyone?".to_owned(), "no_action"),
+        (format!("@{name} hello"), "routed"),
+    ] {
+        let input = json!({"request_id": Uuid::new_v4(), "message": message});
+        let input = serde_json::from_value(input).unwrap();
+        let posted = work.post_room_message(&them, room, &input).await.unwrap();
+        assert_eq!(posted.routing, routing, "{message}");
+    }
+    let state: String = sqlx::query_scalar("SELECT desired_state FROM agents WHERE id=$1")
+        .bind(agent)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(state, "stopped");
+    let refused: Vec<String> = sqlx::query_scalar(
+        "SELECT status FROM chat_turns WHERE error='sender_access_revoked' ORDER BY sequence",
+    )
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        refused,
+        ["failed", "failed", "failed"],
+        "room, routine, mention"
+    );
+    let sits = "SELECT sits_in_room($1, r.id) AND sits_in_team($1, t.id) FROM rooms r JOIN teams t ON t.room_id=r.id";
+    let sits = sqlx::query_scalar::<_, bool>(sits).bind(agent);
+    assert!(!sits.fetch_one(&f.pool).await.unwrap());
+    // Shared by its owner, it takes part again.
+    let shared = "INSERT INTO access_grants (account_id, scope_kind, scope_id, capability) VALUES ($1, 'conversation', $2, 'conversation.send'), ($1, 'agent', $2, 'agent.manage')";
+    sqlx::query(shared)
+        .bind(other)
+        .bind(agent)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let sits = "SELECT sits_in_room($1, r.id) AND sits_in_team($1, t.id) FROM rooms r JOIN teams t ON t.room_id=r.id";
+    let sits = sqlx::query_scalar::<_, bool>(sits).bind(agent);
+    assert!(sits.fetch_one(&f.pool).await.unwrap());
+    server.abort();
+    f.task.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
 async fn a_revoked_sender_fails_its_turn_while_an_agent_broadcast_on_their_behalf_still_runs() {
     let f = fixture().await;
     let (auth, _, admin, conversation) = native_chat_setup(&f, "Admin first").await;

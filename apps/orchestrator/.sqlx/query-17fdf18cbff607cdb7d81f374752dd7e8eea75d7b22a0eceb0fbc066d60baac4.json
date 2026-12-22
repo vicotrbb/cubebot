@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agents SET created_by = $3 WHERE id = $1 AND desired_state <> 'retired' AND (created_by = $2 OR ($4 AND created_by IN (SELECT id FROM human_accounts WHERE NOT active))) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "17fdf18cbff607cdb7d81f374752dd7e8eea75d7b22a0eceb0fbc066d60baac4"
+}

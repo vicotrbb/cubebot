@@ -110,7 +110,7 @@ impl SaveTeam {
 }
 
 impl Work {
-    /// Administrators see every team; others see the teams whose room they can read.
+    /// The teams whose room the caller can read.
     #[tracing::instrument(skip_all, fields(actor = %actor.id))]
     pub async fn teams(&self, actor: &Actor) -> Result<Vec<Team>, IdentityError> {
         let mut tx = self.pool.begin().await?;
@@ -119,8 +119,8 @@ impl Work {
             SELECT t.room_id
             FROM teams t
             JOIN human_accounts a ON a.id=$1 AND a.active
-            WHERE t.deleted_at IS NULL AND (a.role='administrator'
-                OR EXISTS(SELECT 1 FROM effective_human_grants g WHERE g.actor_id=a.id AND g.scope_kind='room' AND g.scope_id=t.room_id AND g.capability='conversation.read'))
+            WHERE t.deleted_at IS NULL 
+                AND EXISTS(SELECT 1 FROM effective_human_grants g WHERE g.actor_id=a.id AND g.scope_kind='room' AND g.scope_id=t.room_id AND g.capability='conversation.read')
             "#,
             actor.id,
         )
@@ -199,7 +199,10 @@ impl Work {
         let mut tx = self.begin_change(actor).await?;
         let org = load(&mut tx).await?;
         let team = find(&org, id)?;
-        may_change(&mut tx, actor, Some(&team), &SaveTeam::from(&team)).await?;
+        // Administrators may close any team, which archives its room.
+        if actor.role != crate::identity::Role::Administrator {
+            may_change(&mut tx, actor, Some(&team), &SaveTeam::from(&team)).await?;
+        }
         if team.revision != expected_revision || org.iter().any(|t| t.parent == Some(id)) {
             return Err(IdentityError::Conflict);
         }
@@ -221,6 +224,14 @@ impl Work {
             .await?;
         sync_rooms(&mut tx).await?;
         commit(tx).await?;
+        if team.owner != actor.id {
+            return Ok(Team {
+                description: String::new(),
+                instructions: String::new(),
+                members: Vec::new(),
+                ..team
+            });
+        }
         Ok(team)
     }
 
@@ -235,8 +246,8 @@ impl Work {
     }
 }
 
-/// Administrators change any team. A member changes only their own, places it only under a
-/// team they own, and adds only agents they manage, since a team's text reaches every member's
+/// People change only their own teams, administrators included, place one only under a team they
+/// own, and adds only agents they manage, since a team's text reaches every member's
 /// turns.
 async fn may_change(
     tx: &mut Transaction<'_, Postgres>,
@@ -244,9 +255,6 @@ async fn may_change(
     current: Option<&Team>,
     team: &SaveTeam,
 ) -> Result<(), IdentityError> {
-    if actor.role == crate::identity::Role::Administrator {
-        return Ok(());
-    }
     if actor.role == crate::identity::Role::Auditor || actor.role == crate::identity::Role::Guest {
         return Err(IdentityError::Forbidden);
     }

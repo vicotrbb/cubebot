@@ -4,24 +4,29 @@ import { heirs, lockOf, roleLockOf, roleSource, rolesFor } from './roles'
 
 const owner = { id: 'o', owner: true }
 const admin = { id: 'a', owner: false }
-const person = (id: string, administrator = false, isOwner = false) => ({
+const person = (id: string, role = 'member', isOwner = false) => ({
   id,
-  administrator,
+  role,
   owner: isOwner,
 })
 
 describe('who may change whom', () => {
   test('nobody changes themselves or the owner', () => {
-    assert.equal(lockOf(person('a', true), admin), 'You')
-    assert.equal(lockOf(person('o', true, true), admin), 'Installation owner')
+    assert.equal(lockOf(person('a', 'administrator'), admin), 'You')
+    assert.equal(
+      lockOf(person('o', 'administrator', true), admin),
+      'Installation owner',
+    )
   })
 
-  test('only the owner changes administrators', () => {
-    assert.equal(
-      lockOf(person('x', true), admin),
-      'Only the owner changes administrators',
-    )
-    assert.equal(lockOf(person('x', true), owner), null)
+  test('only the owner changes administrators and auditors', () => {
+    for (const role of ['administrator', 'auditor']) {
+      assert.equal(
+        lockOf(person('x', role), admin),
+        'Only the owner changes administrators and auditors',
+      )
+      assert.equal(lockOf(person('x', role), owner), null)
+    }
     assert.equal(lockOf(person('m'), admin), null)
   })
 

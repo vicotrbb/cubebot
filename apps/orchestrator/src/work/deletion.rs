@@ -21,7 +21,7 @@ impl Work {
     ) -> Result<(), IdentityError> {
         let mut tx = self.pool.begin().await?;
         let agent = access::conversation(&mut tx, actor, conversation, "conversation.send").await?;
-        super::tasks::guard(&mut tx, actor, turn).await?;
+        super::tasks::guard(&mut tx, actor, turn, "conversation.send").await?;
         let response = matches!(part, MessagePart::Response);
         let deleted = sqlx::query_scalar!(
             "

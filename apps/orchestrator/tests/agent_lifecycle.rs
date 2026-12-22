@@ -390,7 +390,7 @@ async fn wait_for_agent_lock(pool: &sqlx::PgPool) {
         loop {
             let waiting:bool = sqlx::query_scalar!(
                 r#"
-                SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND btrim(regexp_replace(query, '\s+', ' ', 'g')) LIKE '%FOR UPDATE OF g%') AS "value!"
+                SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND btrim(regexp_replace(query, '\s+', ' ', 'g')) LIKE '%FROM agents WHERE id = $1 FOR UPDATE%') AS "value!"
                 "#
             ).fetch_one(pool).await.unwrap();
             if waiting { break; }

@@ -31,7 +31,7 @@ function useSenders() {
   const session = useSession()
   const me = session.data
   return notRetired(agents.data).filter(
-    (agent) => me && can(agent, 'conversation_send', me),
+    (agent) => me && can(agent, 'conversation_send'),
   )
 }
 

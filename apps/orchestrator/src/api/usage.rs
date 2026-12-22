@@ -45,7 +45,7 @@ async fn situation(
     ))
 }
 
-/// Needs `conversation.read` on the agent.
+/// Needs `conversation.read` on the agent, or to be an administrator.
 #[utoipa::path(get, path = "/api/agents/{agent}/usage", operation_id = "agent_usage", params(("agent" = uuid::Uuid, Path)), responses((status = 200, body = AgentUsage)))]
 async fn agent_usage(
     State(api): State<Api>,
@@ -59,7 +59,7 @@ async fn agent_usage(
     ))
 }
 
-/// Needs `agent.manage`. Room to spend requeues the work the old limit paused.
+/// Needs `agent.manage`, or to be an administrator. Room to spend requeues the work the old limit paused.
 #[utoipa::path(put, path = "/api/agents/{agent}/budget", operation_id = "set_agent_budget", params(("agent" = uuid::Uuid, Path)), request_body = SetBudget, responses((status = 200, body = AgentUsage)))]
 async fn set_budget(
     State(api): State<Api>,

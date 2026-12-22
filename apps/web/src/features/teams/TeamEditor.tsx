@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Crown, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { api, failure, ok } from '../../api/client'
-import type { AgentSummary } from '../../api/types'
+import { can, type AgentSummary } from '../../api/types'
 import { keys, useSession } from '../../app/queries'
 import { Cube, moodOf } from '../../components/Cube'
 import { AddMember, MemberList } from '../../components/MemberPicker'
@@ -55,7 +55,6 @@ export function TeamEditor({
 }) {
   const client = useQueryClient()
   const session = useSession().data
-  const administrator = Boolean(session?.administrator)
   const [draft, setDraft] = useState<SaveTeam>(initial ?? EMPTY)
   const [people, setPeople] = useState<MemberOption[]>(present)
   const candidates = usePeopleCandidates(true, team?.room)
@@ -152,22 +151,14 @@ export function TeamEditor({
         team={team}
         teams={teams}
         placeable={(other) =>
-          administrator ||
-          other.owner === session?.id ||
-          other.id === draft.parent
+          other.owner === session?.id || other.id === draft.parent
         }
         set={set}
       />
       <Seats
         draft={draft}
         agents={agents}
-        seatable={
-          administrator
-            ? agents
-            : agents.filter((agent) =>
-                agent.capabilities.includes('agent_manage'),
-              )
-        }
+        seatable={agents.filter((agent) => can(agent, 'agent_manage'))}
         setDraft={setDraft}
         people={people}
         setPeople={setPeople}
@@ -269,7 +260,7 @@ function Seats({
 }: {
   draft: SaveTeam
   agents: AgentSummary[]
-  /** Members seat only agents they manage; administrators any. */
+  /** People seat only agents they manage. */
   seatable: AgentSummary[]
   setDraft: (change: (current: SaveTeam) => SaveTeam) => void
   people: MemberOption[]

@@ -108,14 +108,28 @@ impl Town {
         AgentId(made.unwrap().id)
     }
 
+    /// Shared by whoever owns it: nobody else may, administrators included.
     pub(crate) async fn share(&self, to: Recipient, scope: Scope, capability: Capability) {
+        let (Scope::Agent { id } | Scope::Conversation { id } | Scope::Room { id }) = scope;
+        let owner: Uuid = sqlx::query_scalar(
+            "SELECT created_by FROM agents WHERE id = $1 UNION ALL SELECT created_by FROM rooms WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap();
+        let owner = Actor {
+            id: owner,
+            administrator: false,
+            role: Role::Member,
+        };
         let input = GrantRequest {
             request_id: Uuid::new_v4(),
             recipient: to,
             scope,
             capability,
         };
-        self.identity.grant(&self.owner, &input).await.unwrap();
+        self.identity.grant(&owner, &input).await.unwrap();
     }
 
     pub(crate) async fn allowed(&self, who: &Actor, scope: Scope, capability: Capability) -> bool {

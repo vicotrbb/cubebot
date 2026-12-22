@@ -22,7 +22,7 @@ function DesktopRoute() {
         <Skeleton lines={2} width="40%" />
       </div>
     )
-  if (!agent || !can(agent, 'browser_view', session.data))
+  if (!agent || !can(agent, 'browser_view'))
     return (
       <Empty title="This desktop is unavailable.">
         You need browser access on this agent.
@@ -34,8 +34,8 @@ function DesktopRoute() {
       agent={agent}
       accountId={session.data.id}
       take={take}
-      canControl={can(agent, 'browser_control', session.data)}
-      canManage={can(agent, 'agent_manage', session.data)}
+      canControl={can(agent, 'browser_control')}
+      canManage={can(agent, 'agent_manage')}
     />
   )
 }

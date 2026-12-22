@@ -16,7 +16,7 @@ import {
 import { useState, type ReactNode } from 'react'
 import { admin } from '../../api/admin'
 import { api, failure, ok } from '../../api/client'
-import type { AgentSummary } from '../../api/types'
+import { can, type AgentSummary } from '../../api/types'
 import { keys, useAgents, useSession } from '../../app/queries'
 import { Cube, moodOf } from '../../components/Cube'
 import { settingsPages } from '../shell/settings'
@@ -57,12 +57,12 @@ export function Watchdog() {
   const agents = useAgents()
   const named: Named = new Map(agents.data?.map((agent) => [agent.id, agent]))
   const data = watchdog.data
-  if (session.data && !session.data.administrator)
+  if (session.data && !['administrator', 'auditor'].includes(session.data.role))
     return (
       <Page title="Watchdog">
         <Empty title="The watchdog is for administrators.">
-          It reads every agent’s tool calls, so only people who manage the
-          installation see it.
+          It reads every agent’s tool calls, so only administrators and auditors
+          see what it finds.
         </Empty>
       </Page>
     )
@@ -231,6 +231,7 @@ function FindingRow({
   finding: Finding
   agent: AgentSummary | undefined
 }) {
+  const administrator = useSession().data?.administrator
   const settle = useSettle()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -285,42 +286,46 @@ function FindingRow({
         <Alert>{error}</Alert>
       </div>
       <div className="finding__actions">
-        {finding.agent && finding.turn && (
+        {finding.turn && agent && can(agent, 'conversation_read') && (
           <Link
             to="/agents/$agentId/trace/$turnId"
-            params={{ agentId: finding.agent, turnId: finding.turn }}
+            params={{ agentId: agent.id, turnId: finding.turn }}
             className="btn btn--sm"
           >
             Open trace
           </Link>
         )}
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          disabled={busy}
-          onClick={() => void dismiss(false)}
-        >
-          Dismiss
-        </button>
-        <Menu
-          className="menu--right finding__more"
-          label={`More for ${ruleTitle(finding.rule)}`}
-          trigger={<MoreHorizontal />}
-          triggerClassName="btn btn--ghost btn--icon btn--sm"
-        >
-          <button
-            type="button"
-            className="menu__item"
-            disabled={busy}
-            onClick={() => void dismiss(true)}
-          >
-            <BellOff /> Dismiss and mute{' '}
-            {finding.agent ? scopeOf(name ?? 'this agent') : scopeOf(null)}
-          </button>
-          {agent?.desired_state === 'running' && (
-            <StopAgent agent={agent} act={act} busy={busy} />
-          )}
-        </Menu>
+        {administrator && (
+          <>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              disabled={busy}
+              onClick={() => void dismiss(false)}
+            >
+              Dismiss
+            </button>
+            <Menu
+              className="menu--right finding__more"
+              label={`More for ${ruleTitle(finding.rule)}`}
+              trigger={<MoreHorizontal />}
+              triggerClassName="btn btn--ghost btn--icon btn--sm"
+            >
+              <button
+                type="button"
+                className="menu__item"
+                disabled={busy}
+                onClick={() => void dismiss(true)}
+              >
+                <BellOff /> Dismiss and mute{' '}
+                {finding.agent ? scopeOf(name ?? 'this agent') : scopeOf(null)}
+              </button>
+              {agent?.desired_state === 'running' && (
+                <StopAgent agent={agent} act={act} busy={busy} />
+              )}
+            </Menu>
+          </>
+        )}
       </div>
     </li>
   )
@@ -487,6 +492,7 @@ function Muted({ mutes }: { mutes: Mute[] }) {
 }
 
 function MuteRow({ mute }: { mute: Mute }) {
+  const administrator = useSession().data?.administrator
   const settle = useSettle()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -525,14 +531,16 @@ function MuteRow({ mute }: { mute: Mute }) {
         </p>
         <Alert>{error}</Alert>
       </div>
-      <button
-        type="button"
-        className="btn btn--sm"
-        disabled={busy}
-        onClick={() => void unmute()}
-      >
-        {busy ? 'Unmuting…' : 'Unmute'}
-      </button>
+      {administrator && (
+        <button
+          type="button"
+          className="btn btn--sm"
+          disabled={busy}
+          onClick={() => void unmute()}
+        >
+          {busy ? 'Unmuting…' : 'Unmute'}
+        </button>
+      )}
     </li>
   )
 }
