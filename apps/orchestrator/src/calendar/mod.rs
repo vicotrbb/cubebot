@@ -280,7 +280,8 @@ impl Calendar {
         Ok((sources, items))
     }
 
-    /// The viewer's calendar connections, or the one named.
+    /// The viewer's calendar connections, or the one named: their own, and the shared ones they
+    /// connected while they administer.
     async fn owned(&self, viewer: Uuid, one: Option<Uuid>) -> Result<Vec<Owned>, IdentityError> {
         let rows = sqlx::query!(
             r#"
@@ -288,6 +289,7 @@ impl Calendar {
                 disabled_tools AS "disabled_tools!: sqlx::types::Json<Vec<String>>"
             FROM connections
             WHERE created_by = $1 AND ($2::uuid IS NULL OR id = $2)
+                AND (personal OR EXISTS(SELECT 1 FROM human_accounts a WHERE a.id = $1 AND a.role = 'administrator'))
             ORDER BY connector, slug
             "#,
             viewer,

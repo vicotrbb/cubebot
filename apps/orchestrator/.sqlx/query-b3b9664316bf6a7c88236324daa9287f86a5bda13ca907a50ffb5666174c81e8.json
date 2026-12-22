@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT c.id, connector, slug, config, access->>'mode' = 'all_agents' AS \"all_agents!\",\n                u.enabled AS \"enabled!\", g.granted AND NOT u.enabled AS \"paused!\", personal, created_by AS owner,\n                CASE WHEN t.shown THEN account END AS account, CASE WHEN t.shown THEN level END AS level,\n                CASE WHEN t.shown THEN status END AS status\n            FROM connections c\n            CROSS JOIN LATERAL (SELECT NOT personal OR created_by = $1 AS shown) t\n            CROSS JOIN LATERAL (SELECT COALESCE(access->'agents' @> jsonb_build_array($2::uuid), false) AS granted) g\n            CROSS JOIN LATERAL (SELECT agent_may_use(access, personal, created_by, $2) AS enabled) u\n            WHERE t.shown OR g.granted\n            ORDER BY connector, slug\n            ",
+  "query": "\n            SELECT c.id, connector, slug, CASE WHEN t.shown THEN config END AS config,\n                access->>'mode' = 'all_agents' AS \"all_agents!\",\n                u.enabled AS \"enabled!\", g.granted AND NOT u.enabled AS \"paused!\", personal, created_by AS owner,\n                CASE WHEN t.shown THEN account END AS account, CASE WHEN t.shown THEN level END AS level,\n                CASE WHEN t.shown THEN status END AS status\n            FROM connections c\n            CROSS JOIN LATERAL (SELECT NOT personal OR created_by = $1 AS shown) t\n            CROSS JOIN LATERAL (SELECT COALESCE(access->'agents' @> jsonb_build_array($2::uuid), false) AS granted) g\n            CROSS JOIN LATERAL (SELECT agent_may_use(access, personal, created_by, $2) AS enabled) u\n            WHERE t.shown OR g.granted\n            ORDER BY connector, slug\n            ",
   "describe": {
     "columns": [
       {
@@ -74,7 +74,7 @@
       false,
       false,
       false,
-      false,
+      null,
       null,
       null,
       null,
@@ -85,5 +85,5 @@
       null
     ]
   },
-  "hash": "2fdb495ebe9f583629e0765bdb811d5fe27504e3fc55f801abcb73722b6fb692"
+  "hash": "b3b9664316bf6a7c88236324daa9287f86a5bda13ca907a50ffb5666174c81e8"
 }

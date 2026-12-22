@@ -114,9 +114,13 @@ impl IntoResponse for ConnectError {
     }
 }
 
-/// Names only: settings can hold an address, and secrets never leave the connection.
+/// Names only: settings can hold an address, and secrets never leave the connection. Administrators
+/// and auditors read this, so a personal connection's level stays out.
 async fn audit(api: &Api, actor: &Actor, kind: &'static str, connection: &ConnectionSummary) {
-    let detail = json!({"connector": connection.connector, "slug": connection.slug, "level": connection.level});
+    let mut detail = json!({"connector": connection.connector, "slug": connection.slug});
+    if !connection.personal {
+        detail["level"] = connection.level.clone().into();
+    }
     let event = Event::by(actor.id, kind).on(connection.id).detail(detail);
     api.identity.audit(event).await;
 }

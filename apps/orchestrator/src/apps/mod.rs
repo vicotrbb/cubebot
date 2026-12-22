@@ -292,7 +292,8 @@ impl Apps {
             SELECT p.id, p.slug, p.name, p.description, p.icon, p.agent_id, g.name AS agent_name,
                 p.tools, p.desired, p.updating, p.reported, p.memory,
                 (SELECT jsonb_object_agg(c.slug, c.connector) FROM connections c
-                    WHERE c.slug = ANY(ARRAY(SELECT split_part(t, '__', 1) FROM unnest(p.tools) t)))
+                    WHERE c.slug = ANY(ARRAY(SELECT split_part(t, '__', 1) FROM unnest(p.tools) t))
+                        AND agent_may_use(c.access, c.personal, c.created_by, p.agent_id))
                     AS connectors,
                 (to_jsonb(p.updated_at) #>> '{}') AS "updated_at!"
             FROM apps p
@@ -614,7 +615,8 @@ impl Apps {
             SELECT p.id, p.slug, p.name, p.description, p.icon, p.agent_id, g.name AS agent_name,
                 p.tools, p.desired, p.updating, p.reported, p.memory,
                 (SELECT jsonb_object_agg(c.slug, c.connector) FROM connections c
-                    WHERE c.slug = ANY(ARRAY(SELECT split_part(t, '__', 1) FROM unnest(p.tools) t)))
+                    WHERE c.slug = ANY(ARRAY(SELECT split_part(t, '__', 1) FROM unnest(p.tools) t))
+                        AND agent_may_use(c.access, c.personal, c.created_by, p.agent_id))
                     AS connectors,
                 (to_jsonb(p.updated_at) #>> '{}') AS "updated_at!"
             FROM apps p

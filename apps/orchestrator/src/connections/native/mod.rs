@@ -423,10 +423,7 @@ impl Connections {
             ));
         }
         slug(&input.slug)?;
-        // Administrators connect for the installation; anyone else connects their own account.
-        let personal = crate::identity::administrator(&self.pool, actor)
-            .await
-            .is_err();
+        let personal = self.connects_own(actor).await?;
         let mut config = settings(manifest, auth, input.config, &input.secrets, &Value::Null)?;
         if let Some(linked) = input.linked {
             self.linkable(auth, linked, (actor, personal)).await?;
@@ -452,9 +449,19 @@ impl Connections {
             config,
             access: input.access.unwrap_or_default(),
             level: input.level.unwrap_or(manifest.level),
+            personal,
         };
         self.insert(actor, draft, &sealed, (Some(account), expires_in, None))
             .await
+    }
+
+    /// Administrators connect for the installation; anyone else connects their own account.
+    async fn connects_own(&self, actor: Uuid) -> Result<bool, IdentityError> {
+        match crate::identity::administrator(&self.pool, actor).await {
+            Ok(()) => Ok(false),
+            Err(IdentityError::Forbidden) => Ok(true),
+            Err(error) => Err(error),
+        }
     }
 
     /// The credential a new connection is checked with, and how long it lasts; an app's own
@@ -515,22 +522,20 @@ impl Connections {
     ) -> Result<ConnectionSummary, ConnectError> {
         let mut tx = self.pool.begin().await?;
         validate_access(&mut tx, &draft.access).await?;
-        // Administrators connect for the installation; anyone else connects their own account.
-        let personal = crate::identity::administrator(&mut *tx, actor)
-            .await
-            .is_err();
         let mut draft = draft;
-        if personal {
+        if draft.personal {
             // A personal connection starts granted to none of its owner's agents.
             if matches!(draft.access, ProviderAccess::AllAgents) {
                 draft.access = ProviderAccess::ExplicitGrants { agents: Vec::new() };
             }
             may_grant(&mut tx, actor, granted_agents(&draft.access)?).await?;
+        } else {
+            crate::identity::administrator(&mut *tx, actor).await?;
         }
         let id = Uuid::new_v4();
         let credential = self.seal_connection(&mut *tx, id, sealed).await?;
         let row = (account, expires_in, problem);
-        let inserted = insert_row(&mut tx, (id, actor, personal), &draft, credential, row)
+        let inserted = insert_row(&mut tx, (id, actor), &draft, credential, row)
             .await?
             .ok_or(IdentityError::Conflict)?;
         tx.commit().await?;
@@ -581,11 +586,7 @@ impl Connections {
         let mut stored = self.stored(&mut tx, id, true).await?;
         let disabled = changed(&mut stored, &input)?;
         if let Some(access) = &input.access {
-            validate_access(&mut tx, access).await?;
-            if let Some(owner) = stored.owner {
-                let added = added_agents(&mut tx, id, granted_agents(access)?).await?;
-                may_grant(&mut tx, owner, &added).await?;
-            }
+            may_change_access(&mut tx, &stored, access).await?;
         }
         let credential = self.seal_connection(&mut *tx, id, &stored.sealed).await?;
         let changes = (&stored.config, credential, disabled);
@@ -823,7 +824,8 @@ impl Connections {
     ) -> Result<Vec<AgentConnection>, IdentityError> {
         let rows = sqlx::query!(
             r#"
-            SELECT c.id, connector, slug, config, access->>'mode' = 'all_agents' AS "all_agents!",
+            SELECT c.id, connector, slug, CASE WHEN t.shown THEN config END AS config,
+                access->>'mode' = 'all_agents' AS "all_agents!",
                 u.enabled AS "enabled!", g.granted AND NOT u.enabled AS "paused!", personal, created_by AS owner,
                 CASE WHEN t.shown THEN account END AS account, CASE WHEN t.shown THEN level END AS level,
                 CASE WHEN t.shown THEN status END AS status
@@ -842,7 +844,8 @@ impl Connections {
         Ok(rows
             .into_iter()
             .map(|row| AgentConnection {
-                events: events(&row.connector, &row.config),
+                // Someone else's settings stay theirs: every event the connector has, not those on.
+                events: events(&row.connector, row.config.as_ref()),
                 id: row.id,
                 connector: row.connector,
                 slug: row.slug,
@@ -1013,6 +1016,9 @@ pub(super) struct Draft {
     config: Value,
     access: ProviderAccess,
     level: Level,
+    /// Decided when the person starts, so a role that changes before they finish never turns their
+    /// own account into a shared one.
+    personal: bool,
 }
 
 /// Applies an update's settings, secrets and switched-off tools to `stored`, checked against the
@@ -1091,7 +1097,7 @@ async fn updated(
 /// The new row, unless its slug is taken.
 async fn insert_row(
     tx: &mut Transaction<'_, Postgres>,
-    (id, actor, personal): (Uuid, Uuid, bool),
+    (id, actor): (Uuid, Uuid),
     draft: &Draft,
     credential: Vec<u8>,
     (account, expires_in, problem): (Option<String>, Option<i64>, Option<String>),
@@ -1119,7 +1125,7 @@ async fn insert_row(
         actor,
         expires_in.map(|seconds| seconds as f64),
         problem,
-        personal,
+        draft.personal,
     )
     .fetch_optional(&mut **tx)
     .await
@@ -1133,23 +1139,28 @@ fn granted_agents(access: &ProviderAccess) -> Result<&[Uuid], IdentityError> {
     }
 }
 
-/// Those of `agents` the connection was not granted to yet. A grant that stopped working may stay
-/// while others change.
-async fn added_agents(
+/// Whether a connection's access may become `access`. A personal one opens only to agents its
+/// owner manages; a grant that stopped working may stay while others change.
+async fn may_change_access(
     tx: &mut Transaction<'_, Postgres>,
-    id: Uuid,
-    agents: &[Uuid],
-) -> Result<Vec<Uuid>, sqlx::Error> {
-    sqlx::query_scalar!(
+    stored: &Stored,
+    access: &ProviderAccess,
+) -> Result<(), IdentityError> {
+    validate_access(tx, access).await?;
+    let Some(owner) = stored.owner else {
+        return Ok(());
+    };
+    let added = sqlx::query_scalar!(
         r#"
         SELECT n.id AS "id!" FROM unnest($2::uuid[]) n(id) JOIN connections c ON c.id = $1
         WHERE NOT c.access->'agents' @> jsonb_build_array(n.id)
         "#,
-        id,
-        agents,
+        stored.id,
+        granted_agents(access)?,
     )
     .fetch_all(&mut **tx)
-    .await
+    .await?;
+    may_grant(tx, owner, &added).await
 }
 
 /// Refuses to give something personal to an agent its owner does not manage.
@@ -1168,19 +1179,20 @@ async fn may_grant(
     usable.then_some(()).ok_or(IdentityError::Forbidden)
 }
 
-/// The event kinds a connection reports, given the products it has switched on.
-fn events(connector: &str, config: &Value) -> Vec<String> {
+/// The event kinds a connection reports, given the products its settings switch on when known.
+fn events(connector: &str, config: Option<&Value>) -> Vec<String> {
     let Some(manifest) = cubebot_connectors::find(connector).map(|c| c.manifest()) else {
         return Vec::new();
     };
-    let enabled = manifest.enabled(config);
+    let enabled = config.map(|config| manifest.enabled(config));
     manifest
         .events
         .iter()
         .filter(|event| {
             event
                 .product
-                .is_none_or(|product| enabled.contains(&product))
+                .zip(enabled.as_ref())
+                .is_none_or(|(product, enabled)| enabled.contains(&product))
         })
         .map(|event| event.kind.to_owned())
         .collect()

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, connector, slug, account, config, level,\n                disabled_tools AS \"disabled_tools!: sqlx::types::Json<Vec<String>>\"\n            FROM connections\n            WHERE created_by=$1 AND ($2::uuid IS NULL OR id=$2)\n                AND connector IN ('google', 'microsoft', 'email')\n            ORDER BY connector, slug\n            ",
+  "query": "\n            SELECT id, connector, slug, account, config, level,\n                disabled_tools AS \"disabled_tools!: sqlx::types::Json<Vec<String>>\"\n            FROM connections\n            WHERE created_by=$1 AND ($2::uuid IS NULL OR id=$2)\n                AND (personal OR EXISTS(SELECT 1 FROM human_accounts a WHERE a.id=$1 AND a.role='administrator'))\n                AND connector IN ('google', 'microsoft', 'email')\n            ORDER BY connector, slug\n            ",
   "describe": {
     "columns": [
       {
@@ -55,5 +55,5 @@
       false
     ]
   },
-  "hash": "5e4983ae7cbd23c1167c4e4cc2ea0427c3a06f0e61f2cb7e0198519c912ab2a1"
+  "hash": "69faa733d66dbe2ace9d23accf363bd396b3c9174a709fa34d1a008e55e3903d"
 }

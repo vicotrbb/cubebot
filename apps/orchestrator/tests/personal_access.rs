@@ -1,10 +1,13 @@
 //! Whose accounts reach which agents, and what auditors may change, for each kind of person.
-use crate::{connections::Console, support};
+use crate::{
+    connections::{Console, Vendor},
+    support,
+};
 
 use axum::Router;
 use cubebot_orchestrator::{
     agents::{AgentId, Agents, CreateAgent},
-    connections::{Connections, Credentials},
+    connections::{Connections, Credentials, FinishSignIn, SignInStarted},
     identity::{
         Actor, Identity, IdentityError, Role,
         access::{Capability, GrantRequest, Recipient, Scope},
@@ -497,4 +500,63 @@ async fn a_shared_connection_never_borrows_a_personal_account() {
     let refused = town.connections.create_connection(ada.id, link).await;
     let refused = format!("{:?}", refused.err().unwrap());
     assert!(refused.contains("no longer exists"), "{refused}");
+}
+
+/// A person's role may change while the vendor has them; what they started stays theirs.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn an_account_stays_personal_when_its_owner_is_promoted_mid_sign_in() {
+    let town = Town::new().await;
+    let ada = town.add("ada", Role::Member).await;
+    let vendor = Vendor::default();
+    let origin = vendor.serve().await;
+    let connections = Connections::new(town.pool.clone(), Credentials::new([7; 32]))
+        .with_vendor_for_loopback_tests(&origin);
+    let start = |slug: &str, connection: Option<Uuid>| {
+        serde_json::from_value(
+            json!({"connector": "google", "slug": slug, "auth": "oauth2",
+            "config": {"client_id": "app.apps.googleusercontent.com", "products": ["gmail"]},
+            "secrets": {"client_secret": "GOCSPX-secret"}, "connection": connection}),
+        )
+        .unwrap()
+    };
+    let finish = async |actor: Uuid, started: SignInStarted| {
+        let SignInStarted::Redirect { sign_in, url, .. } = started else {
+            panic!("expected a redirect");
+        };
+        let url = openidconnect::url::Url::parse(&url).unwrap();
+        let state = url.query_pairs().find(|(key, _)| key == "state").unwrap().1;
+        let token = json!({"access_token": "a", "refresh_token": "r", "expires_in": 3599, "token_type": "Bearer"});
+        vendor.answer("/oauth2.googleapis.com/token", 200, token);
+        let account = json!({"sub": "1", "email": "ada@example.com"});
+        vendor.answer("/openidconnect.googleapis.com/v1/userinfo", 200, account);
+        let url = format!("http://127.0.0.1:1457/callback?state={state}&code=c");
+        connections
+            .finish_connection_sign_in(actor, sign_in, FinishSignIn { url: Some(url) })
+            .await
+    };
+    let started = connections
+        .start_connection_sign_in(ada.id, start("mail", None), None)
+        .await
+        .unwrap();
+    town.becomes(&ada, "administrator").await;
+    let saved = finish(ada.id, started).await.unwrap().unwrap();
+    assert!(saved.personal && saved.owner == ada.id);
+
+    // Someone no longer an administrator neither shares a new account nor replaces a shared one.
+    let new = connections
+        .start_connection_sign_in(ada.id, start("team", None), None)
+        .await
+        .unwrap();
+    let shared = finish(ada.id, new).await.unwrap().unwrap();
+    assert!(!shared.personal);
+    for again in [None, Some(shared.id)] {
+        town.becomes(&ada, "administrator").await;
+        let started = connections
+            .start_connection_sign_in(ada.id, start("other", again), None)
+            .await
+            .unwrap();
+        town.becomes(&ada, "member").await;
+        assert!(finish(ada.id, started).await.is_err(), "{again:?}");
+    }
 }
