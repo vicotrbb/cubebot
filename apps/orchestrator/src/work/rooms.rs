@@ -498,12 +498,13 @@ async fn add_members(
     }
     sqlx::query!(
         "
-        INSERT INTO room_members (room_id, agent_id)
-        SELECT $1, unnest($2::uuid[])
+        INSERT INTO room_members (room_id, agent_id, added_by)
+        SELECT $1, unnest($2::uuid[]), $3
         ON CONFLICT DO NOTHING
         ",
         room,
         &distinct,
+        actor.id,
     )
     .execute(&mut **tx)
     .await?;
@@ -692,7 +693,15 @@ async fn landed(
 ) -> Result<(), IdentityError> {
     super::activity::settle_room(tx, room).await?;
     if let Some((lead, brief)) = super::runs::led(tx, room, &mentioned).await? {
-        return deliver(tx, message, lead, &brief).await;
+        deliver(tx, message, lead, &brief).await?;
+        // The lead hands the rest their parts; one that may not answer says so in the room.
+        let answering = answering(tx, room).await?;
+        for agent in mentioned {
+            if !answering.iter().any(|member| member.id == agent) {
+                deliver(tx, message, agent, "").await?;
+            }
+        }
+        return Ok(());
     }
     for agent in mentioned {
         deliver(tx, message, agent, "").await?;

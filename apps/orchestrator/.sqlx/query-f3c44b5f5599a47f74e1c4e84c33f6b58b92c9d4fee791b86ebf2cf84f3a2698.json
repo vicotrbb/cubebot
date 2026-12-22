@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE connection_actions a\n            SET status=CASE WHEN $4::text IS NULL THEN 'approved' ELSE 'declined' END,\n                settled_by=$3, settled_at=clock_timestamp(), reason=NULLIF($4, ''),\n                approved_until=CASE WHEN $4::text IS NULL THEN clock_timestamp() + make_interval(mins => $5) END\n            FROM chat_turns t, connections c\n            WHERE a.id=$1 AND a.agent_id=$2 AND a.status='pending' AND t.id=a.turn_id AND c.id=a.connection_id\n            RETURNING a.connection_id, a.tool, a.input, c.slug, c.personal, t.actor_id\n            ",
+  "query": "\n            UPDATE connection_actions a\n            SET status=CASE WHEN $4::text IS NULL THEN 'approved' ELSE 'declined' END,\n                settled_by=$3, settled_at=clock_timestamp(), reason=NULLIF($4, ''),\n                approved_until=CASE WHEN $4::text IS NULL THEN clock_timestamp() + make_interval(mins => $5) END\n            FROM chat_turns t, connections c\n            WHERE a.id=$1 AND a.agent_id=$2 AND a.status='pending' AND t.id=a.turn_id AND c.id=a.connection_id\n            RETURNING a.connection_id, a.tool, a.input, c.slug, c.personal, t.actor_id, COALESCE(t.follows_id, t.id) AS \"asked!\"\n            ",
   "describe": {
     "columns": [
       {
@@ -32,6 +32,11 @@
         "ordinal": 5,
         "name": "actor_id",
         "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "asked!",
+        "type_info": "Uuid"
       }
     ],
     "parameters": {
@@ -49,8 +54,9 @@
       false,
       false,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "14c440c994771af03419d2b32ae778f323bd89d647646b4facdd3a7916cae7c9"
+  "hash": "f3c44b5f5599a47f74e1c4e84c33f6b58b92c9d4fee791b86ebf2cf84f3a2698"
 }

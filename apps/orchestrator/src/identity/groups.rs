@@ -358,8 +358,8 @@ async fn revise_group(
     revision.ok_or(IdentityError::Conflict)
 }
 
-/// Administrators change any local group's members and its managers, but do not join one that opens
-/// other people's agents, rooms or files. A group's managers add
+/// Administrators change any local group's members and its managers, but add nobody to one that opens
+/// agents, rooms or files they may not share themselves. A group's managers add
 /// and remove its members, unless the group carries a role. Mirrored groups follow their source.
 async fn may_change_members(
     transaction: &mut Transaction<'_, Postgres>,
@@ -407,34 +407,40 @@ async fn administrator_may_change(
     if owners_call && !members::is_owner(transaction, actor.id).await? {
         return Ok(false);
     }
-    let joins = input.present && input.account_id == actor.id;
-    if joins && opens_others(transaction, actor.id, input.group).await? {
+    if input.present && opens_others(transaction, actor.id, input).await? {
         return Ok(false);
     }
     actor_active_admin(transaction, actor).await
 }
 
-/// Whether joining the group would open someone else's agent, room or files to the actor. An
-/// administrator changes any group's members, and must not reach private content that way.
+/// Whether adding this account would open to it an agent, room or files that the actor may not
+/// share themselves. An administrator changes any group's members, and must hand nobody, a second
+/// account of their own included, someone else's private content that way.
 async fn opens_others(
     transaction: &mut Transaction<'_, Postgres>,
     actor: Uuid,
-    group: GroupId,
+    input: &MembershipChange,
 ) -> Result<bool, IdentityError> {
     Ok(sqlx::query_scalar!(
         r#"
-        SELECT EXISTS(
+        SELECT NOT EXISTS(SELECT 1 FROM human_team_members m WHERE m.team_id = $2 AND m.account_id = $3) AND (EXISTS(
             SELECT 1 FROM access_grants g
-            WHERE g.team_id = $2 AND g.revoked_at IS NULL AND NOT EXISTS(
+            WHERE g.team_id = $2 AND g.revoked_at IS NULL
+              AND NOT EXISTS(
                 SELECT 1 FROM effective_human_grants p
+                WHERE p.actor_id = $3 AND p.scope_kind = g.scope_kind AND p.scope_id = g.scope_id AND p.capability = g.capability)
+              AND NOT EXISTS(
+                SELECT 1 FROM effective_human_grants p
+                JOIN effective_human_grants m ON m.actor_id = p.actor_id AND m.scope_id = p.scope_id AND m.capability IN ('agent.manage', 'room.manage')
                 WHERE p.actor_id = $1 AND p.scope_kind = g.scope_kind AND p.scope_id = g.scope_id AND p.capability = g.capability)
         ) OR EXISTS(
             SELECT 1 FROM file_shares s JOIN files f ON f.id = s.file_id
-            WHERE s.team_id = $2 AND f.owner_account_id IS DISTINCT FROM $1
-        ) AS "opens!"
+            WHERE s.team_id = $2 AND f.owner_account_id IS DISTINCT FROM $1 AND f.owner_account_id IS DISTINCT FROM $3
+        )) AS "opens!"
         "#,
         actor,
-        group.0,
+        input.group.0,
+        input.account_id,
     )
     .fetch_one(&mut **transaction)
     .await?)

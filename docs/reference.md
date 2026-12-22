@@ -282,7 +282,7 @@ Members' own provider keys: `GET /api/me/providers`, `PUT /api/me/providers/{pro
 
 A routine waits only on a connection its agent may use.
 
-Groups (`POST /api/identity/groups` with optional `source: google|oidc` and `external_id`) may be mirrored from Google Workspace, configured with `GET`/`PUT /api/identity/google`, synced every 15 minutes or by `POST /api/identity/google/sync`, with Workspace groups listed by `GET /api/identity/google/groups`; or filled at each single sign-on from the provider's `groups_claim`, which may also admit people through `admit_groups`. Membership changes take an optional `manager` flag (administrators); group managers add and remove members of local groups without a role.
+Groups (`POST /api/identity/groups` with optional `source: google|oidc` and `external_id`) may be mirrored from Google Workspace, configured with `GET`/`PUT /api/identity/google`, synced every 15 minutes or by `POST /api/identity/google/sync`, with Workspace groups listed by `GET /api/identity/google/groups`; or filled at each single sign-on from the provider's `groups_claim`, which may also admit people through `admit_groups`. Membership changes take an optional `manager` flag (administrators); group managers add and remove members of local groups without a role. An administrator gets 403 when adding somebody would open to them an agent, room or file the administrator may not share.
 
 ### Teams and human permissions
 

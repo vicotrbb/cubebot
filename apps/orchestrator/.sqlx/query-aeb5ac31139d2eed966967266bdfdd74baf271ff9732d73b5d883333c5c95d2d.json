@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE card_fills f\n            SET status=CASE WHEN $4::text IS NULL THEN 'approved' ELSE 'declined' END,\n                settled_by=$3, settled_at=clock_timestamp(), reason=$4,\n                approved_until=CASE WHEN $4::text IS NULL THEN clock_timestamp() + make_interval(mins => $5) END\n            FROM chat_turns t, vault_items v\n            WHERE f.id=$1 AND f.agent_id=$2 AND f.status='pending' AND t.id=f.turn_id AND v.id=f.item_id\n            RETURNING f.item_id, f.card_name, f.domain, f.amount, t.actor_id, v.card_last4, v.personal\n            ",
+  "query": "\n            UPDATE card_fills f\n            SET status=CASE WHEN $4::text IS NULL THEN 'approved' ELSE 'declined' END,\n                settled_by=$3, settled_at=clock_timestamp(), reason=$4,\n                approved_until=CASE WHEN $4::text IS NULL THEN clock_timestamp() + make_interval(mins => $5) END\n            FROM chat_turns t, vault_items v\n            WHERE f.id=$1 AND f.agent_id=$2 AND f.status='pending' AND t.id=f.turn_id AND v.id=f.item_id\n            RETURNING f.item_id, f.card_name, f.domain, f.amount, t.actor_id, COALESCE(t.follows_id, t.id) AS \"asked!\", v.card_last4, v.personal\n            ",
   "describe": {
     "columns": [
       {
@@ -30,11 +30,16 @@
       },
       {
         "ordinal": 5,
+        "name": "asked!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
         "name": "card_last4",
         "type_info": "Text"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "personal",
         "type_info": "Bool"
       }
@@ -54,9 +59,10 @@
       false,
       false,
       false,
+      null,
       true,
       false
     ]
   },
-  "hash": "3637a8a207384911a50c47cbd7fb0498cfe07445297b4c857eeff3292ae1dd68"
+  "hash": "aeb5ac31139d2eed966967266bdfdd74baf271ff9732d73b5d883333c5c95d2d"
 }

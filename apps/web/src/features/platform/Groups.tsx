@@ -253,7 +253,8 @@ function MembersNote({ group, empty }: { group: Group; empty: boolean }) {
         ? 'Nobody yet. What you allow below reaches everyone you add. '
         : ''}
       Managers may add and remove members themselves, unless the group sets a
-      role.
+      role. Once someone shares an agent, room or file of theirs with the group,
+      only its managers add people.
     </p>
   )
 }

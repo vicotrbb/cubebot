@@ -352,7 +352,8 @@ async fn no_administrator_reaches_content_through_a_group_an_auditor_or_a_backup
     assert_eq!(adm.json("POST", path, Some(join(me))).await.0, 403);
     let bob = home.town.console("bob").await;
     let bob = text(&bob.json("GET", "/api/identity/me", None).await.1, "id");
-    assert_eq!(adm.json("POST", path, Some(join(bob))).await.0, 200);
+    // Nor anyone else, who could be a second account of theirs.
+    assert_eq!(adm.json("POST", path, Some(join(bob))).await.0, 403);
     // An auditor reads everything, so only the installation owner makes one, by any path.
     let audits = adm
         .json("POST", "/api/identity/groups", Some(group("Audits")))

@@ -561,13 +561,14 @@ async fn report(
     super::wake(tx, AgentId(agent)).await?;
     let reported = sqlx::query_scalar!(
         "
-        INSERT INTO chat_turns (conversation_id, actor_id, request_id, message)
-        VALUES ($1, $2, gen_random_uuid(), $3)
+        INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, follows_id)
+        SELECT $1, $2, gen_random_uuid(), $3, COALESCE(t.follows_id, t.id) FROM chat_turns t WHERE t.id=$4
         RETURNING id
         ",
         agent,
         person,
         summary(&settled),
+        turn,
     )
     .fetch_one(&mut **tx)
     .await?;

@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE login_handoffs h\n            SET status=CASE WHEN $3::text IS NULL THEN 'completed' ELSE 'declined' END,\n                settled_by=$2, settled_at=clock_timestamp(), declined_because=$3\n            FROM chat_turns t\n            WHERE h.agent_id=$1 AND h.status='pending' AND t.id=h.turn_id\n            RETURNING h.site, t.actor_id, COALESCE(t.follows_id, t.id) AS \"asked!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "site",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "actor_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "asked!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "89a1a1b12a5ec06249d3cfa93f4a8b50c9dfeb64339368062b8ced337f11c0d9"
+}

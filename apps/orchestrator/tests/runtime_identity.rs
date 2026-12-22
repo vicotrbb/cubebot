@@ -1558,8 +1558,12 @@ async fn a_seat_from_when_administrators_seated_anyones_agent_no_longer_reaches_
         "INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, broadcast_id) SELECT $2, b.actor_id, gen_random_uuid(), b.message, b.id FROM broadcasts b, rooms r WHERE r.id=$1",
         // A routine they made while the agent was theirs to use.
         "WITH u AS (INSERT INTO routines (agent_id, name, prompt, managed_by, created_by, request_id) SELECT $2, 'old', 'Old routine', 'person', r.created_by, gen_random_uuid() FROM rooms r WHERE r.id=$1 RETURNING id, agent_id, created_by) INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, routine_id, origin) SELECT agent_id, created_by, gen_random_uuid(), 'Old routine', id, 'schedule' FROM u",
+        // A login for the room's request is judged as the room is.
+        "INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, follows_id) SELECT $2, r.created_by, gen_random_uuid(), 'Room login', (SELECT id FROM chat_turns WHERE room_message_id IS NOT NULL) FROM rooms r WHERE r.id=$1",
+        // One broadcast does not open the chat to their own messages and wakes.
+        "INSERT INTO chat_turns (conversation_id, actor_id, request_id, message) SELECT $2, r.created_by, gen_random_uuid(), 'On my own' FROM rooms r WHERE r.id=$1",
         // What a finished login adds after the broadcast's reply asked for one.
-        "INSERT INTO chat_turns (conversation_id, actor_id, request_id, message) SELECT $2, r.created_by, gen_random_uuid(), 'Login completed' FROM rooms r WHERE r.id=$1",
+        "INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, follows_id) SELECT $2, r.created_by, gen_random_uuid(), 'Login completed', (SELECT id FROM chat_turns WHERE broadcast_id IS NOT NULL) FROM rooms r WHERE r.id=$1",
     ] {
         sqlx::query(statement)
             .bind(room)
@@ -1622,12 +1626,20 @@ async fn a_seat_from_when_administrators_seated_anyones_agent_no_longer_reaches_
     .unwrap();
     assert_eq!(
         refused,
-        ["failed", "failed", "failed"],
-        "room, routine, mention"
+        ["failed", "failed", "failed", "failed", "failed"],
+        "room, routine, room login, own message, mention"
     );
-    let sits = "SELECT sits_in_room($1, r.id) AND sits_in_team($1, t.id) FROM rooms r JOIN teams t ON t.room_id=r.id";
-    let sits = sqlx::query_scalar::<_, bool>(sits).bind(agent);
-    assert!(!sits.fetch_one(&f.pool).await.unwrap());
+    let sits = "SELECT sits_in_room($1, r.id), sits_in_team($1, t.id) FROM rooms r JOIN teams t ON t.room_id=r.id";
+    // Its owner made to run that room has not seated it there.
+    let runs = "INSERT INTO access_grants (account_id, scope_kind, scope_id, capability) VALUES ($1, 'room', $2, 'room.manage')";
+    sqlx::query(runs)
+        .bind(admin.id)
+        .bind(room)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let sits = sqlx::query_as::<_, (bool, bool)>(sits).bind(agent);
+    assert_eq!(sits.fetch_one(&f.pool).await.unwrap(), (false, false));
     // Shared by its owner, it takes part again.
     let shared = "INSERT INTO access_grants (account_id, scope_kind, scope_id, capability) VALUES ($1, 'conversation', $2, 'conversation.send'), ($1, 'agent', $2, 'agent.manage')";
     sqlx::query(shared)
@@ -1636,9 +1648,9 @@ async fn a_seat_from_when_administrators_seated_anyones_agent_no_longer_reaches_
         .execute(&f.pool)
         .await
         .unwrap();
-    let sits = "SELECT sits_in_room($1, r.id) AND sits_in_team($1, t.id) FROM rooms r JOIN teams t ON t.room_id=r.id";
-    let sits = sqlx::query_scalar::<_, bool>(sits).bind(agent);
-    assert!(sits.fetch_one(&f.pool).await.unwrap());
+    let sits = "SELECT sits_in_room($1, r.id), sits_in_team($1, t.id) FROM rooms r JOIN teams t ON t.room_id=r.id";
+    let sits = sqlx::query_as::<_, (bool, bool)>(sits).bind(agent);
+    assert_eq!(sits.fetch_one(&f.pool).await.unwrap(), (true, true));
     server.abort();
     f.task.abort();
 }

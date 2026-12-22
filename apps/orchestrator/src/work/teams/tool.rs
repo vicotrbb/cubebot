@@ -176,9 +176,18 @@ async fn chosen(
     name: &str,
 ) -> Result<Result<Uuid, String>, sqlx::Error> {
     Ok(match teammate(team, name) {
-        Err(refusal) if !refusal.contains("several") => reachable(tx, person, name)
-            .await?
-            .ok_or_else(|| format!("no agent you may add is named exactly {name}")),
+        Err(refusal) if !refusal.contains("several") => {
+            let Some(agent) = reachable(tx, person, name).await? else {
+                return Ok(Err(format!("no agent you may add is named exactly {name}")));
+            };
+            let sits =
+                sqlx::query_scalar!(r#"SELECT sits_in_team($1, $2) AS "sits!""#, agent, team.id)
+                    .fetch_one(&mut **tx)
+                    .await?;
+            sits.then_some(agent).ok_or_else(|| {
+                format!("the team's owner does not manage {name}, so it cannot join")
+            })
+        }
         found => found,
     })
 }
