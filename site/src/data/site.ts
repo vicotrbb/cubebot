@@ -1,8 +1,8 @@
 export const repo = 'https://github.com/vicotrbb/cubebot'
 export const sponsor = 'https://github.com/sponsors/vicotrbb'
 export const install = 'curl -fsSL https://cubebot.io/install.sh | bash'
-export const version = 'v0.8.1'
-export const released = '2026-12-16'
+export const version = 'v0.9.0'
+export const released = '2026-12-22'
 
 export const docs = {
   manifesto: `${repo}/blob/main/MANIFESTO.md`,
@@ -158,6 +158,19 @@ export const next = [
 ] as const
 
 export const releases = [
+  {
+    tag: 'v0.9.0',
+    date: '2026-12-22',
+    title: 'Your own accounts, private agents and a leaner console',
+    items: [
+      'Everyone connects their own accounts, MCP servers and vault items, and chooses which of the agents they manage may use them; administrators still offer shared ones to everyone',
+      'MCP servers that ask for a sign-in open it in the browser, and Cubebot renews the access on its own',
+      'Administrators run agents without reading them: they see status, usage and cost, and can stop or retire an agent, but its conversations, memory and files stay with the people it is shared with; auditors still read everything',
+      'An agent answers in a room or team only while whoever added it may still use that agent; after the upgrade, a room says so when an agent must be added again',
+      'Shared chats show who wrote each message',
+      'The console is redesigned around one lean frame, with every setting in one place',
+    ],
+  },
   {
     tag: 'v0.8.1',
     date: '2026-12-16',
