@@ -193,6 +193,11 @@ async fn an_overdue_schedule_runs_once_and_moves_past_now() {
     .execute(&pool)
     .await
     .unwrap();
+    let before =
+        sqlx::query_scalar!(r#"SELECT extract(epoch FROM clock_timestamp())::float8 AS "now!""#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(routines::tick(&pool).await.unwrap(), 1);
     assert_eq!(routines::tick(&pool).await.unwrap(), 0);
     let occurrences = work
@@ -202,8 +207,9 @@ async fn an_overdue_schedule_runs_once_and_moves_past_now() {
     assert_eq!(occurrences.len(), 1);
     assert_eq!(occurrences[0].origin, "schedule");
     let ahead = sqlx::query_scalar!(
-        r#"SELECT next_at > clock_timestamp() AND next_at <= clock_timestamp() + interval '5 minutes' AS "ahead!" FROM routines WHERE id=$1"#,
-        made.id
+        r#"SELECT next_at > to_timestamp($2) AND next_at <= clock_timestamp() + interval '5 minutes' AS "ahead!" FROM routines WHERE id=$1"#,
+        made.id,
+        before
     )
     .fetch_one(&pool)
     .await

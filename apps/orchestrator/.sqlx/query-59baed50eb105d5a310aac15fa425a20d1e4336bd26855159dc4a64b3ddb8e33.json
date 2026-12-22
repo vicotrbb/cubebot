@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT next_at > clock_timestamp() AND next_at <= clock_timestamp() + interval '5 minutes' AS \"ahead!\" FROM routines WHERE id=$1",
+  "query": "SELECT next_at > to_timestamp($2) AND next_at <= clock_timestamp() + interval '5 minutes' AS \"ahead!\" FROM routines WHERE id=$1",
   "describe": {
     "columns": [
       {
@@ -11,12 +11,13 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Float8"
       ]
     },
     "nullable": [
       null
     ]
   },
-  "hash": "b3ca0b07f9c3778d56718f04069ff3c68e21e845f50227fe747764fdace7b199"
+  "hash": "59baed50eb105d5a310aac15fa425a20d1e4336bd26855159dc4a64b3ddb8e33"
 }
