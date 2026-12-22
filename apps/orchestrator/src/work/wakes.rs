@@ -104,7 +104,7 @@ impl Work {
         sqlx::query_scalar!(
             "
             UPDATE wakes
-            SET instructions=$3, schedule=$4, time_zone=$5, next_at=to_timestamp($6), set_by='person', created_by=$7
+            SET instructions=$3, schedule=$4, time_zone=$5, next_at=to_timestamp($6), set_by='person', created_by=$7, follows_id=NULL
             WHERE id=$1 AND agent_id=$2
             RETURNING id
             ",

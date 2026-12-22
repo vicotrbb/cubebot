@@ -583,8 +583,8 @@ async fn suspended(
 }
 
 /// Marks the seats its new owner would vouch for unasked in a room or team about to change hands, or
-/// in all of a person's: those that do not work, and those of the new owner's own agents, which
-/// would outlive the share they came from.
+/// in all of a person's: those that do not work, and those of agents they may seat, which would
+/// outlive the share they came from. A seat the agent's own owner gave stays.
 async fn stop_seats(
     transaction: &mut Transaction<'_, Postgres>,
     moving: Uuid,
@@ -595,7 +595,8 @@ async fn stop_seats(
         UPDATE room_members m SET stopped = true
         FROM rooms r, agents g
         WHERE r.id = m.room_id AND g.id = m.agent_id AND r.created_by <> $2
-          AND (NOT sits_in_room(g.id, r.id) OR (g.created_by = $2 AND m.added_by IS DISTINCT FROM $2))
+          AND (NOT sits_in_room(g.id, r.id) OR (may_seat($2, g.id) AND m.added_by IS DISTINCT FROM $2
+            AND g.created_by IS DISTINCT FROM r.created_by AND g.created_by IS DISTINCT FROM m.added_by))
           AND (r.id = $1 OR r.created_by = $1 OR r.id = (SELECT room_id FROM teams WHERE id = $1))
         ",
         moving,
@@ -608,7 +609,8 @@ async fn stop_seats(
         UPDATE team_members m SET stopped = true
         FROM teams t, agents g
         WHERE t.id = m.team_id AND g.id = m.agent_id AND t.created_by <> $2
-          AND (NOT sits_in_team(g.id, t.id) OR g.created_by = $2)
+          AND (NOT sits_in_team(g.id, t.id) OR (g.created_by IS DISTINCT FROM t.created_by
+            AND (g.created_by = $2 OR was_given($2, 'agent', g.id, 'agent.manage'))))
           AND (t.id = $1 OR t.created_by = $1)
         ",
         moving,

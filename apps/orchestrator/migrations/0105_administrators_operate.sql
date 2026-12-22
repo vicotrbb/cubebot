@@ -19,8 +19,8 @@ UPDATE room_members m SET added_by = (
     ORDER BY k.actor_id = (SELECT created_by FROM agents WHERE id = m.agent_id) DESC, k.actor_id LIMIT 1);
 
 -- A seat the new owner never gave when its room or team changed hands: one that no longer worked, or
--- of an agent of theirs. Owning both would vouch for it, so only taking the agent out and adding it
--- again does.
+-- of an agent they may seat themselves. They would vouch for it unasked, so only taking the agent out
+-- and adding it again does.
 ALTER TABLE room_members ADD COLUMN stopped boolean NOT NULL DEFAULT false;
 ALTER TABLE team_members ADD COLUMN stopped boolean NOT NULL DEFAULT false;
 
@@ -71,10 +71,10 @@ $$;
 -- The broadcast an agent was answering when it set itself this wake, on whose authority it then runs.
 ALTER TABLE wakes ADD COLUMN follows_id uuid REFERENCES chat_turns(id);
 UPDATE wakes w SET follows_id = (
-    SELECT t.id FROM chat_turns t
-    WHERE t.conversation_id = w.agent_id AND t.actor_id = w.created_by AND t.broadcast_id IS NOT NULL
-      AND t.created_at <= w.created_at
-    ORDER BY t.sequence DESC LIMIT 1)
+    SELECT t.id FROM (
+        SELECT * FROM chat_turns WHERE conversation_id = w.agent_id AND created_at <= w.created_at
+        ORDER BY sequence DESC LIMIT 1) t
+    WHERE t.actor_id = w.created_by AND t.broadcast_id IS NOT NULL)
 WHERE w.set_by = 'agent';
 
 -- Whoever signs in as an auditor reads everything, so only the owner resets one, as for administrators.

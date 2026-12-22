@@ -1618,6 +1618,28 @@ async fn a_seat_from_when_administrators_seated_anyones_agent_no_longer_reaches_
     assert_eq!(runs_for, other);
     let done = json!({"kind":"done","response":"Done"});
     event(&mut channel, &next["turn"], 1, done).await;
+    // Whoever rewrites such a wake answers for it from then on.
+    let wake: Uuid = sqlx::query_scalar("INSERT INTO wakes (agent_id, instructions, next_at, set_by, created_by, request_id, follows_id) SELECT $1, 'Again', now() + interval '1 day', 'agent', $2, gen_random_uuid(), id FROM chat_turns WHERE broadcast_id IS NOT NULL RETURNING id")
+        .bind(agent)
+        .bind(other)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    let rewritten = json!({"instructions": "Mine now", "delay_minutes": 60});
+    let rewritten = serde_json::from_value(rewritten).unwrap();
+    work.update_wake(
+        &admin,
+        cubebot_orchestrator::agents::AgentId(agent),
+        wake,
+        &rewritten,
+    )
+    .await
+    .unwrap();
+    let follows: Option<Uuid> = sqlx::query_scalar("DELETE FROM wakes RETURNING follows_id")
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(follows, None);
     // Writing in the room neither offers the agent the message nor starts it again.
     let stopped = "UPDATE agents SET desired_state='stopped' WHERE id=$1";
     sqlx::query(stopped)
