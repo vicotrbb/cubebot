@@ -1302,6 +1302,15 @@ pub(crate) async fn delivery(channel: &mut Socket) -> Value {
         }
     }
 }
+/// The next delivery that is not the idle notice, which a poll may send whenever no turn runs.
+async fn delivery_past_idle(channel: &mut Socket) -> Value {
+    loop {
+        let next = delivery(channel).await;
+        if next["type"] != "idle" {
+            return next;
+        }
+    }
+}
 async fn event(channel: &mut Socket, turn: &Value, sequence: u64, event: Value) {
     report(
         channel,
@@ -1309,7 +1318,7 @@ async fn event(channel: &mut Socket, turn: &Value, sequence: u64, event: Value) 
     )
     .await;
     assert_eq!(
-        delivery(channel).await,
+        delivery_past_idle(channel).await,
         json!({"type":"ack","turn":turn,"sequence":sequence})
     );
 }
@@ -2069,7 +2078,7 @@ async fn uncertain_tool_effects_block_retry_until_an_outcome_is_reported() {
     );
     work.retry(&admin, conversation, id, &retry).await.unwrap();
     report(&mut channel, json!({"type":"pull"})).await;
-    let again = delivery(&mut channel).await;
+    let again = delivery_past_idle(&mut channel).await;
     assert_eq!(again["turn"], turn);
     assert_eq!(again["sequence"], 4);
     assert_eq!(again["prior"][0]["kind"], "tool_call");
@@ -2126,7 +2135,7 @@ async fn a_retried_turn_resumes_after_a_screenshot_without_its_image() {
     };
     work.retry(&admin, conversation, id, &retry).await.unwrap();
     report(&mut channel, json!({"type":"pull"})).await;
-    let again = delivery(&mut channel).await;
+    let again = delivery_past_idle(&mut channel).await;
     assert_eq!(again["turn"], turn);
     assert_eq!(
         again["prior"][1]["outcome"],

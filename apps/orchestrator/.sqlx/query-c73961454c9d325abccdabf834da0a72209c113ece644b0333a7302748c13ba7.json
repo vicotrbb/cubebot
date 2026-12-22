@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, sequence, message, status, response, error\n            FROM chat_turns\n            WHERE conversation_id=$1 AND room_message_id IS NULL AND call_id IS NULL AND (meeting_id IS NULL OR meeting_summary) AND (status IN ('queued','running','waiting','delegated') OR id=ANY($2))\n            ORDER BY sequence\n            ",
+  "query": "\n            SELECT id, sequence, turn_sender(chat_turns) AS \"sender!\", message, status, response, error\n            FROM chat_turns\n            WHERE conversation_id=$1 AND room_message_id IS NULL AND call_id IS NULL AND (meeting_id IS NULL OR meeting_summary) AND NOT quiet AND sequence>$2\n            ORDER BY sequence\n            LIMIT 100\n            ",
   "describe": {
     "columns": [
       {
@@ -15,21 +15,26 @@
       },
       {
         "ordinal": 2,
-        "name": "message",
+        "name": "sender!",
         "type_info": "Text"
       },
       {
         "ordinal": 3,
-        "name": "status",
+        "name": "message",
         "type_info": "Text"
       },
       {
         "ordinal": 4,
-        "name": "response",
+        "name": "status",
         "type_info": "Text"
       },
       {
         "ordinal": 5,
+        "name": "response",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
         "name": "error",
         "type_info": "Text"
       }
@@ -37,17 +42,18 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "UuidArray"
+        "Int8"
       ]
     },
     "nullable": [
       false,
       false,
+      null,
       false,
       false,
       true,
       true
     ]
   },
-  "hash": "959984e7744e727be76401444f91e3e82494da587ace45445e14cae89e797341"
+  "hash": "c73961454c9d325abccdabf834da0a72209c113ece644b0333a7302748c13ba7"
 }

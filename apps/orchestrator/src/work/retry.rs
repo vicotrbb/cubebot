@@ -106,7 +106,7 @@ async fn read_turn(
     sqlx::query_as!(
         TurnRow,
         "
-        SELECT id, sequence, message, status, response, error
+        SELECT id, sequence, turn_sender(chat_turns) AS \"sender!\", message, status, response, error
         FROM chat_turns
         WHERE id=$1 AND conversation_id=$2
         ",

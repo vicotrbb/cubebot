@@ -331,10 +331,13 @@ await eventually(
   async () => (await page.locator('.kb-prose img').count()) === 1,
   'an uploaded image shows in the page',
 )
-const loaded = await page
-  .locator('.kb-prose img')
-  .evaluate((img) => img.naturalWidth)
-check(loaded === 1, 'the image bytes actually load')
+await eventually(
+  async () =>
+    (await page
+      .locator('.kb-prose img')
+      .evaluate((img) => img.naturalWidth)) === 1,
+  'the image bytes actually load',
+)
 await eventually(
   async () => (await page.locator('.kb-file').count()) === 1,
   'the upload is listed under attachments',
@@ -451,12 +454,13 @@ await eventually(
 )
 await shot(page, 'kb-conflict')
 await page.getByRole('button', { name: 'Keep mine' }).click()
-await page.waitForTimeout(700)
-const after = await page.evaluate(
-  async (id) => (await globalThis.fetch(`/api/kb/pages/${id}`)).json(),
-  id,
-)
-check(after.body.includes('my words'), 'keeping mine saves mine over theirs')
+await eventually(async () => {
+  const after = await page.evaluate(
+    async (id) => (await globalThis.fetch(`/api/kb/pages/${id}`)).json(),
+    id,
+  )
+  return after.body.includes('my words')
+}, 'keeping mine saves mine over theirs')
 
 await page.getByRole('button', { name: 'Version history' }).click()
 await page.waitForTimeout(500)

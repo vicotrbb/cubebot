@@ -102,7 +102,6 @@ function AgentScreenFor({ agentId }: { agentId: string }) {
             <Conversation
               agent={agent}
               accountId={me.id}
-              you={me.login}
               canSend={can(agent, 'conversation_send')}
               turns={conversation.turns}
               streaming={conversation.streaming}

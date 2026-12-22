@@ -16837,6 +16837,7 @@
         "required": [
           "id",
           "sequence",
+          "sender",
           "message",
           "status",
           "terminal",
@@ -16918,6 +16919,10 @@
           },
           "response_deleted": {
             "type": "boolean"
+          },
+          "sender": {
+            "type": "string",
+            "description": "Login of the person who wrote this; empty when nobody did, as for a routine, a report on an\napproval, or a call or meeting, whose turns name their own."
           },
           "sequence": {
             "type": "integer",

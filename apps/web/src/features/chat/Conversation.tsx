@@ -32,7 +32,6 @@ const PAGE = 60
 export function Conversation({
   agent,
   accountId,
-  you,
   canSend,
   turns,
   streaming,
@@ -44,7 +43,6 @@ export function Conversation({
 }: {
   agent: AgentSummary
   accountId: string
-  you: string
   canSend: boolean
   onOpenThread: (turn: Turn) => void
 } & ReturnType<typeof useConversation>) {
@@ -98,19 +96,13 @@ export function Conversation({
         )}
         {visible.map((turn) =>
           turn.call ? (
-            <CallMessage
-              key={turn.id}
-              call={turn.call}
-              agent={agent.name}
-              you={you}
-            >
+            <CallMessage key={turn.id} call={turn.call} agent={agent.name}>
               {turn.call.turns.map((said) => (
                 <Exchange
                   key={said.id}
                   agent={agent}
                   turn={said}
                   streaming={undefined}
-                  you={you}
                   canSend={canSend}
                   onOpenThread={() => onOpenThread(said)}
                   onDeleted={(part) => edit(said.id, part)}
@@ -125,7 +117,6 @@ export function Conversation({
                   agent={agent}
                   turn={said}
                   streaming={undefined}
-                  you={you}
                   canSend={canSend}
                   onOpenThread={() => onOpenThread(said)}
                   onDeleted={(part) => edit(said.id, part)}
@@ -138,7 +129,6 @@ export function Conversation({
               agent={agent}
               turn={turn}
               streaming={streaming[turn.id]}
-              you={you}
               canSend={canSend}
               onOpenThread={() => onOpenThread(turn)}
               onDeleted={(part) => edit(turn.id, part)}
@@ -249,7 +239,6 @@ function Exchange({
   agent,
   turn,
   streaming,
-  you,
   canSend,
   onOpenThread,
   onDeleted,
@@ -257,7 +246,6 @@ function Exchange({
   agent: AgentSummary
   turn: Turn
   streaming: string | undefined
-  you: string
   canSend: boolean
   onOpenThread: () => void
   onDeleted: (part: Part) => void
@@ -275,7 +263,6 @@ function Exchange({
       {!turn.message_deleted && (
         <PersonMessage
           turn={turn}
-          you={you}
           agent={agent}
           deletable={deletable}
           onDeleted={onDeleted}
@@ -399,9 +386,13 @@ const listed = (tool: Turn['terminal'][number]) => tool.name !== 'todo_write'
 
 const SETTLED = ['complete', 'failed', 'cancelled']
 
-function OriginAvatar({ turn, you }: { turn: Turn; you: string }) {
+/** A report on an approval or a login has no writer: Cubebot tells the agent. */
+const writer = (turn: Turn) => turn.sender || 'Cubebot'
+
+function OriginAvatar({ turn }: { turn: Turn }) {
   const from = personOrigin(turn)
-  if (!from) return <PersonAvatar login={you} className="msg__avatar" />
+  if (!from)
+    return <PersonAvatar login={writer(turn)} className="msg__avatar" />
   return (
     <span className="avatar-initial msg__avatar" aria-hidden="true">
       {from.kind === 'routine' && <Repeat size={16} />}
@@ -417,13 +408,11 @@ function OriginAvatar({ turn, you }: { turn: Turn; you: string }) {
 
 function PersonMessage({
   turn,
-  you,
   agent,
   deletable,
   onDeleted,
 }: {
   turn: Turn
-  you: string
   agent: AgentSummary
   deletable: boolean
   onDeleted: (part: Part) => void
@@ -441,7 +430,7 @@ function PersonMessage({
       who={agent.name}
       onDeleted={onDeleted}
     >
-      <OriginAvatar turn={turn} you={you} />
+      <OriginAvatar turn={turn} />
       <div className="msg__body">
         {from?.kind === 'approvals' ? (
           <Settled who={capital(via ?? '')} text={shownRequest(turn)} />
@@ -454,7 +443,9 @@ function PersonMessage({
         ) : (
           <>
             <div className="msg__head">
-              <span className="msg__author">{via ? capital(via) : you}</span>
+              <span className="msg__author">
+                {via ? capital(via) : writer(turn)}
+              </span>
               <AppVia turn={turn} />
             </div>
             <Markdown text={shownRequest(turn)} />

@@ -276,7 +276,7 @@ impl Work {
     ) -> Result<HashMap<Uuid, Vec<Turn>>, IdentityError> {
         let rows = sqlx::query!(
             r#"
-            SELECT meeting_id AS "meeting_id!", id, sequence, message, status, response, error
+            SELECT meeting_id AS "meeting_id!", id, sequence, turn_sender(chat_turns) AS "sender!", message, status, response, error
             FROM chat_turns
             WHERE meeting_id=ANY($1) AND conversation_id=$2 AND NOT meeting_summary
             ORDER BY sequence
@@ -293,6 +293,7 @@ impl Work {
                 Turn::from(TurnRow {
                     id: row.id,
                     sequence: row.sequence,
+                    sender: row.sender,
                     message: row.message,
                     status: row.status,
                     response: row.response,
@@ -407,6 +408,7 @@ fn message(row: MeetingRow, held: &mut Held) -> Turn {
     let mut meeting = Turn::from(TurnRow {
         id: row.id,
         sequence: row.sequence,
+        sender: String::new(),
         message: String::new(),
         status: status.to_owned(),
         response: None,

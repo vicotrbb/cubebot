@@ -6909,6 +6909,11 @@ export interface components {
       origin?: null | components['schemas']['Origin']
       response?: string | null
       response_deleted: boolean
+      /**
+       * @description Login of the person who wrote this; empty when nobody did, as for a routine, a report on an
+       *     approval, or a call or meeting, whose turns name their own.
+       */
+      sender: string
       /** Format: int64 */
       sequence: number
       status: string
