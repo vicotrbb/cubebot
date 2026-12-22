@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, connector, slug, auth, account, config AS \"config!: _\", access AS \"access!: Access\",\n                level, disabled_tools AS \"disabled_tools!: _\", free, status, problem,\n                (to_jsonb(checked_at) #>> '{}') AS checked_at, (to_jsonb(expires_at) #>> '{}') AS expires_at,\n                (to_jsonb(polled_at) #>> '{}') AS polled_at, personal, created_by AS owner\n            FROM connections\n            WHERE $1::uuid IS NULL OR id = $1\n            ORDER BY connector, slug\n            ",
+  "query": "\n            SELECT id, connector, slug, auth, account, config AS \"config!: _\", access AS \"access!: Access\",\n                level, disabled_tools AS \"disabled_tools!: _\", free, status, problem,\n                (to_jsonb(checked_at) #>> '{}') AS checked_at, (to_jsonb(expires_at) #>> '{}') AS expires_at,\n                (to_jsonb(polled_at) #>> '{}') AS polled_at, personal, created_by AS owner,\n                paused_agents(access, personal, created_by) AS \"paused!\"\n            FROM connections\n            WHERE ($1::uuid IS NULL OR id = $1) AND ($2::uuid IS NULL OR NOT personal OR created_by = $2)\n            ORDER BY connector, slug\n            ",
   "describe": {
     "columns": [
       {
@@ -87,10 +87,16 @@
         "ordinal": 16,
         "name": "owner",
         "type_info": "Uuid"
+      },
+      {
+        "ordinal": 17,
+        "name": "paused!",
+        "type_info": "UuidArray"
       }
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid"
       ]
     },
@@ -111,8 +117,9 @@
       null,
       null,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "872d260024ca0f3b8d01bd27ee0ddb96ddad0db15e82fa1af59141fcd17607ae"
+  "hash": "4a15114b7fa2cdb266137a16e8dd2a60fb76128d43a33ed748b7a62ea43e0749"
 }

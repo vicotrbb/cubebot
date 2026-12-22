@@ -34,6 +34,7 @@ impl Connections {
             ("renewal", self.renew_due().await),
             ("poll", self.poll_due().await),
             ("check", self.recheck_stale().await),
+            ("paused grants", self.note_paused().await),
         ] {
             if let Err(error) = result {
                 tracing::warn!(?error, what, "connection upkeep failed");
@@ -273,6 +274,22 @@ impl Connections {
         }
     }
 
+    /// Records which agents a personal connection stopped serving, so Activity tells its owner; the
+    /// time moves only when another agent joins them.
+    async fn note_paused(&self) -> Result<(), IdentityError> {
+        sqlx::query!(
+            "
+            UPDATE connections c
+            SET paused = n.agents, paused_at = CASE WHEN n.agents <@ c.paused THEN c.paused_at ELSE clock_timestamp() END
+            FROM (SELECT id, paused_agents(access, personal, created_by) AS agents FROM connections WHERE personal) n
+            WHERE n.id = c.id AND n.agents <> c.paused
+            "
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     async fn recheck_stale(&self) -> Result<(), IdentityError> {
         let stale = sqlx::query_scalar!(
             "
@@ -304,7 +321,8 @@ impl Connections {
             SELECT c.id, c.connector FROM connections c
             WHERE c.status <> 'sign_in_again'
                 AND (c.polled_at IS NULL OR c.polled_at < clock_timestamp() - interval '2 minutes')
-                AND EXISTS(SELECT 1 FROM routines r WHERE r.trigger_connection = c.id AND r.enabled)
+                AND EXISTS(SELECT 1 FROM routines r WHERE r.trigger_connection = c.id AND r.enabled
+                    AND agent_may_use(c.access, c.personal, c.created_by, r.agent_id))
             ORDER BY c.polled_at NULLS FIRST LIMIT 16
             "
         )
@@ -402,7 +420,7 @@ impl Connections {
             .await
             .map_err(|error| unpolled(error.into()))?;
         tx.commit().await.map_err(|error| unpolled(error.into()))?;
-        let cx = self.context(stored.config, credential, stored.personal);
+        let cx = self.context(stored.config, credential, stored.owner.is_some());
         let poll = stored
             .connector
             .poll(&cx, cursor.as_deref())

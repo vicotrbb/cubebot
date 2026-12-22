@@ -36,6 +36,25 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
+/// What a person may do to something agents are given: a shared one is every administrator's to
+/// manage, a personal one its owner's alone. An administrator may still take a personal one away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Authority {
+    Manage,
+    Withdraw,
+}
+
+impl Authority {
+    /// `None` when it does not exist as far as `actor` may know; `owner` is a personal one's.
+    fn of(actor: Uuid, administrator: bool, owner: Option<Uuid>) -> Option<Self> {
+        match owner {
+            Some(owner) if owner == actor => Some(Self::Manage),
+            Some(_) => administrator.then_some(Self::Withdraw),
+            None => administrator.then_some(Self::Manage),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Connections {
     pool: PgPool,

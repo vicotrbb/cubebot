@@ -1,7 +1,7 @@
 use super::room::{Command, Inbound, Joiner, Refusal, Who, close, opened};
 use super::wire::{self, Budget, Client, Server};
 use super::{Handle, Live};
-use crate::identity::Identity;
+use crate::identity::{Identity, Role};
 use crate::meetings::{attendee, public::guest_name};
 use axum::extract::ws::{Message, WebSocket};
 use futures_util::stream::{SplitSink, SplitStream};
@@ -51,6 +51,10 @@ impl Watch {
         else {
             return false;
         };
+        // Someone made an auditor meanwhile only reads now; speaking reaches agents.
+        if actor.role == Role::Auditor {
+            return false;
+        }
         matches!(
             attendee(&self.pool, actor.id, self.meeting).await,
             Ok(Some(_))

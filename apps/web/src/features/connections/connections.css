@@ -516,6 +516,13 @@ dialog.sheet::backdrop {
   justify-content: space-between;
   gap: 12px;
 }
+.account__paused {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+}
 .account__agents {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));

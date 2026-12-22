@@ -97,6 +97,8 @@ export const admin = {
   savePolicy: (policy: Policy) =>
     ok(api.PUT('/api/identity/policy', { body: { request_id: id(), policy } })),
   inventory: () => ok(api.GET('/api/identity/inventory')),
+  removeConnection: (id: string) =>
+    ok(api.DELETE('/api/connections/{id}', { params: { path: { id } } })),
   spend: (days = 30) =>
     ok(api.GET('/api/identity/spend', { params: { query: { days } } })),
   directory: () => ok(api.GET('/api/identity/directory')),

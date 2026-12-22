@@ -105,6 +105,7 @@ impl Meetings {
                 disabled_tools AS "disabled_tools!: sqlx::types::Json<Vec<String>>"
             FROM connections
             WHERE created_by=$1 AND ($2::uuid IS NULL OR id=$2)
+                AND (personal OR EXISTS(SELECT 1 FROM human_accounts a WHERE a.id=$1 AND a.role='administrator'))
                 AND connector IN ('google', 'microsoft', 'email')
             ORDER BY connector, slug
             "#,

@@ -99,10 +99,12 @@ function AccountsSection({
               <Mark id={connection.connector} />
               <div className="entry__main">
                 <span className="entry__name">{connection.slug}</span>
-                <span className="entry__detail">{accountNote(connection)}</span>
+                <span className="entry__detail">
+                  {accountNote(connection, me)}
+                </span>
               </div>
               <Switch
-                checked={connection.enabled}
+                checked={connection.enabled || connection.paused}
                 disabled={!mayToggle(connection, administrator, me)}
                 label={`${agent.name} may use ${connection.slug}`}
                 onChange={(enabled) => void grant(connection, enabled)}
@@ -122,11 +124,20 @@ function mayToggle(
   me: string | undefined,
 ) {
   if (connection.personal)
-    return connection.owner === me || (administrator && connection.enabled)
+    return (
+      connection.owner === me ||
+      (administrator && (connection.enabled || connection.paused))
+    )
   return administrator && !connection.all_agents
 }
 
-function accountNote(connection: AgentConnection) {
+function accountNote(connection: AgentConnection, me: string | undefined) {
+  if (connection.paused)
+    return connection.owner === me
+      ? 'Stopped: you do not manage this agent'
+      : 'Someone’s own account · stopped: they do not manage this agent'
+  if (connection.personal && connection.owner !== me)
+    return 'Someone’s own account'
   const problem =
     connection.status === 'sign_in_again'
       ? 'needs sign-in again'
@@ -138,7 +149,11 @@ function accountNote(connection: AgentConnection) {
     : connection.enabled
       ? 'granted'
       : 'not granted'
-  return [connection.account, LEVEL[connection.level], problem ?? reach]
+  return [
+    connection.account,
+    connection.level && LEVEL[connection.level],
+    problem ?? reach,
+  ]
     .filter(Boolean)
     .join(' · ')
 }

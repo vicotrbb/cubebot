@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT c.id, connector, slug, CASE WHEN t.shown THEN config END AS config,\n                access->>'mode' = 'all_agents' AS \"all_agents!\",\n                u.enabled AS \"enabled!\", g.granted AND NOT u.enabled AS \"paused!\", personal, created_by AS owner,\n                CASE WHEN t.shown THEN account END AS account, CASE WHEN t.shown THEN level END AS level,\n                CASE WHEN t.shown THEN status END AS status\n            FROM connections c\n            CROSS JOIN LATERAL (SELECT NOT personal OR created_by = $1 AS shown) t\n            CROSS JOIN LATERAL (SELECT COALESCE(access->'agents' @> jsonb_build_array($2::uuid), false) AS granted) g\n            CROSS JOIN LATERAL (SELECT agent_may_use(access, personal, created_by, $2) AS enabled) u\n            WHERE t.shown OR g.granted\n            ORDER BY connector, slug\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "connector",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "slug",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "config",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 4,
+        "name": "all_agents!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 5,
+        "name": "enabled!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 6,
+        "name": "paused!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 7,
+        "name": "personal",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 8,
+        "name": "owner",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 9,
+        "name": "account",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "level",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "status",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "b3b9664316bf6a7c88236324daa9287f86a5bda13ca907a50ffb5666174c81e8"
+}

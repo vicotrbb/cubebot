@@ -299,6 +299,10 @@ async fn assembled(
     Ok(routes
         .layer(axum::Extension(apps.clone()))
         .layer(axum::middleware::from_fn_with_state(
+            identity.clone(),
+            browser::auditors_read,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
             identity,
             browser::csrf,
         ))

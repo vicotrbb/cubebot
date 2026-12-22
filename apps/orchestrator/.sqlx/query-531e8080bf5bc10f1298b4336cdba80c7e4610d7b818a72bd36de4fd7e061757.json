@@ -1,0 +1,68 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH owned AS (\n                SELECT 'agent' AS kind, id, name, created_by AS owner, false AS personal, NULL AS connector\n                FROM agents WHERE desired_state <> 'retired'\n                UNION ALL\n                SELECT 'room', r.id, r.name, r.created_by, false, NULL\n                FROM rooms r\n                WHERE NOT r.task AND NOT r.archived AND NOT EXISTS(SELECT 1 FROM teams t WHERE t.room_id = r.id)\n                UNION ALL\n                SELECT 'team', id, name, created_by, false, NULL FROM teams WHERE deleted_at IS NULL\n                UNION ALL\n                SELECT 'connection', id, slug, created_by, personal, connector FROM connections\n            )\n            SELECT o.kind AS \"kind!\", o.id AS \"id!\", o.name AS \"name!\", o.owner AS \"owner!\",\n                   h.login AS \"owner_login!\", h.active AS \"owner_active!\", o.personal AS \"personal!\", o.connector,\n                   CASE WHEN o.personal THEN (SELECT jsonb_array_length(c.access->'agents') FROM connections c WHERE c.id = o.id)\n                       ELSE (SELECT count(*) FROM access_grants g WHERE g.scope_id = o.id AND g.revoked_at IS NULL) END AS \"shares!\"\n            FROM owned o JOIN human_accounts h ON h.id = o.owner\n            ORDER BY h.active, o.kind, lower(o.name)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "owner!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "owner_login!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "owner_active!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 6,
+        "name": "personal!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 7,
+        "name": "connector",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "shares!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "531e8080bf5bc10f1298b4336cdba80c7e4610d7b818a72bd36de4fd7e061757"
+}

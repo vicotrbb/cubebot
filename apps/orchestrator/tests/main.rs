@@ -48,6 +48,7 @@ mod memory_http;
 mod oidc_config;
 mod orchestrator_owner;
 mod persistence;
+mod personal_access;
 mod platform;
 mod pod_specification;
 mod provider_configuration;

@@ -176,7 +176,7 @@ impl Connections {
         input: StartSignIn,
         origin: Option<&str>,
     ) -> Result<SignInStarted, ConnectError> {
-        let (draft, secrets, replacing) = self.draft(input.connection, &input).await?;
+        let (draft, secrets, replacing) = self.draft(actor, &input).await?;
         let redirect = redirect_to(input.callback, origin)?;
         let auth = method(draft.connector.manifest(), draft.auth)?;
         let (step, started) = match auth {
@@ -203,10 +203,10 @@ impl Connections {
     /// What the sign-in will save: a new connection, or one signing in again.
     async fn draft(
         &self,
-        existing: Option<Uuid>,
+        actor: Uuid,
         input: &StartSignIn,
     ) -> Result<(Draft, BTreeMap<String, String>, Option<Uuid>), ConnectError> {
-        let Some(id) = existing else {
+        let Some(id) = input.connection else {
             let connector = connector(&input.connector)?;
             let manifest = connector.manifest();
             let auth = method(manifest, &input.auth)?;
@@ -225,6 +225,7 @@ impl Connections {
                 config,
                 access: input.access.clone().unwrap_or_default(),
                 level: input.level.unwrap_or(manifest.level),
+                personal: self.connects_own(actor).await?,
             };
             return Ok((draft, input.secrets.clone(), None));
         };
@@ -252,6 +253,7 @@ impl Connections {
             config,
             access: ProviderAccess::default(),
             level: manifest.level,
+            personal: stored.owner.is_some(),
         };
         Ok((draft, secrets, Some(id)))
     }
@@ -484,7 +486,7 @@ impl Connections {
                 sign_in.draft.connector,
                 &sign_in.draft.config,
                 credential,
-                false,
+                sign_in.draft.personal,
             )
             .await?;
         Ok(Signed {
@@ -527,8 +529,13 @@ impl Connections {
                     token: token.clone(),
                 };
                 signed.account = Some(
-                    self.check(sign_in.draft.connector, &signed.config, credential, false)
-                        .await?,
+                    self.check(
+                        sign_in.draft.connector,
+                        &signed.config,
+                        credential,
+                        sign_in.draft.personal,
+                    )
+                    .await?,
                 );
                 signed.sealed.access_token = Some(token);
                 signed.expires_in = Some(expires_at - super::now());
@@ -558,6 +565,7 @@ impl Connections {
             let account = (signed.account, signed.expires_in, signed.problem);
             return self.insert(actor, draft, &signed.sealed, account).await;
         };
+        self.manages_connection(actor, id).await?;
         let mut tx = self.pool.begin().await?;
         let credential = self.seal_connection(&mut *tx, id, &signed.sealed).await?;
         sqlx::query!(
@@ -710,6 +718,7 @@ impl Draft {
             config: self.config.clone(),
             access: self.access.clone(),
             level: self.level,
+            personal: self.personal,
         }
     }
 }

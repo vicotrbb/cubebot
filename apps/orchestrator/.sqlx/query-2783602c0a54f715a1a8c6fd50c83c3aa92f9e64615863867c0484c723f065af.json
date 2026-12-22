@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT connector, auth, config, personal, credential, extract(epoch FROM expires_at)::bigint AS expires_at\n            FROM connections WHERE id = $1\n            ",
+  "query": "\n            SELECT connector, auth, config, personal, created_by, credential, extract(epoch FROM expires_at)::bigint AS expires_at\n            FROM connections WHERE id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -25,11 +25,16 @@
       },
       {
         "ordinal": 4,
+        "name": "created_by",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 5,
         "name": "credential",
         "type_info": "Bytea"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "expires_at",
         "type_info": "Int8"
       }
@@ -45,8 +50,9 @@
       false,
       false,
       false,
+      false,
       null
     ]
   },
-  "hash": "8db047a00c875c40f1a3fdf2563369dffe1d6682638d754ce2ae639c62282ebc"
+  "hash": "2783602c0a54f715a1a8c6fd50c83c3aa92f9e64615863867c0484c723f065af"
 }

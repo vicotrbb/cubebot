@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT r.id FROM routines r JOIN connections c ON c.id=r.trigger_connection\n        WHERE c.id=$1 AND r.trigger_event=$2 AND r.enabled\n            AND agent_may_use(c.access, c.personal, c.created_by, r.agent_id)\n        ORDER BY r.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ed9779ce9113597a80d597652a25ae054ada8ebdbc0ad83d2597076bdee9a7e2"
+}

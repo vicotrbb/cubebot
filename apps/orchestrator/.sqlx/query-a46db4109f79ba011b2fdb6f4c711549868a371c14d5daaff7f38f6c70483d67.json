@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT id, connector FROM connections c\n        WHERE slug=$1 AND (agent_may_use(access, personal, created_by, $2)\n            OR EXISTS(SELECT 1 FROM routines r WHERE r.id=$3 AND r.trigger_connection=c.id))\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "connector",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "a46db4109f79ba011b2fdb6f4c711549868a371c14d5daaff7f38f6c70483d67"
+}
