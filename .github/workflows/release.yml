@@ -19,6 +19,7 @@ jobs:
   # Native runners per architecture; Rust under QEMU emulation takes hours.
   images:
     strategy:
+      fail-fast: false
       matrix:
         image: [orchestrator, web, agent]
         arch: [amd64, arm64]
@@ -40,13 +41,23 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       # The commit's time, not the build's, so both architectures of one release agree.
       - run: >-
-          docker build --push -f "apps/$IMAGE/Dockerfile"
+          docker build -f "apps/$IMAGE/Dockerfile"
           --build-arg CUBEBOT_VERSION="$TAG"
           --build-arg CUBEBOT_REVISION="$GITHUB_SHA"
           --build-arg CUBEBOT_CREATED="$(git log -1 --format=%cI)"
           -t "ghcr.io/vicotrbb/cubebot-$IMAGE:$TAG-${{ matrix.arch }}" .
         env:
           IMAGE: ${{ matrix.image }}
+      # GHCR sometimes answers a finished upload with "unknown blob"; pushing again goes through.
+      - name: Push the image
+        run: |
+          for try in 1 2 3 4 5; do
+            docker push "$REF" && exit 0
+            sleep $((try * 10))
+          done
+          exit 1
+        env:
+          REF: ghcr.io/vicotrbb/cubebot-${{ matrix.image }}:${{ env.TAG }}-${{ matrix.arch }}
 
   sandbox:
     permissions:

@@ -41,6 +41,17 @@ jobs:
           --build-arg CUBEBOT_VERSION="${TAG:-dev}"
           --build-arg CUBEBOT_REVISION="$GITHUB_SHA"
           --build-arg CUBEBOT_CREATED="$(git log -1 --format=%cI)"
-          ${TAG:+--push -t "ghcr.io/vicotrbb/cubebot-sandbox:$TAG"} .
+          ${TAG:+-t "ghcr.io/vicotrbb/cubebot-sandbox:$TAG"} .
         env:
           TAG: ${{ inputs.tag }}
+      # GHCR sometimes answers a finished upload with "unknown blob"; pushing again goes through.
+      - name: Push the image
+        if: inputs.tag != ''
+        run: |
+          for try in 1 2 3 4 5; do
+            docker push "$REF" && exit 0
+            sleep $((try * 10))
+          done
+          exit 1
+        env:
+          REF: ghcr.io/vicotrbb/cubebot-sandbox:${{ inputs.tag }}
