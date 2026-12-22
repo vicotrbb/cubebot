@@ -20,13 +20,23 @@ def check_access(base, admin, member):
         "present": True,
     }
     assert request(base, "/api/identity/groups/membership", admin, change)[0] == 200
-    scope = {"kind": "agent", "id": str(uuid.uuid4())}
+    definition = {
+        "request_id": str(uuid.uuid4()),
+        "name": "Shared with a group",
+        "instructions": "Be brief",
+    }
+    status, agent = request(base, "/api/agents", admin, definition)
+    assert status == 201
+    scope = {"kind": "agent", "id": agent["id"]}
     grant = {
         "request_id": str(uuid.uuid4()),
         "scope": scope,
         "capability": "memory_read",
         "recipient": {"kind": "group", "id": team["id"]},
     }
+    # Only whoever owns or manages something shares it, administrators included.
+    unowned = grant | {"scope": {"kind": "agent", "id": str(uuid.uuid4())}}
+    assert request(base, "/api/identity/access/grants", admin, unowned)[0] == 403
     assert request(base, "/api/identity/access/grants", admin, grant)[0] == 201
     check_effective_access(base, member, scope, team["id"])
     change |= {
