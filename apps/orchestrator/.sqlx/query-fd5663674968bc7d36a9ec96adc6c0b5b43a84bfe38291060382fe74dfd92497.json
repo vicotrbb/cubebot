@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT 1 FROM teams WHERE room_id = $1 AND deleted_at IS NULL) AS \"team!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "team!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fd5663674968bc7d36a9ec96adc6c0b5b43a84bfe38291060382fe74dfd92497"
+}

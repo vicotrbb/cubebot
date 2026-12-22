@@ -1,3 +1,6 @@
+-- Compiling the updates below takes longer than running them.
+SET LOCAL jit = off;
+
 -- What an administrator may do to anyone's agent, next to the people who manage it: see its status,
 -- usage and cost, cap its budget, and start, stop or retire it. Never its content: that takes a
 -- grant in effective_human_grants, which being an administrator does not give.

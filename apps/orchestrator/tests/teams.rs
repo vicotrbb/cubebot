@@ -337,14 +337,6 @@ async fn a_room_changing_hands_does_not_outlive_the_share_its_seats_came_from() 
             .await
             .unwrap();
     };
-    let withdraw = async || {
-        sqlx::query("UPDATE access_grants SET revoked_at=clock_timestamp() WHERE account_id=$1 AND scope_id=$2")
-            .bind(admin.id)
-            .bind(dot)
-            .execute(&pool)
-            .await
-            .unwrap();
-    };
     let sits = async |room: Uuid| -> bool {
         sqlx::query_scalar("SELECT sits_in_room($1, $2)")
             .bind(dot)
@@ -383,7 +375,7 @@ async fn a_room_changing_hands_does_not_outlive_the_share_its_seats_came_from() 
     let hers = open(carol, "Hers").await;
     hand(carol, Owned::Room, hers, dan.id).await;
     assert!(sits(hers).await);
-    // A team's room given away alone is not reopened by saving the team.
+    // Nor is a team's room reopened by saving the team, and it cannot be given away alone.
     let team = work
         .create_team(
             admin,
@@ -395,13 +387,27 @@ async fn a_room_changing_hands_does_not_outlive_the_share_its_seats_came_from() 
         .await
         .unwrap();
     assert!(sits(team.room).await);
-    withdraw().await;
-    hand(admin, Owned::Room, team.room, carol.id).await;
-    assert!(!sits(team.room).await);
+    let alone = Transfer {
+        request_id: Uuid::new_v4(),
+        kind: Owned::Room,
+        id: team.room,
+        to: dan.id,
+    };
+    assert!(matches!(
+        identity.transfer(admin, &alone).await,
+        Err(IdentityError::Conflict)
+    ));
+    // Daniel may message Dot but not manage it, which is enough to vouch for a room seat.
+    sqlx::query("UPDATE access_grants SET revoked_at=clock_timestamp() WHERE account_id=$1 AND capability='agent.manage'")
+        .bind(dan.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    hand(admin, Owned::Team, team.id, dan.id).await;
     let again = UpdateTeam {
         expected_revision: team.revision,
         team: save("Ops again", None, vec![member(dot, "Lead", None)]),
     };
-    work.update_team(admin, team.id, &again).await.unwrap();
+    work.update_team(dan, team.id, &again).await.unwrap();
     assert!(!sits(team.room).await);
 }
