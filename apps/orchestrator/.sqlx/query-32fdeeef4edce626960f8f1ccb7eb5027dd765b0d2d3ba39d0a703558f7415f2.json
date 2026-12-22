@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM mcp_servers WHERE refresh_after <= clock_timestamp() ORDER BY refresh_after LIMIT 64",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "32fdeeef4edce626960f8f1ccb7eb5027dd765b0d2d3ba39d0a703558f7415f2"
+}

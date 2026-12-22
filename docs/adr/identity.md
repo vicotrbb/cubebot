@@ -145,17 +145,17 @@ Ownership: the orchestrator's identity and membership module owns team records a
 
 ## Members own what they create
 
-Accepted 2026-11-27. Amended 2026-12-22: being an administrator gives a person's own connection no reach, and an auditor's writes are refused in one place.
+Accepted 2026-11-27. Amended 2026-12-22: being an administrator gives a person's own connection no reach, and an auditor's writes are refused in one place. Amended 2026-12-22: [Personal connections, MCP servers and vault items](#personal-connections-mcp-servers-and-vault-items).
 
 **Decision.** People run their own corner of the installation: members create and own agents, rooms, agent teams, personal connections and their own provider keys, and share them, while administrators set what members may do and see everything. The user asked for this on 2026-11-27, choosing installation ownership with creator management (the installation keeps the records; the creator owns and manages them).
 
 - **Roles.** Four built-in roles. An *administrator* runs the installation and reads everything ([Administrator content access](#administrator-content-access) is unchanged). An *auditor* reads everything, including the people, groups, ownership and audit pages, and changes nothing but their own profile, sign-in, preferences, read marks and devices: earlier shares and groups give them only what reads, and one middleware refuses every other write, joining a meeting included. A *member* creates and shares within the installation policy. A *guest* uses only what is shared with them: they create nothing, share nothing and see no directory. Custom roles stay out.
 - **Installation owner.** One administrator is the installation owner, first the account that set the installation up (on an upgraded installation, its earliest active administrator). Only the owner makes or unmakes administrators, suspends or reactivates an administrator, maps a group to the administrator role, changes who is in a group mapped to it or deletes one, or hands ownership to another administrator. Nobody changes their own standing or the owner's.
 - **Ownership.** The person who creates an agent, room or agent team owns it (`created_by` is the owner) and holds every capability on it through grants `effective_human_grants` derives, without grant rows, while they are an active member or administrator: an owner made auditor or guest holds nothing on what they once created. The owner or an administrator hands it to another active member or administrator; an administrator moves everything someone owns at once. A suspended owner's resources keep working for the people they are shared with, and the console lists them as needing a new owner. Ownership of a personal connection never moves: it holds the person's own credentials.
-- **Member policy.** Administrators decide whether members may create agents, rooms, agent teams and personal connections and bring provider keys, and how many live agents one member may own (three by default, since every agent is a sandbox). Administrators are not limited; a member handing an agent to another member is, so the limit holds. A new installation starts with members allowed; an upgraded one keeps what members could do before, nothing, until an administrator turns it on.
+- **Member policy.** Administrators decide whether members may create agents, rooms, agent teams, and personal connections and MCP servers, and bring provider keys, and how many live agents one member may own (three by default, since every agent is a sandbox). Administrators are not limited; a member handing an agent to another member is, so the limit holds. A new installation starts with members allowed; an upgraded one keeps what members could do before, nothing, until an administrator turns it on.
 - **Sharing.** An owner, or anyone holding `agent.manage` on the agent or `room.manage` on the room, shares it with people or groups and revokes those shares, never handing out a capability they do not hold. Rooms add only agents their creator may talk to, and agent teams only agents their owner manages, so nobody reaches someone else's private agent through them. Sharing an agent shares what it learned: [Unified memory per agent](memory.md#unified-memory-per-agent) still applies.
 - **Groups.** A group is local, mirrored from a Google Workspace group (a service account with domain-wide delegation reads the linked groups every 15 minutes and matches members by the verified address of their single sign-on identity), or filled at each single sign-on from a groups claim. Local groups may have managers who add and remove members; mirrored groups change only at their source. A group may carry a role its members get; that role follows membership. The owner's never changes, nor does that of an administrator the owner made directly. A token without the groups claim (as some providers send for people in too many groups) leaves memberships as they were. Mirroring trusts the single sign-on provider's verified addresses, so a provider that lets people choose their own verified address must not be used with mirrored groups.
-- **Personal connections and keys.** A member's connection is personal: it serves only agents its owner has chosen and manages, meaning they own the agent or hold a Manage share of it. Being an administrator does not count, for a member who became one either. One SQL function, `personal_usable`, decides it when access is granted, when the agent's tools are listed, when a routine waits on its events and each time a credential is handed out, so it stops when the owner is suspended, becomes a guest or auditor, or stops managing the agent. The grant stays: the owner sees it as stopped on the account and in Activity, and it works again if they manage the agent again. It links only to its owner's own personal connections, and a shared connection only to shared ones. Nobody else uses, edits, tests or signs in to it again, or reads its activity. An administrator sees its name, type and owner, and may withdraw it from an agent or delete it; an auditor sees it listed. The audit log, which both read, names the tools an agent asked to run on it, never what it sent. A member's own API key for a pay-as-you-go provider serves agents they own that choose that provider, before any installation key, while they are an active member allowed to bring keys or an administrator; signed-in plans stay under [Personal subscription connections](#personal-subscription-connections).
+- **Personal connections and keys.** Members and administrators connect their own accounts, MCP servers and vault items for agents they manage: [Personal connections, MCP servers and vault items](#personal-connections-mcp-servers-and-vault-items). A member's own API key for a pay-as-you-go provider serves agents they own that choose that provider, before any installation key, while they are an active member allowed to bring keys or an administrator; signed-in plans stay under [Personal subscription connections](#personal-subscription-connections).
 - **Own sign-in.** People change their password (ending their other sessions), list and end sessions, create named personal API tokens and may turn on a time-based second factor with single-use recovery codes; the secret is sealed with the credential key. Administrators issue one-day password reset links and remove a lost second factor. A reset link works only while its maker is an active administrator, and only the owner's reset an account that has since become an administrator's. A token made from a single sign-on session ends with that sign-on policy, as the session does. Second-factor codes spend from the same attempt budget as passwords.
 
 **Rationale.** With every creation and share going through an administrator, an organization could not give people assistants of their own, and the access model existed only for administrators to operate. Deriving ownership inside the existing grant view keeps one authorization path, so every existing check honours owners without change. The alternative ownership model, user-owned resources that leave with their owner, was declined because work would vanish with the person.
@@ -245,7 +245,7 @@ This amends [Installation-managed provider connections](#installation-managed-pr
 
 ## Administrator-managed integration configuration
 
-Accepted 2026-10-23. Amended 2026-10-25: approved connections are usable by all eligible agents by default, with a per-connection specific-grants mode.
+Accepted 2026-10-23. Amended 2026-10-25: approved connections are usable by all eligible agents by default, with a per-connection specific-grants mode. Amended 2026-12-22: [Personal connections, MCP servers and vault items](#personal-connections-mcp-servers-and-vault-items).
 
 **Decision.** Only installation administrators register and configure integrations. The user selected this policy on 2026-10-23. Administrators define available servers, applicable configuration, credential references and tool availability. Managers may issue specific grants for approved integrations only within explicitly delegated assignment authority; ordinary agent management does not grant integration-registration rights.
 
@@ -270,7 +270,7 @@ Adding or changing managed integrations requires administrator involvement. Once
 
 ## Installation-managed external account connections
 
-Accepted 2026-10-23. Amended 2026-10-25: enabled external account and reusable website connections are usable by all eligible agents by default, with a per-connection specific-grants mode. Amended 2026-11-01: an agent may hold website logins of its own in the vault. Amended 2026-11-05: [Native connectors](#native-connectors) settles most open details. Amended 2026-11-27: members may connect their own accounts as personal connections ([Members own what they create](#members-own-what-they-create)).
+Accepted 2026-10-23. Amended 2026-10-25: enabled external account and reusable website connections are usable by all eligible agents by default, with a per-connection specific-grants mode. Amended 2026-11-01: an agent may hold website logins of its own in the vault. Amended 2026-11-05: [Native connectors](#native-connectors) settles most open details. Amended 2026-11-27: members may connect their own accounts as personal connections ([Members own what they create](#members-own-what-they-create)). Amended 2026-12-22: [Personal connections, MCP servers and vault items](#personal-connections-mcp-servers-and-vault-items).
 
 **Decision.** External account connections are installation-managed. Administrators manage connection records and choose each connection's access: all eligible agents (the default) or specific grants ([Installation-wide connection access by default](#installation-wide-connection-access-by-default)). The user selected this model on 2026-10-23. Cubebot does not introduce a user-owned connection category for email, calendars, repositories or other external integrations. Reusable website account access follows the same administrative model, with one exception: an agent may hold website logins and secrets of its own as agent-scoped vault items ([A vault the desktop arbiter fills](#a-vault-the-desktop-arbiter-fills)), besides installation-managed ones.
 
@@ -295,7 +295,7 @@ External account onboarding and installation connection administration require a
 
 ## Installation-wide connection access by default
 
-Accepted 2026-10-25. Amended 2026-11-27: personal connections are always granted per agent ([Members own what they create](#members-own-what-they-create)).
+Accepted 2026-10-25. Amended 2026-11-27: personal connections are always granted per agent ([Members own what they create](#members-own-what-they-create)). Amended 2026-12-22: [Personal connections, MCP servers and vault items](#personal-connections-mcp-servers-and-vault-items).
 
 **Decision.** Keep all integrations and connections installation-managed and make enabled, approved connections usable by all eligible installation agents by default. Each connection has an access setting: all agents, or specific grants. All agents is the default for newly configured connections. The user explicitly selected this change on 2026-10-25.
 
@@ -318,6 +318,47 @@ Proposed schema: `access_mode = all_agents | explicit_grants`, plus the existing
 **Open details.** Exact connection revocation mechanics (qualification work); per-agent exclusions from all-agents connections and vault items are not introduced and stay open for vault items ([A vault the desktop arbiter fills](#a-vault-the-desktop-arbiter-fills)).
 
 **Validation scenarios.** New connections default to all agents; existing and new agents can discover and use approved capabilities without assignment; restricted connections require grants; turning the default off removes baseline eligibility; stale caches cannot authorize new operations; approved tool additions follow the current audience; new unapproved tools remain unavailable; disabled connections stay unavailable; and broad usability does not expose raw secrets or change model or account selection.
+
+## Personal connections, MCP servers and vault items
+
+Accepted 2026-12-22, as the user specified it that day.
+
+**Decision.** Every member and administrator connects their own accounts, MCP servers and vault items, and chooses which of their agents use them. Administrators still share theirs with everyone.
+
+- **Personal or shared.** Each account, MCP server and vault item is one person's own or shared with everyone. An agent's own vault items are neither. What someone adds is their own unless an administrator says otherwise ("Everyone" in the console, `personal: false` in the API). It never changes sides afterwards: a shared copy is added again.
+- **The rule.** Something personal reaches only agents its owner manages and has chosen, and it starts with none. Managing means owning the agent or holding a Manage share of it; being an administrator does not count. One SQL function, `personal_usable`, decides it when access is granted, when tools are listed, when a routine waits on events and each time a credential leaves for an agent. So it stops when the owner is suspended, becomes a guest or auditor, or stops managing the agent. Accounts and vault items stop at their next use, an MCP server at the agent's next turn. The grant stays: the owner sees it as stopped, there and in Activity, and it works again if they manage the agent again.
+- **Other people.** Nobody else uses, edits, tests or signs in to it, or reads its activity. An administrator sees its name, type, owner and agents, and may take it from an agent or delete it. An auditor sees it listed. No response returns a secret. The audit log, which both read, names the tools an agent asked to run, never what it sent, and leaves out a personal vault item's site and username.
+- **Through a shared agent.** Everyone who can use an agent can act through what its managers gave it. The console says so where the choice is made. An agent types its owner's passwords and cards, but no other person can fill them from the desktop, and only a personal card's owner approves a payment with it.
+- **MCP secrets reach the agent.** An MCP server runs in or is called from the agent's sandbox, so its environment variables and headers go there with each turn, where someone who controls the agent's computer can read them. A sign-in ([MCP servers sign in with OAuth](#mcp-servers-sign-in-with-oauth)) sends only a short-lived access token.
+- **Names.** MCP server names are unique per person and among the shared ones, since an agent's tools carry them. An agent cannot be given a second one of the same name: the refusal names the other. If a shared server takes a name later, the agent uses the shared one and the owner's shows "not used here" with what to do. The same holds for vault secrets apps name. Account names stay unique across the installation.
+- **Policy.** The setting that lets members connect accounts also covers MCP servers. Turned off, what they added keeps working and can be removed. Personal vault items are always allowed to members and administrators. Guests and auditors have none.
+- **Links and addresses.** A personal account links only to its owner's own accounts, and a shared one only to shared ones. A personal account reaches only public addresses, an administrator's included; a service on a private network is connected for everyone.
+
+**Rationale.** People's own mail, repositories and passwords are what make an agent theirs, and an administrator should not have to hold them. Keeping one table per kind with an owner and a flag, and one function for the rule, leaves a single place to get it right.
+
+**What changed.** It amends [Members own what they create](#members-own-what-they-create), which covered accounts only and left administrators without any of their own, [Administrator-managed integration configuration](#administrator-managed-integration-configuration), [Installation-managed external account connections](#installation-managed-external-account-connections), [Installation-wide connection access by default](#installation-wide-connection-access-by-default), [A vault the desktop arbiter fills](#a-vault-the-desktop-arbiter-fills) and [Payment cards in the vault](#payment-cards-in-the-vault-typed-only-after-a-person-approves-the-payment).
+
+**Consequences.** On upgrade, MCP servers, vault items and shared accounts stay shared and unchanged. Personal accounts keep their grants, except on agents their owner does not manage, which stop; the owner is told. An administrator's script that adds something for everyone must now send `personal: false`.
+
+**Validation scenarios.** For each kind: an owner gives it to an agent they manage and it is used; an administrator cannot give, edit or read it, and can withdraw it; it stops when the owner is suspended or loses Manage, and resumes; a co-manager cannot use someone else's card; two people's servers of one name do not meet on one agent.
+
+## MCP servers sign in with OAuth
+
+Accepted 2026-12-22.
+
+**Decision.** A remote MCP server may be signed in to with OAuth, following the MCP authorization specification. The orchestrator holds the tokens and renews them; agents receive only the access token. A pasted `Authorization` header still works for servers without OAuth, and takes its place.
+
+- **Finding the way in.** The server's `401` challenge or its well-known address names its protected-resource metadata (RFC 9728), which names the authorization server, whose own metadata (RFC 8414 or OpenID discovery) must name the same issuer and offer PKCE with S256.
+- **Being a client.** Cubebot registers itself (RFC 7591). Where the authorization server registers nobody but takes a client described by a document, it names its own at `/api/mcp-servers/client.json`, which needs a public address.
+- **The exchange.** PKCE S256, a random state that belongs to one person's sign-in and works once, the resource indicator (RFC 8707) on every request, and the issuer check of RFC 9207. An installation served over HTTPS or on the person's own machine gets the browser back at its callback; otherwise the person pastes the address they landed on.
+- **Renewal.** Tokens are sealed to the server. Each renewal is its own task that first claims the server by moving its due time, so a slow token server delays no other and no lock is held while it answers. A refusal asks the owner to sign in again; no answer is tried again. A new address drops the sign-in, which was the old one's.
+- **Addresses.** For a sign-in the orchestrator calls only public HTTPS addresses, checked as typed, after DNS resolution and on every redirect. Answers are bounded.
+
+**Rationale.** Pasted tokens are long-lived, reach the sandbox and expire without anyone noticing. Renewing in the orchestrator keeps the refresh token out of the sandbox, as for [provider sign-ins](#orchestrator-owned-provider-authentication-refresh).
+
+**Open details.** Servers on private addresses cannot be signed in to and need a pasted token. A turn that outlasts its access token gets a refusal from the server until the next turn. Client secrets agreed with a vendor in advance cannot be entered.
+
+**Validation scenarios.** Discovery, registration, exchange and renewal against a fake authorization server; a forged state changes nothing; a refused renewal asks for a new sign-in; a slow token server delays no other renewal; private and redirected addresses are refused.
 
 ## Native connectors
 
@@ -395,7 +436,7 @@ Usage: an agent asked to email a report calls `gmail-work__gmail_send`; the cons
 
 ## A vault the desktop arbiter fills
 
-Accepted 2026-11-01.
+Accepted 2026-11-01. Amended 2026-12-22: [Personal connections, MCP servers and vault items](#personal-connections-mcp-servers-and-vault-items).
 
 **Decision.** The orchestrator keeps a vault of logins and secrets, and the desktop arbiter ([Desktop as a VMM device](sandbox.md#desktop-as-a-vmm-device)) types them for the agent. The user selected this on 2026-11-01.
 
@@ -415,7 +456,7 @@ This amends [Installation-managed external account connections](#installation-ma
 
 ## Payment cards in the vault, typed only after a person approves the payment
 
-Accepted 2026-11-18, as the user specified it that day.
+Accepted 2026-11-18, as the user specified it that day. Amended 2026-12-22: [Personal connections, MCP servers and vault items](#personal-connections-mcp-servers-and-vault-items).
 
 **Decision.** The vault ([A vault the desktop arbiter fills](#a-vault-the-desktop-arbiter-fills)) gains a `card` kind, in installation and agent scope, so an agent can pay on a checkout page without a person typing the card.
 

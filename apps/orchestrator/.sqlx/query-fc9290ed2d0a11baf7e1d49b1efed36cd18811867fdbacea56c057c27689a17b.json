@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT i.personal AS \"personal!\", i.owner IS NOT DISTINCT FROM a.id AS \"own!\",\n                a.role = 'administrator' AS \"administrator!\"\n            FROM (\n                SELECT id, personal, created_by AS owner FROM connections\n                UNION ALL SELECT id, personal, created_by FROM mcp_servers\n                UNION ALL SELECT id, personal, created_by FROM vault_items WHERE agent_id IS NULL\n            ) i JOIN human_accounts a ON a.id = $1 AND a.active\n            WHERE i.id = $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "personal!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "own!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "administrator!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "fc9290ed2d0a11baf7e1d49b1efed36cd18811867fdbacea56c057c27689a17b"
+}

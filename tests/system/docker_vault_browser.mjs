@@ -82,7 +82,7 @@ try {
   await page.getByRole('heading', { name: 'Vault', exact: true }).waitFor()
   for (const name of ['Shared', 'Keeper only', 'Own', 'Generated', site])
     await page.getByText(name, { exact: true }).first().waitFor()
-  await page.getByRole('heading', { name: 'Installation items' }).waitFor()
+  await page.getByRole('heading', { name: /^Given to/ }).waitFor()
   await page.getByText(`ada on ${site}`).first().waitFor()
   const html = await page.content()
   for (const value of [...secrets, secret]) assert.ok(!html.includes(value))

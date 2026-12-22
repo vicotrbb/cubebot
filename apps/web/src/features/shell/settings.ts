@@ -1,12 +1,20 @@
 import type { Schemas } from '../../api/types'
 
-/** Settings in the order people look for them: their own, who may do what, what agents run on, the installation. */
+/** Settings in the order people look for them: their own, what everyone shares, who may do what, what agents run on, the installation. */
 export const SETTINGS = [
   {
     title: 'You',
     pages: [
       ['/you', 'Profile'],
       ['/connections', 'Your connections'],
+    ],
+  },
+  {
+    title: 'Shared with everyone',
+    pages: [
+      ['/platform/connections', 'Shared accounts'],
+      ['/platform/mcp', 'Shared MCP servers'],
+      ['/platform/vault', 'Shared vault'],
     ],
   },
   {
@@ -23,9 +31,6 @@ export const SETTINGS = [
     title: 'Agents',
     pages: [
       ['/platform/providers', 'AI providers'],
-      ['/platform/connections', 'Connections'],
-      ['/platform/mcp', 'MCP servers'],
-      ['/platform/vault', 'Vault'],
       ['/platform/speech', 'Speech'],
       ['/platform/meetings', 'Meetings'],
       ['/platform/tasks', 'Tasks'],
@@ -54,12 +59,11 @@ const AUDITED: readonly string[] = [
 export function settingsFor(role: Schemas['Role'] | undefined) {
   return SETTINGS.map(({ title, pages }) => ({
     title,
-    pages: pages.filter(([to]) =>
-      title === 'You'
-        ? // Administrators connect accounts for everyone, under Agents.
-          role !== 'administrator' || to !== '/connections'
-        : role === 'administrator' ||
-          (role === 'auditor' && AUDITED.includes(to)),
+    pages: pages.filter(
+      ([to]) =>
+        title === 'You' ||
+        role === 'administrator' ||
+        (role === 'auditor' && AUDITED.includes(to)),
     ),
   })).filter(({ pages }) => pages.length > 0)
 }

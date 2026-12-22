@@ -2,8 +2,9 @@
 use crate::{
     agents::AgentId,
     connections::{
-        AgentConnection, Authority, Catalog, ConnectError, ConnectionActivity, ConnectionSummary,
-        Connections, FinishSignIn, SaveConnection, SignInStarted, StartSignIn, UpdateConnection,
+        AgentConnection, Catalog, ConnectError, ConnectionActivity, ConnectionSummary, Connections,
+        FinishSignIn, Kind, SaveConnection, SharedService, SignInStarted, StartSignIn,
+        UpdateConnection,
     },
     identity::{
         Actor, Identity, IdentityError,
@@ -47,7 +48,8 @@ pub(super) struct ConnectionGrant {
     start,
     finish,
     agent_connections,
-    grant
+    grant,
+    shared_services
 ))]
 pub(super) struct Doc;
 
@@ -61,6 +63,7 @@ pub(super) fn router(identity: Identity, connections: Connections) -> Router {
         .route("/api/connections/{id}", put(update).delete(delete))
         .route("/api/connections/{id}/check", post(check))
         .route("/api/connections/{id}/activity", get(activity))
+        .route("/api/shared-services", get(shared_services))
         .route("/api/agents/{id}/connections", get(agent_connections))
         .route("/api/agents/{id}/connections/{connection}", put(grant))
         .layer(DefaultBodyLimit::max(64 * 1024))
@@ -88,7 +91,7 @@ async fn connector(api: &Api, headers: &HeaderMap) -> Result<Actor, IdentityErro
 /// Administrators change the shared connections, and everyone only their own personal ones.
 async fn editor(api: &Api, headers: &HeaderMap, id: Uuid) -> Result<Actor, IdentityError> {
     let actor = super::identity::actor(&api.identity, headers).await?;
-    api.connections.manages_connection(actor.id, id).await?;
+    api.connections.manages(actor.id, id).await?;
     Ok(actor)
 }
 
@@ -186,7 +189,7 @@ async fn delete(
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, IdentityError> {
     let actor = super::identity::actor(&api.identity, &headers).await?;
-    api.connections.connection_authority(actor.id, id).await?;
+    api.connections.authority(actor.id, id).await?;
     let slug = api.connections.delete_connection(id).await?;
     let event = Event::by(actor.id, "connection.delete").on(id);
     api.identity
@@ -265,24 +268,18 @@ async fn callback(
     RawQuery(query): RawQuery,
 ) -> Redirect {
     let to = |page: &str, query: String| Redirect::to(&format!("{page}?{query}"));
+    let refused = |why: &str| to("/connections", format!("sign_in_error={why}"));
     let (Some(origin), Some(query)) = (api.identity.browser_origin.clone(), query) else {
-        return to("/platform/connections", "sign_in_error=unexpected".into());
+        return refused("unexpected");
     };
     let Ok(actor) = connector(&api, &headers).await else {
-        return to("/platform/connections", "sign_in_error=signed_out".into());
+        return refused("signed_out");
     };
-    // Members manage their own connections outside Platform.
-    let page = if actor.administrator {
-        "/platform/connections"
-    } else {
-        "/connections"
-    };
-    let back = |query: String| to(page, query);
     let landed = format!("{}?{query}", crate::connections::callback_address(&origin));
     let state = url_state(&landed);
     let Some(sign_in) = state.and_then(|state| api.connections.connection_sign_in_for(&state))
     else {
-        return back("sign_in_error=expired".into());
+        return refused("expired");
     };
     let input = FinishSignIn { url: Some(landed) };
     match api
@@ -292,17 +289,33 @@ async fn callback(
     {
         Ok(Some(connection)) => {
             audit(&api, &actor, "connection.sign_in", &connection).await;
-            back(format!("connected={}", connection.id))
+            let page = if connection.personal {
+                "/connections"
+            } else {
+                "/platform/connections"
+            };
+            to(page, format!("connected={}", connection.id))
         }
-        Ok(None) | Err(_) => back("sign_in_error=refused".into()),
+        Ok(None) | Err(_) => refused("refused"),
     }
 }
 
-fn url_state(landed: &str) -> Option<String> {
+pub(super) fn url_state(landed: &str) -> Option<String> {
     let url = reqwest::Url::parse(landed).ok()?;
     url.query_pairs()
         .find(|(key, _)| key == "state")
         .map(|(_, value)| value.into_owned())
+}
+
+/// The shared accounts, MCP servers and vault items the caller's agents may use: names and kinds,
+/// never settings or secrets.
+#[utoipa::path(get, path = "/api/shared-services", operation_id = "shared_services", responses((status = 200, body = Vec<SharedService>)))]
+async fn shared_services(
+    State(api): State<Api>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<SharedService>>, IdentityError> {
+    let actor = super::identity::actor(&api.identity, &headers).await?;
+    Ok(Json(api.connections.shared_services(actor.id).await?))
 }
 
 /// The shared connections and the caller's own with whether this agent may use each, and the names
@@ -332,17 +345,11 @@ async fn grant(
     headers: HeaderMap,
     Path((agent, connection)): Path<(AgentId, Uuid)>,
     Json(input): Json<ConnectionGrant>,
-) -> Result<StatusCode, IdentityError> {
+) -> Result<StatusCode, ConnectError> {
     let actor = super::identity::actor(&api.identity, &headers).await?;
-    let authority = api
-        .connections
-        .connection_authority(actor.id, connection)
-        .await?;
-    if input.enabled && authority == Authority::Withdraw {
-        return Err(IdentityError::Forbidden);
-    }
+    let what = (Kind::Connection, connection);
     api.connections
-        .grant_connection(connection, agent, input.enabled)
+        .give(actor.id, what, agent, input.enabled)
         .await?;
     let detail = json!({"agent": agent.0, "enabled": input.enabled});
     let event = Event::by(actor.id, "connection.grant")

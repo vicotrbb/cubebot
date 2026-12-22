@@ -125,7 +125,10 @@ def items(world):
     login = {"kind": "login", "site": world["site"].host}
     world["items"] = {
         "Shared": save(
-            admin, login | {"name": "Shared", "username": "shared", "secret": SHARED}
+            admin,
+            login
+            | {"name": "Shared", "username": "shared", "secret": SHARED}
+            | {"personal": False},
         ),
         "Keeper only": save(
             admin,
@@ -133,6 +136,7 @@ def items(world):
                 "kind": "secret",
                 "name": "Keeper only",
                 "secret": KEEPER_ONLY,
+                "personal": False,
                 "access": {"mode": "explicit_grants", "agents": [keeper]},
             },
         ),
@@ -154,14 +158,14 @@ def refusals(world):
     admin, controller = people["admin"], people["controller"]
     viewer, outsider = people["viewer"], people["outsider"]
     secret = {"kind": "secret", "name": "x", "secret": "x"}
-    save(controller, secret, 403)
-    controller.api("/api/vault", expected=403)
+    save(controller, secret | {"personal": False}, 403)
+    assert controller.api("/api/vault") == []
     save(viewer, secret | {"agent": keeper}, 403)
     save(outsider, secret | {"agent": keeper}, 403)
     save(controller, secret | {"agent": other}, 403)
     Api(world["base"], world["ca"])("/api/vault", expected=401)
     shared, own = item(world, "Shared")["id"], item(world, "Own")["id"]
-    save(controller, secret, 403, "PUT", f"/api/vault/{shared}")
+    save(controller, secret, 404, "PUT", f"/api/vault/{shared}")
     viewer.api(f"/api/vault/{own}", expected=403, method="DELETE")
     outsider.api(f"/api/vault/{own}", expected=403, method="DELETE")
     login = {"kind": "login", "name": "Bad", "site": "x.example", "username": "u"}
@@ -170,8 +174,9 @@ def refusals(world):
     save(admin, login | {"username": "ünï", "secret": "ok"}, 400)
     save(admin, {"kind": "secret", "name": "Bad", "site": "x", "secret": "ok"}, 400)
     save(admin, secret | {"agent": keeper, "access": {"mode": "all_agents"}}, 400)
-    save(admin, {"kind": "secret", "name": "Shared", "secret": "dup"}, 409)
-    print("PASS refusals: the controller cannot list or save installation items or")
+    dup = {"kind": "secret", "name": "Shared", "secret": "dup", "personal": False}
+    save(admin, dup, 409)
+    print("PASS refusals: the controller cannot see or save shared items or")
     print(
         "     another agent's, a viewer and an outsider change nothing, no credential"
     )

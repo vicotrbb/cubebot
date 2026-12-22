@@ -69,12 +69,9 @@
   display: grid;
   gap: 28px;
 }
-.connections .entries {
-  border-top: 0;
-}
 .connections .entry {
   grid-template-columns: 32px minmax(0, 1fr) auto;
-  padding-inline: 0;
+  padding-inline: 12px;
 }
 .connections .entry:hover {
   background: none;
@@ -84,4 +81,16 @@
   .mcp-share > span {
     display: none;
   }
+}
+.mcp-trouble {
+  color: var(--danger);
+}
+.given__detail {
+  white-space: normal;
+}
+.given__places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 12px 0 0;
 }

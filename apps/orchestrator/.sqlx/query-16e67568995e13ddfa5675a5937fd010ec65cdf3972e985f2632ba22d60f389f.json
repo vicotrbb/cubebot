@@ -1,0 +1,107 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, name, transport, command, args AS \"args!: _\", url,\n                secret_names AS \"secret_names!: _\", access AS \"access!: Access\", personal, created_by AS owner,\n                paused_agents(access, personal, created_by) AS \"paused!\",\n                ARRAY(SELECT g.id FROM agents g CROSS JOIN LATERAL agent_mcp_servers(g.id) u\n                    WHERE s.personal AND s.access->'agents' @> jsonb_build_array(g.id) AND u.id = s.id AND NOT u.used\n                    ORDER BY g.name, g.id) AS \"hidden!\",\n                oauth IS NOT NULL AS \"signed_in!\", (to_jsonb(expires_at) #>> '{}') AS expires_at, problem\n            FROM mcp_servers s\n            WHERE ($1::uuid IS NULL OR id = $1) AND ($2::uuid IS NULL OR CASE WHEN personal THEN created_by = $2\n                ELSE EXISTS(SELECT 1 FROM human_accounts a WHERE a.id = $2 AND a.active AND a.role = 'administrator') END)\n            ORDER BY name\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "transport",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "command",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "args!: _",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 5,
+        "name": "url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "secret_names!: _",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 7,
+        "name": "access!: Access",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 8,
+        "name": "personal",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 9,
+        "name": "owner",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 10,
+        "name": "paused!",
+        "type_info": "UuidArray"
+      },
+      {
+        "ordinal": 11,
+        "name": "hidden!",
+        "type_info": "UuidArray"
+      },
+      {
+        "ordinal": 12,
+        "name": "signed_in!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 13,
+        "name": "expires_at",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "problem",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "16e67568995e13ddfa5675a5937fd010ec65cdf3972e985f2632ba22d60f389f"
+}

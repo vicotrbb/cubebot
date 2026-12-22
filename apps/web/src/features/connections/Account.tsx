@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, LogIn, RotateCw, Trash2, Zap } from 'lucide-react'
-import { useContext, useState } from 'react'
+import { useState } from 'react'
 import { api, failure } from '../../api/client'
 import { notRetired, useAgents } from '../../app/queries'
 import {
@@ -10,7 +10,8 @@ import {
   Switch,
   when,
 } from '../../components/primitives'
-import { answer, CONNECTIONS_KEY, Personal } from './api'
+import { answer, CONNECTIONS_KEY } from './api'
+import { MyAgents } from './Reach'
 import {
   type Connection,
   type Level,
@@ -307,7 +308,6 @@ function Access({
   busy: boolean
   onChange: (change: Change) => void
 }) {
-  const personal = useContext(Personal)
   const agents = useAgents()
   const everyone = connection.access.mode === 'all_agents'
   const granted =
@@ -319,40 +319,17 @@ function Access({
         agents: on ? [...granted, id] : granted.filter((agent) => agent !== id),
       },
     })
-  const own = personal || connection.personal
-  const known = notRetired(agents.data)
-  const live = known.filter(
-    (agent) =>
-      !own ||
-      (agent.capabilities.includes('agent_manage') &&
-        !connection.paused.includes(agent.id)),
-  )
-  if (own)
+  if (connection.personal)
     return (
       <section className="account__part">
-        <h4>Agents that may use it</h4>
-        <p className="small faint">
-          Only agents you manage are listed. None may use it until you choose.
-        </p>
-        <Agents agents={live} granted={granted} busy={busy} onGrant={grant} />
-        {connection.paused.map((id) => (
-          <p key={id} className="notice account__paused">
-            <span>
-              Stopped for{' '}
-              {known.find((agent) => agent.id === id)?.name ??
-                'an agent you can no longer see'}
-              , which you do not manage.
-            </span>
-            <button
-              type="button"
-              className="btn btn--sm"
-              disabled={busy}
-              onClick={() => grant(id, false)}
-            >
-              Withdraw
-            </button>
-          </p>
-        ))}
+        <MyAgents
+          chosen={granted}
+          paused={connection.paused}
+          busy={busy}
+          onChange={(agents) =>
+            onChange({ access: { mode: 'explicit_grants', agents } })
+          }
+        />
       </section>
     )
   return (
@@ -373,7 +350,12 @@ function Access({
         />
       </div>
       {!everyone && (
-        <Agents agents={live} granted={granted} busy={busy} onGrant={grant} />
+        <Agents
+          agents={notRetired(agents.data)}
+          granted={granted}
+          busy={busy}
+          onGrant={grant}
+        />
       )}
     </section>
   )

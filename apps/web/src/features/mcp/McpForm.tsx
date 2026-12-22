@@ -1,28 +1,28 @@
 import { Plus, X } from 'lucide-react'
 import { useState } from 'react'
-import { api, failure, ok } from '../../api/client'
-import { notRetired, useAgents } from '../../app/queries'
+import { api, failure } from '../../api/client'
 import { Alert, Field } from '../../components/primitives'
-import { AccessChoice } from '../vault/InstallationVault'
+import { answer } from '../connections/api'
+import { Reach, useReach } from '../connections/Reach'
 import type { McpServer, SaveMcpServer } from './McpServers'
 
 type Transport = SaveMcpServer['transport']
-type Access = McpServer['access']
 type Pair = { name: string; value: string }
 
 export function McpForm({
   existing,
+  personal,
   onDone,
+  onCancel,
 }: {
   existing: McpServer | undefined
-  onDone: () => void
+  personal: boolean
+  onDone: (saved: McpServer, added: boolean) => void
+  onCancel: () => void
 }) {
-  const agents = useAgents()
+  const reach = useReach(personal, existing)
   const [transport, setTransport] = useState<Transport>(
-    existing?.transport ?? 'stdio',
-  )
-  const [access, setAccess] = useState<Access>(
-    existing?.access ?? { mode: 'all_agents' },
+    existing?.transport ?? 'http',
   )
   const [replacing, setReplacing] = useState(!existing)
   const [pairs, setPairs] = useState<Pair[]>([])
@@ -46,20 +46,20 @@ export function McpForm({
                 .map((pair) => [pair.name.trim(), pair.value]),
             )
           : null,
-      access,
+      ...reach.body,
     }
     setBusy(true)
     setError('')
     try {
-      await (existing
-        ? ok(
+      const saved = await (existing
+        ? answer(
             api.PUT('/api/mcp-servers/{server}', {
               params: { path: { server: existing.id } },
               body,
             }),
           )
-        : ok(api.POST('/api/mcp-servers', { body })))
-      onDone()
+        : answer(api.POST('/api/mcp-servers', { body })))
+      if (saved) onDone(saved, !existing)
     } catch (error) {
       setError(failure(error))
     } finally {
@@ -102,18 +102,13 @@ export function McpForm({
         }}
         onChange={setPairs}
       />
-      <AccessChoice
-        legend="Which agents may use it"
-        access={access}
-        agents={notRetired(agents.data)}
-        onChange={setAccess}
-      />
+      <Reach {...reach} legend="Which agents may use it" />
       <Alert>{error}</Alert>
       <div className="actions">
         <button className="btn btn--primary" disabled={busy}>
           {busy ? 'Saving…' : existing ? 'Save changes' : 'Add server'}
         </button>
-        <button type="button" className="btn btn--ghost" onClick={onDone}>
+        <button type="button" className="btn btn--ghost" onClick={onCancel}>
           Cancel
         </button>
       </div>
@@ -136,8 +131,8 @@ function TransportChoice({
   onPick: (transport: Transport) => void
 }) {
   const options = [
-    ['stdio', 'Local program'],
     ['http', 'Remote URL'],
+    ['stdio', 'Local program'],
   ] as const
   return (
     <div className="tabs" role="radiogroup" aria-label="Transport">
@@ -240,6 +235,13 @@ function Secrets({
         {kind}
         <span className="hint">Stored encrypted, never shown again</span>
       </legend>
+      <p className="small faint">
+        {transport === 'http'
+          ? 'Leave these out to sign in with OAuth after adding it. '
+          : ''}
+        What you type here reaches the agent’s computer, where people who
+        control it can read it.
+      </p>
       {pairs.map((pair, index) => (
         <div className="mcp-secrets__row" key={index}>
           <input

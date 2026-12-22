@@ -274,15 +274,27 @@ impl Connections {
         }
     }
 
-    /// Records which agents a personal connection stopped serving, so Activity tells its owner; the
-    /// time moves only when another agent joins them.
-    async fn note_paused(&self) -> Result<(), IdentityError> {
+    /// Records which agents someone's personal connection, MCP server or vault item stopped
+    /// serving, so Activity tells its owner; the time moves only when another agent joins them.
+    pub async fn note_paused(&self) -> Result<(), IdentityError> {
         sqlx::query!(
             "
-            UPDATE connections c
-            SET paused = n.agents, paused_at = CASE WHEN n.agents <@ c.paused THEN c.paused_at ELSE clock_timestamp() END
-            FROM (SELECT id, paused_agents(access, personal, created_by) AS agents FROM connections WHERE personal) n
-            WHERE n.id = c.id AND n.agents <> c.paused
+            WITH n AS (
+                SELECT id, paused_agents(access, personal, created_by) AS agents FROM connections WHERE personal
+                UNION ALL SELECT id, paused_agents(access, personal, created_by) FROM mcp_servers WHERE personal
+                UNION ALL SELECT id, paused_agents(access, personal, created_by) FROM vault_items WHERE personal
+            ), c AS (
+                UPDATE connections i
+                SET paused = n.agents, paused_at = CASE WHEN n.agents <@ i.paused THEN i.paused_at ELSE clock_timestamp() END
+                FROM n WHERE n.id = i.id AND n.agents <> i.paused
+            ), m AS (
+                UPDATE mcp_servers i
+                SET paused = n.agents, paused_at = CASE WHEN n.agents <@ i.paused THEN i.paused_at ELSE clock_timestamp() END
+                FROM n WHERE n.id = i.id AND n.agents <> i.paused
+            )
+            UPDATE vault_items i
+            SET paused = n.agents, paused_at = CASE WHEN n.agents <@ i.paused THEN i.paused_at ELSE clock_timestamp() END
+            FROM n WHERE n.id = i.id AND n.agents <> i.paused
             "
         )
         .execute(&self.pool)

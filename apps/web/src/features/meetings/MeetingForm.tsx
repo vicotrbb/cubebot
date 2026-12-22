@@ -195,16 +195,12 @@ export function MailerField({
   onChange: (id: string) => void
 }) {
   const mailers = useEmailConnections()
-  const administrator = Boolean(useSession().data?.administrator)
   if (!mailers.data) return null
   if (!mailers.data.length)
     return (
       <p className="small faint">
         Emails go out through your own Gmail, Outlook or email connection that
-        can send.{' '}
-        {administrator && (
-          <Link to="/platform/connections">Add a connection</Link>
-        )}
+        can send. <Link to="/connections">Connect one</Link>
       </p>
     )
   return (

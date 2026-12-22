@@ -316,11 +316,31 @@ pub struct Registry {
     desktop: std::sync::Arc<tokio::sync::Mutex<()>>,
 }
 
+/// The MCP servers of the last turn, in its order.
 #[derive(Default)]
-struct Mcp {
-    servers: Vec<cubebot_protocol::runtime::McpServer>,
-    tools: Vec<std::sync::Arc<dyn Tool>>,
+struct Mcp(Vec<Connected>);
+
+#[derive(Clone)]
+struct Connected {
+    config: cubebot_protocol::runtime::McpServer,
+    /// When it could not be reached: it offers no tools until it is tried again.
     failed: Option<std::time::Instant>,
+    tools: Vec<std::sync::Arc<dyn Tool>>,
+}
+
+impl Mcp {
+    fn tools(&self) -> impl Iterator<Item = &std::sync::Arc<dyn Tool>> {
+        self.0.iter().flat_map(|server| &server.tools)
+    }
+
+    /// The server as it is connected, unless it changed or is due another try.
+    fn kept(&self, config: &cubebot_protocol::runtime::McpServer) -> Option<Connected> {
+        self.0
+            .iter()
+            .find(|server| server.config == *config)
+            .filter(|server| server.failed.is_none_or(|at| at.elapsed() < MCP_RETRY))
+            .cloned()
+    }
 }
 
 /// So an unreachable server does not hold up every turn for its connection timeout.
@@ -364,33 +384,38 @@ impl Registry {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// Connects the turn's servers, leaving those already connected alone: one person's renewed
+    /// token must not restart another's server.
     pub async fn connect_mcp(&self, servers: &[cubebot_protocol::runtime::McpServer]) {
         let _one = self.connecting.lock().await;
-        let current = |mcp: &Mcp| {
-            mcp.servers == servers && mcp.failed.is_none_or(|at| at.elapsed() < MCP_RETRY)
+        let kept: Vec<Option<Connected>> = {
+            let mcp = self.mcp();
+            servers.iter().map(|config| mcp.kept(config)).collect()
         };
-        if current(&self.mcp()) {
-            return;
-        }
-        let (tools, all) = mcp::tools(&self.sandbox, servers.to_vec())
-            .await
-            .unwrap_or_else(|error| {
-                eprintln!("MCP servers refused: {error}");
-                (Vec::new(), false)
-            });
+        let new = servers.iter().zip(&kept);
+        let new = new.filter(|(_, kept)| kept.is_none());
+        let new: Vec<_> = new.map(|(config, _)| config.clone()).collect();
+        let mut made = mcp::tools(&self.sandbox, new).await.into_iter();
+        let now = kept.into_iter().zip(servers).map(|(kept, config)| {
+            kept.unwrap_or_else(|| {
+                let tools = made.next().flatten();
+                Connected {
+                    config: config.clone(),
+                    failed: tools.is_none().then(std::time::Instant::now),
+                    tools: tools.into_iter().flatten().map(Into::into).collect(),
+                }
+            })
+        });
+        let now = Mcp(now.collect());
         *self
             .mcp
             .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Mcp {
-            servers: servers.to_vec(),
-            tools: tools.into_iter().map(std::sync::Arc::from).collect(),
-            failed: (!all).then(std::time::Instant::now),
-        };
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = now;
     }
 
     pub fn definitions(&self) -> Vec<cubebot_providers::Tool> {
         let mcp = self.mcp();
-        let servers = mcp.tools.iter().map(|tool| tool.definition().clone());
+        let servers = mcp.tools().map(|tool| tool.definition().clone());
         self.definitions.iter().cloned().chain(servers).collect()
     }
 
@@ -404,8 +429,7 @@ impl Registry {
         }
         let tool = self
             .mcp()
-            .tools
-            .iter()
+            .tools()
             .find(|tool| tool.definition().name == name)
             .cloned()
             .ok_or("no tool has this name")?;
@@ -597,6 +621,45 @@ pub(crate) mod tests {
         assert_eq!(display(&sandbox).await, b"");
         sandbox.desktop = true;
         assert_eq!(display(&sandbox).await, b":1");
+    }
+
+    /// A renewed token changes one server's configuration; the others keep their sessions.
+    #[tokio::test]
+    async fn a_changed_mcp_server_restarts_alone() {
+        let sandbox = sandbox();
+        let started = sandbox.workspace.join("started");
+        let server = |name: &str, token: &str| {
+            let reply = r#"while read -r line; do id=$(printf %s "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p'); case "$line" in
+*'"initialize"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2025-11-25","capabilities":{}}}\n' "$id";;
+*tools/list*) printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"read","inputSchema":{"type":"object"}}]}}\n' "$id";;
+esac; done"#;
+            serde_json::from_value(
+                serde_json::json!({"transport": "stdio", "name": name, "command": "/bin/sh",
+                "args": ["-c", format!("echo {name} >> {}; {reply}", started.display())],
+                "env": {"TOKEN": token}}),
+            )
+            .unwrap()
+        };
+        let registry = Registry::new(sandbox, Vec::new());
+        let starts = || std::fs::read_to_string(&started).unwrap();
+        registry
+            .connect_mcp(&[server("a", "1"), server("b", "1")])
+            .await;
+        assert_eq!(starts().lines().count(), 2);
+        registry
+            .connect_mcp(&[server("a", "1"), server("b", "2")])
+            .await;
+        assert!(starts().lines().count() == 3 && starts().ends_with("b\n"));
+        let names = |registry: &Registry| -> Vec<String> {
+            let mcp = registry.mcp();
+            mcp.tools()
+                .map(|tool| tool.definition().name.clone())
+                .collect()
+        };
+        assert_eq!(names(&registry), ["a__read", "b__read"]);
+        registry.connect_mcp(&[server("b", "2")]).await;
+        assert_eq!(names(&registry), ["b__read"]);
+        assert_eq!(starts().lines().count(), 3);
     }
 
     #[tokio::test]

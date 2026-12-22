@@ -1,0 +1,107 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, agent_id, personal, created_by AS owner, kind, name, site, username, card_brand, card_last4,\n                card_expires, access AS \"access!: Access\", (to_jsonb(last_used_at) #>> '{}') AS last_used_at,\n                COALESCE(paused_agents(access, personal, created_by), '{}') AS \"paused!\",\n                ARRAY(SELECT g.id FROM agents g CROSS JOIN LATERAL agent_vault_items(g.id) u\n                    WHERE v.personal AND v.access->'agents' @> jsonb_build_array(g.id) AND u.id = v.id AND NOT u.used\n                    ORDER BY g.name, g.id) AS \"hidden!\"\n            FROM vault_items v\n            WHERE ($1::uuid IS NULL OR id = $1) AND ($2::uuid IS NULL OR agent_id IS NULL AND CASE WHEN personal THEN created_by = $2\n                ELSE EXISTS(SELECT 1 FROM human_accounts a WHERE a.id = $2 AND a.active AND a.role = 'administrator') END)\n            ORDER BY name\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "agent_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "personal",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "owner",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "site",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "username",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "card_brand",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "card_last4",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "card_expires",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "access!: Access",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 12,
+        "name": "last_used_at",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 13,
+        "name": "paused!",
+        "type_info": "UuidArray"
+      },
+      {
+        "ordinal": 14,
+        "name": "hidden!",
+        "type_info": "UuidArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "49913300b8ec1f8da283713ac43bd62fafcac4dd99a8430d0f389bdccb20dd90"
+}

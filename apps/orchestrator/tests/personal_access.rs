@@ -18,20 +18,20 @@ use cubebot_orchestrator::{
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-const PASSWORD: &str = "long enough password";
+pub(crate) const PASSWORD: &str = "long enough password";
 const FEED: &str = "https://feeds.example.com/feed.xml";
 
 /// Everyone an installation holds, and its console over HTTP.
-struct Town {
-    identity: Identity,
-    pool: sqlx::PgPool,
-    connections: Connections,
-    origin: String,
-    owner: Actor,
+pub(crate) struct Town {
+    pub(crate) identity: Identity,
+    pub(crate) pool: sqlx::PgPool,
+    pub(crate) connections: Connections,
+    pub(crate) origin: String,
+    pub(crate) owner: Actor,
 }
 
 impl Town {
-    async fn new() -> Self {
+    pub(crate) async fn new() -> Self {
         let pool = support::database().await;
         let credentials = Credentials::new([7; 32]);
         let identity = Identity::new(pool.clone()).with_credentials(credentials.clone());
@@ -68,7 +68,7 @@ impl Town {
         }
     }
 
-    async fn add(&self, login: &str, role: Role) -> Actor {
+    pub(crate) async fn add(&self, login: &str, role: Role) -> Actor {
         self.identity
             .create_account_as(&self.owner, login, PASSWORD, role, Uuid::new_v4())
             .await
@@ -78,7 +78,7 @@ impl Town {
     }
 
     /// Changes a role in the database, where every check reads it.
-    async fn becomes(&self, person: &Actor, role: &str) {
+    pub(crate) async fn becomes(&self, person: &Actor, role: &str) {
         sqlx::query("UPDATE human_accounts SET role = $2 WHERE id = $1")
             .bind(person.id)
             .bind(role)
@@ -87,7 +87,7 @@ impl Town {
             .unwrap();
     }
 
-    async fn active(&self, person: &Actor, active: bool) {
+    pub(crate) async fn active(&self, person: &Actor, active: bool) {
         sqlx::query("UPDATE human_accounts SET active = $2 WHERE id = $1")
             .bind(person.id)
             .bind(active)
@@ -96,7 +96,7 @@ impl Town {
             .unwrap();
     }
 
-    async fn agent(&self, owner: &Actor, name: &str) -> AgentId {
+    pub(crate) async fn agent(&self, owner: &Actor, name: &str) -> AgentId {
         let input = CreateAgent {
             request_id: Uuid::new_v4(),
             name: name.into(),
@@ -108,7 +108,7 @@ impl Town {
         AgentId(made.unwrap().id)
     }
 
-    async fn share(&self, to: Recipient, scope: Scope, capability: Capability) {
+    pub(crate) async fn share(&self, to: Recipient, scope: Scope, capability: Capability) {
         let input = GrantRequest {
             request_id: Uuid::new_v4(),
             recipient: to,
@@ -118,12 +118,12 @@ impl Town {
         self.identity.grant(&self.owner, &input).await.unwrap();
     }
 
-    async fn allowed(&self, who: &Actor, scope: Scope, capability: Capability) -> bool {
+    pub(crate) async fn allowed(&self, who: &Actor, scope: Scope, capability: Capability) -> bool {
         let explained = self.identity.explain_access(who, scope, capability).await;
         explained.unwrap().allowed
     }
 
-    async fn console(&self, login: &str) -> Console {
+    pub(crate) async fn console(&self, login: &str) -> Console {
         Console {
             http: openidconnect::reqwest::Client::new(),
             origin: self.origin.clone(),
@@ -131,16 +131,17 @@ impl Town {
         }
     }
 
-    async fn connect(&self, owner: &Actor, slug: &str, access: Value) -> Uuid {
+    pub(crate) async fn connect(&self, owner: &Actor, slug: &str, access: Value) -> Uuid {
         let input = json!({"connector": "rss", "slug": slug, "auth": "public",
-            "config": {"feeds": [FEED]}, "secrets": {}, "access": access});
+            "config": {"feeds": [FEED]}, "secrets": {}, "personal": access["mode"] != "all_agents",
+            "access": access});
         let input = serde_json::from_value(input).unwrap();
         let made = self.connections.create_connection(owner.id, input).await;
         made.unwrap().id
     }
 
     /// The agent gets a credential for the connection, asked for as its runtime does.
-    async fn serves(&self, connection: Uuid, agent: AgentId) -> bool {
+    pub(crate) async fn serves(&self, connection: Uuid, agent: AgentId) -> bool {
         self.connections
             .runtime_credential(agent, connection)
             .await
@@ -148,7 +149,7 @@ impl Town {
     }
 }
 
-fn only(agents: &[AgentId]) -> Value {
+pub(crate) fn only(agents: &[AgentId]) -> Value {
     let agents: Vec<Uuid> = agents.iter().map(|agent| agent.0).collect();
     json!({"mode": "explicit_grants", "agents": agents})
 }
@@ -405,7 +406,7 @@ async fn an_administrator_only_takes_someones_account_away() {
         let all = all.json("GET", "/api/identity/inventory", None).await.1;
         let item = all.as_array().unwrap().iter().find(|i| i["name"] == "mine");
         let item = item.unwrap();
-        assert_eq!(item["connector"], "rss");
+        assert_eq!(item["sort"], "rss");
         assert_eq!(item["owner_login"], "ada");
         assert!(!item.to_string().contains(FEED));
     }
@@ -494,7 +495,7 @@ async fn a_shared_connection_never_borrows_a_personal_account() {
     let ada = town.add("ada", Role::Member).await;
     let mine = town.connect(&ada, "mine", only(&[])).await;
     town.becomes(&ada, "administrator").await;
-    let link = json!({"connector": "email", "slug": "everyone", "auth": "linked", "linked": mine,
+    let link = json!({"connector": "email", "slug": "everyone", "auth": "linked", "linked": mine, "personal": false,
         "config": {"provider": "gmail", "address": "ada@example.com"}, "secrets": {}});
     let link = serde_json::from_value(link).unwrap();
     let refused = town.connections.create_connection(ada.id, link).await;
@@ -512,9 +513,9 @@ async fn an_account_stays_personal_when_its_owner_is_promoted_mid_sign_in() {
     let origin = vendor.serve().await;
     let connections = Connections::new(town.pool.clone(), Credentials::new([7; 32]))
         .with_vendor_for_loopback_tests(&origin);
-    let start = |slug: &str, connection: Option<Uuid>| {
+    let start = |slug: &str, connection: Option<Uuid>, personal: Option<bool>| {
         serde_json::from_value(
-            json!({"connector": "google", "slug": slug, "auth": "oauth2",
+            json!({"connector": "google", "slug": slug, "auth": "oauth2", "personal": personal,
             "config": {"client_id": "app.apps.googleusercontent.com", "products": ["gmail"]},
             "secrets": {"client_secret": "GOCSPX-secret"}, "connection": connection}),
         )
@@ -536,7 +537,7 @@ async fn an_account_stays_personal_when_its_owner_is_promoted_mid_sign_in() {
             .await
     };
     let started = connections
-        .start_connection_sign_in(ada.id, start("mail", None), None)
+        .start_connection_sign_in(ada.id, start("mail", None, None), None)
         .await
         .unwrap();
     town.becomes(&ada, "administrator").await;
@@ -545,7 +546,7 @@ async fn an_account_stays_personal_when_its_owner_is_promoted_mid_sign_in() {
 
     // Someone no longer an administrator neither shares a new account nor replaces a shared one.
     let new = connections
-        .start_connection_sign_in(ada.id, start("team", None), None)
+        .start_connection_sign_in(ada.id, start("team", None, Some(false)), None)
         .await
         .unwrap();
     let shared = finish(ada.id, new).await.unwrap().unwrap();
@@ -553,7 +554,11 @@ async fn an_account_stays_personal_when_its_owner_is_promoted_mid_sign_in() {
     for again in [None, Some(shared.id)] {
         town.becomes(&ada, "administrator").await;
         let started = connections
-            .start_connection_sign_in(ada.id, start("other", again), None)
+            .start_connection_sign_in(
+                ada.id,
+                start("other", again, again.is_none().then_some(false)),
+                None,
+            )
             .await
             .unwrap();
         town.becomes(&ada, "member").await;

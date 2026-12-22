@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH c AS (\n                UPDATE connections SET access = $3, updated_at = clock_timestamp() WHERE $2 = 'connection' AND id = $1\n            ), m AS (\n                UPDATE mcp_servers SET access = $3, updated_at = clock_timestamp() WHERE $2 = 'mcp_server' AND id = $1\n            )\n            UPDATE vault_items SET access = $3, updated_at = clock_timestamp() WHERE $2 = 'vault_item' AND id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a2512d3f528a6a5ff0d7acba972a80878c7df48fda49c4184b79a020f6c74bde"
+}

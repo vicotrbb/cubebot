@@ -8,7 +8,7 @@ use crate::{
     },
 };
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 const APPROVAL_MINUTES: i32 = 15;
@@ -32,6 +32,16 @@ pub struct CardAsk<'a> {
 #[serde(deny_unknown_fields)]
 pub struct DeclineCardFill {
     pub reason: String,
+}
+
+/// Administrators and auditors read the audit log, so where someone's personal card pays, and how
+/// much, stays out of it.
+fn with_payment(mut detail: Value, personal: bool, domain: &str, amount: &str) -> Value {
+    if !personal {
+        detail["domain"] = domain.into();
+        detail["amount"] = amount.into();
+    }
+    detail
 }
 
 impl Work {
@@ -111,7 +121,12 @@ impl Work {
                 ask.name
             )));
         };
-        let detail = json!({"agent": actor.agent.0, "name": ask.name, "domain": domain, "amount": ask.amount, "request": id});
+        let personal =
+            sqlx::query_scalar!("SELECT personal FROM vault_items WHERE id=$1", ask.item)
+                .fetch_one(&mut *tx)
+                .await?;
+        let detail = json!({"agent": actor.agent.0, "name": ask.name, "request": id});
+        let detail = with_payment(detail, personal, &domain, ask.amount);
         record(
             &mut *tx,
             &Event::by_agent(actor.agent.0, "vault.card_request")
@@ -158,7 +173,7 @@ impl Work {
                 approved_until=CASE WHEN $4::text IS NULL THEN clock_timestamp() + make_interval(mins => $5) END
             FROM chat_turns t, vault_items v
             WHERE f.id=$1 AND f.agent_id=$2 AND f.status='pending' AND t.id=f.turn_id AND v.id=f.item_id
-            RETURNING f.item_id, f.card_name, f.domain, f.amount, t.actor_id, v.card_last4
+            RETURNING f.item_id, f.card_name, f.domain, f.amount, t.actor_id, v.card_last4, v.personal
             ",
             request,
             agent.0,
@@ -189,7 +204,11 @@ impl Work {
                 ),
             ),
         };
-        let detail = json!({"agent": agent.0, "name": settled.card_name, "domain": settled.domain, "amount": settled.amount, "request": request, "reason": declined});
+        let detail = json!({"agent": agent.0, "name": settled.card_name, "request": request});
+        let mut detail = with_payment(detail, settled.personal, &settled.domain, &settled.amount);
+        if !settled.personal {
+            detail["reason"] = json!(declined);
+        }
         record(
             &mut *tx,
             &Event::by(person, kind).on(settled.item_id).detail(detail),

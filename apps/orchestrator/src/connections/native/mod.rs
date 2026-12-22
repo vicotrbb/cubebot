@@ -8,9 +8,7 @@ mod tend;
 pub(super) use sign_in::SignIn;
 pub use sign_in::{FinishSignIn, SignInStarted, StartSignIn};
 
-use super::{
-    Access, Authority, Connections, ProviderAccess, validate_access, vault::sealing_context,
-};
+use super::{Access, Connections, ProviderAccess, given, vault::sealing_context};
 use crate::{agents::AgentId, identity::IdentityError};
 use cubebot_connectors::{Auth, Connector, Context, Credential, Level, Manifest};
 use cubebot_protocol::runtime::{Connection, ConnectionCredential};
@@ -132,7 +130,11 @@ pub struct SaveConnection {
     /// A linked sign-in's connection, such as the Google account Email signs in with.
     #[serde(default)]
     pub linked: Option<Uuid>,
-    /// All agents when absent.
+    /// The person's own account, for agents they manage and choose, unless false: then it is shared
+    /// with everyone, which only administrators do.
+    #[serde(default)]
+    pub personal: Option<bool>,
+    /// When absent, no agent for a personal connection and every agent for a shared one.
     #[serde(default)]
     pub access: Option<ProviderAccess>,
     /// The connector's default when absent.
@@ -225,6 +227,7 @@ struct Stored {
     config: Value,
     /// Whose personal connection it is; `None` for a shared one.
     owner: Option<Uuid>,
+    access: ProviderAccess,
     sealed: Sealed,
     /// Unix seconds.
     expires_at: Option<i64>,
@@ -347,36 +350,6 @@ impl Connections {
         self.summaries(None, Some(viewer)).await
     }
 
-    /// What `actor` may do to a connection; not found when it is not theirs to know of.
-    pub async fn connection_authority(
-        &self,
-        actor: Uuid,
-        id: Uuid,
-    ) -> Result<Authority, IdentityError> {
-        let row = sqlx::query!(
-            r#"
-            SELECT c.personal, c.created_by, a.role = 'administrator' AS "administrator!"
-            FROM connections c JOIN human_accounts a ON a.id = $1 AND a.active
-            WHERE c.id = $2
-            "#,
-            actor,
-            id,
-        )
-        .fetch_optional(&self.pool)
-        .await?
-        .ok_or(IdentityError::NotFound)?;
-        let owner = row.personal.then_some(row.created_by);
-        Authority::of(actor, row.administrator, owner).ok_or(IdentityError::NotFound)
-    }
-
-    /// Refuses anyone who may not use, edit or sign in the connection again.
-    pub async fn manages_connection(&self, actor: Uuid, id: Uuid) -> Result<(), IdentityError> {
-        match self.connection_authority(actor, id).await? {
-            Authority::Manage => Ok(()),
-            Authority::Withdraw => Err(IdentityError::Forbidden),
-        }
-    }
-
     async fn summaries(
         &self,
         one: Option<Uuid>,
@@ -423,7 +396,7 @@ impl Connections {
             ));
         }
         slug(&input.slug)?;
-        let personal = self.connects_own(actor).await?;
+        let personal = self.personal(actor, input.personal).await?;
         let mut config = settings(manifest, auth, input.config, &input.secrets, &Value::Null)?;
         if let Some(linked) = input.linked {
             self.linkable(auth, linked, (actor, personal)).await?;
@@ -447,21 +420,12 @@ impl Connections {
             slug: input.slug,
             auth: auth.kind(),
             config,
-            access: input.access.unwrap_or_default(),
+            access: input.access,
             level: input.level.unwrap_or(manifest.level),
             personal,
         };
         self.insert(actor, draft, &sealed, (Some(account), expires_in, None))
             .await
-    }
-
-    /// Administrators connect for the installation; anyone else connects their own account.
-    async fn connects_own(&self, actor: Uuid) -> Result<bool, IdentityError> {
-        match crate::identity::administrator(&self.pool, actor).await {
-            Ok(()) => Ok(false),
-            Err(IdentityError::Forbidden) => Ok(true),
-            Err(error) => Err(error),
-        }
     }
 
     /// The credential a new connection is checked with, and how long it lasts; an app's own
@@ -521,21 +485,15 @@ impl Connections {
         (account, expires_in, problem): (Option<String>, Option<i64>, Option<String>),
     ) -> Result<ConnectionSummary, ConnectError> {
         let mut tx = self.pool.begin().await?;
-        validate_access(&mut tx, &draft.access).await?;
-        let mut draft = draft;
-        if draft.personal {
-            // A personal connection starts granted to none of its owner's agents.
-            if matches!(draft.access, ProviderAccess::AllAgents) {
-                draft.access = ProviderAccess::ExplicitGrants { agents: Vec::new() };
-            }
-            may_grant(&mut tx, actor, granted_agents(&draft.access)?).await?;
-        } else {
+        if !draft.personal {
             crate::identity::administrator(&mut *tx, actor).await?;
         }
+        let owner = draft.personal.then_some(actor);
+        let access = given::first_access(&mut tx, owner, draft.access.clone()).await?;
         let id = Uuid::new_v4();
         let credential = self.seal_connection(&mut *tx, id, sealed).await?;
         let row = (account, expires_in, problem);
-        let inserted = insert_row(&mut tx, (id, actor), &draft, credential, row)
+        let inserted = insert_row(&mut tx, (id, actor), (&draft, &access), credential, row)
             .await?
             .ok_or(IdentityError::Conflict)?;
         tx.commit().await?;
@@ -586,7 +544,7 @@ impl Connections {
         let mut stored = self.stored(&mut tx, id, true).await?;
         let disabled = changed(&mut stored, &input)?;
         if let Some(access) = &input.access {
-            may_change_access(&mut tx, &stored, access).await?;
+            given::may_open(&mut tx, stored.owner, Some(&stored.access), access).await?;
         }
         let credential = self.seal_connection(&mut *tx, id, &stored.sealed).await?;
         let changes = (&stored.config, credential, disabled);
@@ -671,7 +629,7 @@ impl Connections {
         }
         let row = sqlx::query!(
             r#"
-            SELECT connector, auth, config, personal, created_by, credential, extract(epoch FROM expires_at)::bigint AS expires_at
+            SELECT connector, auth, config, personal, created_by, access AS "access!: Access", credential, extract(epoch FROM expires_at)::bigint AS expires_at
             FROM connections WHERE id = $1
             "#,
             id,
@@ -685,6 +643,7 @@ impl Connections {
             auth: row.auth,
             config: row.config,
             owner: row.personal.then_some(row.created_by),
+            access: row.access.0,
             sealed: self.open_connection(&mut **tx, id, &row.credential).await?,
             expires_at: row.expires_at,
         })
@@ -865,54 +824,6 @@ impl Connections {
         &self.pool
     }
 
-    /// Grants or withdraws one agent's use of a connection with explicit grants. Whoever may
-    /// withdraw a personal one, only its owner's management of the agent lets it be granted.
-    #[tracing::instrument(skip_all, fields(connection = %id, agent = %agent.0))]
-    pub async fn grant_connection(
-        &self,
-        id: Uuid,
-        agent: AgentId,
-        enabled: bool,
-    ) -> Result<(), IdentityError> {
-        let mut tx = self.pool.begin().await?;
-        let access = ProviderAccess::ExplicitGrants {
-            agents: vec![agent.0],
-        };
-        validate_access(&mut tx, &access).await?;
-        let row = sqlx::query!(
-            r#"SELECT access->>'mode' AS "mode!", personal, created_by FROM connections WHERE id = $1 FOR UPDATE"#,
-            id,
-        )
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(IdentityError::NotFound)?;
-        if row.mode != "explicit_grants" {
-            return Err(IdentityError::Conflict);
-        }
-        if enabled && row.personal {
-            may_grant(&mut tx, row.created_by, &[agent.0]).await?;
-        }
-        sqlx::query!(
-            r#"
-            UPDATE connections
-            SET access = jsonb_build_object('mode', 'explicit_grants', 'agents', (
-                    SELECT coalesce(jsonb_agg(DISTINCT granted), '[]')
-                    FROM jsonb_array_elements(access->'agents' || jsonb_build_array($2::uuid)) granted
-                    WHERE $3 OR granted <> to_jsonb($2::uuid)
-                )),
-                updated_at = clock_timestamp()
-            WHERE id = $1
-            "#,
-            id,
-            agent.0,
-            enabled,
-        )
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(())
-    }
-
     /// The credential an agent's runtime asks for. Access is checked again here, so a revoked
     /// grant takes effect at the next call. Never log it.
     #[tracing::instrument(skip_all, fields(agent = %agent.0, connection = %id))]
@@ -1014,7 +925,7 @@ pub(super) struct Draft {
     slug: String,
     auth: &'static str,
     config: Value,
-    access: ProviderAccess,
+    access: Option<ProviderAccess>,
     level: Level,
     /// Decided when the person starts, so a role that changes before they finish never turns their
     /// own account into a shared one.
@@ -1098,7 +1009,7 @@ async fn updated(
 async fn insert_row(
     tx: &mut Transaction<'_, Postgres>,
     (id, actor): (Uuid, Uuid),
-    draft: &Draft,
+    (draft, access): (&Draft, &ProviderAccess),
     credential: Vec<u8>,
     (account, expires_in, problem): (Option<String>, Option<i64>, Option<String>),
 ) -> Result<Option<Uuid>, sqlx::Error> {
@@ -1120,7 +1031,7 @@ async fn insert_row(
         account,
         draft.config,
         credential,
-        sqlx::types::Json(&draft.access) as _,
+        sqlx::types::Json(access) as _,
         draft.level.as_str(),
         actor,
         expires_in.map(|seconds| seconds as f64),
@@ -1129,54 +1040,6 @@ async fn insert_row(
     )
     .fetch_optional(&mut **tx)
     .await
-}
-
-/// The agents a personal connection's access names; it never opens to every agent.
-fn granted_agents(access: &ProviderAccess) -> Result<&[Uuid], IdentityError> {
-    match access {
-        ProviderAccess::ExplicitGrants { agents } => Ok(agents),
-        ProviderAccess::AllAgents => Err(IdentityError::InvalidInput),
-    }
-}
-
-/// Whether a connection's access may become `access`. A personal one opens only to agents its
-/// owner manages; a grant that stopped working may stay while others change.
-async fn may_change_access(
-    tx: &mut Transaction<'_, Postgres>,
-    stored: &Stored,
-    access: &ProviderAccess,
-) -> Result<(), IdentityError> {
-    validate_access(tx, access).await?;
-    let Some(owner) = stored.owner else {
-        return Ok(());
-    };
-    let added = sqlx::query_scalar!(
-        r#"
-        SELECT n.id AS "id!" FROM unnest($2::uuid[]) n(id) JOIN connections c ON c.id = $1
-        WHERE NOT c.access->'agents' @> jsonb_build_array(n.id)
-        "#,
-        stored.id,
-        granted_agents(access)?,
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-    may_grant(tx, owner, &added).await
-}
-
-/// Refuses to give something personal to an agent its owner does not manage.
-async fn may_grant(
-    tx: &mut Transaction<'_, Postgres>,
-    owner: Uuid,
-    agents: &[Uuid],
-) -> Result<(), IdentityError> {
-    let usable = sqlx::query_scalar!(
-        r#"SELECT COALESCE(bool_and(personal_usable($1, n.id)), true) AS "usable!" FROM unnest($2::uuid[]) n(id)"#,
-        owner,
-        agents,
-    )
-    .fetch_one(&mut **tx)
-    .await?;
-    usable.then_some(()).ok_or(IdentityError::Forbidden)
 }
 
 /// The event kinds a connection reports, given the products its settings switch on when known.

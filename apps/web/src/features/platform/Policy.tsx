@@ -30,8 +30,8 @@ const FLAGS: [Flag, string, string][] = [
   ],
   [
     'members_create_connections',
-    'Add their own connections',
-    'Personal connections to apps such as GitHub, signed in with their own account.',
+    'Connect their own accounts and MCP servers',
+    'Accounts such as GitHub and MCP servers, for agents they manage. Their own vault is always available.',
   ],
   [
     'members_bring_providers',

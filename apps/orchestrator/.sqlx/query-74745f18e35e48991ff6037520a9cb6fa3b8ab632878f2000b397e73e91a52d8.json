@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH c AS (\n                SELECT access, personal, created_by AS owner, slug AS name, 'connection' AS clashes\n                FROM connections WHERE $2 = 'connection' AND id = $1 FOR UPDATE\n            ), m AS (\n                SELECT access, personal, created_by AS owner, name, 'mcp_server' AS clashes\n                FROM mcp_servers WHERE $2 = 'mcp_server' AND id = $1 FOR UPDATE\n            ), v AS (\n                SELECT access, personal, created_by AS owner, name, kind AS clashes\n                FROM vault_items WHERE $2 = 'vault_item' AND id = $1 AND agent_id IS NULL FOR UPDATE\n            )\n            SELECT access AS \"access!: Access\", personal AS \"personal!\", owner, name AS \"name!\", clashes AS \"clashes!\"\n            FROM (SELECT * FROM c UNION ALL SELECT * FROM m UNION ALL SELECT * FROM v) i\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "access!: Access",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 1,
+        "name": "personal!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "owner",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "clashes!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "74745f18e35e48991ff6037520a9cb6fa3b8ab632878f2000b397e73e91a52d8"
+}

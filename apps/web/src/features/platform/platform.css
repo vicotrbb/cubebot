@@ -1439,6 +1439,18 @@ p.backup__key {
   min-height: 30px;
   font-size: var(--t-sm);
 }
+.ownership__agents {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ownership__agents li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
 .ownership__table td {
   vertical-align: middle;
 }

@@ -33,6 +33,9 @@ pub struct StartSignIn {
     /// The client secret, when the person's OAuth client has one.
     #[serde(default)]
     pub secrets: BTreeMap<String, String>,
+    /// As for `SaveConnection`; a connection signing in again stays as it is.
+    #[serde(default)]
+    pub personal: Option<bool>,
     #[serde(default)]
     pub access: Option<ProviderAccess>,
     #[serde(default)]
@@ -223,9 +226,9 @@ impl Connections {
                 slug: input.slug.clone(),
                 auth: auth.kind(),
                 config,
-                access: input.access.clone().unwrap_or_default(),
+                access: input.access.clone(),
                 level: input.level.unwrap_or(manifest.level),
-                personal: self.connects_own(actor).await?,
+                personal: self.personal(actor, input.personal).await?,
             };
             return Ok((draft, input.secrets.clone(), None));
         };
@@ -251,7 +254,7 @@ impl Connections {
             slug: String::new(),
             auth: auth.kind(),
             config,
-            access: ProviderAccess::default(),
+            access: None,
             level: manifest.level,
             personal: stored.owner.is_some(),
         };
@@ -565,7 +568,7 @@ impl Connections {
             let account = (signed.account, signed.expires_in, signed.problem);
             return self.insert(actor, draft, &signed.sealed, account).await;
         };
-        self.manages_connection(actor, id).await?;
+        self.manages(actor, id).await?;
         let mut tx = self.pool.begin().await?;
         let credential = self.seal_connection(&mut *tx, id, &signed.sealed).await?;
         sqlx::query!(

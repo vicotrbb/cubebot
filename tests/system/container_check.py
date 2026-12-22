@@ -410,6 +410,7 @@ def connections_turn(api, postgres, identity, marker, database):
     made = api(
         "/api/connections",
         {
+            "personal": False,
             "connector": "http-api",
             "slug": "status-page",
             "auth": "api_key",
@@ -447,6 +448,7 @@ def connections_turn(api, postgres, identity, marker, database):
         made = api(
             "/api/connections",
             {
+                "personal": False,
                 "connector": "github",
                 "slug": "github",
                 "auth": "api_key",
@@ -664,6 +666,7 @@ def wave_two_connections(api, postgres):
         made = api(
             "/api/connections",
             {
+                "personal": False,
                 "connector": "rss",
                 "slug": "news",
                 "auth": "public",
@@ -678,6 +681,7 @@ def wave_two_connections(api, postgres):
         made = api(
             "/api/connections",
             {
+                "personal": False,
                 "connector": "nextcloud",
                 "slug": "cloud",
                 "auth": "password",
@@ -715,6 +719,7 @@ def wave_two_connections(api, postgres):
         made = api(
             "/api/connections",
             {
+                "personal": False,
                 "connector": "sql",
                 "slug": "data",
                 "auth": "password",

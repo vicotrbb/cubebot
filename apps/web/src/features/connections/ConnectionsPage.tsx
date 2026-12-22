@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Search } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { api, failure } from '../../api/client'
 import { Alert, Skeleton, Status, when } from '../../components/primitives'
 import { answer, CATALOG_KEY, CONNECTIONS_KEY, Personal } from './api'
@@ -14,16 +14,9 @@ import {
   matches,
   standing,
 } from './model'
+import { SharedNote, useReturn } from './Reach'
 import { Sheet } from './Sheet'
 import './connections.css'
-
-const RETURNED: Record<string, string> = {
-  expired: 'That sign-in expired before it came back. Start it again.',
-  signed_out: 'Sign in to the console in this browser, then start again.',
-  refused:
-    'The vendor refused the sign-in. Check the app’s settings and start again.',
-  unexpected: 'The sign-in came back without what it needed. Start it again.',
-}
 
 export function ConnectionsPage({ personal = false }: { personal?: boolean }) {
   const catalog = useQuery({
@@ -43,15 +36,22 @@ export function ConnectionsPage({ personal = false }: { personal?: boolean }) {
     null,
   )
   const [returned, setReturned] = useState({ text: '', failed: false })
-  useReturn(connections.data ?? null, setOpen, setReturned)
+  const [shared, setShared] = useState('')
+  const onReturn = useCallback((saved?: Connection, problem = '') => {
+    if (saved) setOpen({ id: saved.connector, account: saved.id })
+    const text = saved ? `Signed in as ${saved.account ?? saved.slug}.` : ''
+    setReturned({ text: problem || text, failed: Boolean(problem) })
+  }, [])
+  useReturn(connections.data ?? undefined, onReturn)
 
   const connectors = catalog.data?.connectors ?? []
   const byConnector = useMemo(() => {
     const grouped = new Map<string, Connection[]>()
     for (const c of connections.data ?? [])
-      grouped.set(c.connector, [...(grouped.get(c.connector) ?? []), c])
+      if (c.personal === personal)
+        grouped.set(c.connector, [...(grouped.get(c.connector) ?? []), c])
     return grouped
-  }, [connections.data])
+  }, [connections.data, personal])
   const shown = connectors.filter((m) => matches(m, query, category))
   const opened = connectors.find((m) => m.id === open?.id)
 
@@ -60,13 +60,14 @@ export function ConnectionsPage({ personal = false }: { personal?: boolean }) {
       <div className="connectors">
         <p className="platform__lead">
           {personal
-            ? 'Your own accounts, such as your mailbox or your repositories. Only agents you manage can use them, and only the ones you choose on each account. Agents never see a password or token, and the accounts stop working while your account is suspended.'
-            : 'Accounts and services your agents act through: a mailbox, a repository, a database, a bucket or the app that buzzes your phone. Each signs in with credentials you own; agents find its tools when they need them and never see its password or token.'}
+            ? 'Your own accounts, such as your mailbox or your repositories, for the agents you manage and choose. Agents never see a password or token.'
+            : 'Accounts everyone’s agents act through, such as a team mailbox or a repository. Every agent can use one unless you limit it. Accounts for your own agents only belong in Your connections.'}
         </p>
         <Notices
           returned={returned}
           error={catalog.error ?? connections.error}
         />
+        <SharedNote name={shared} page="/platform/connections" />
         <Toolbar
           connectors={connectors}
           query={query}
@@ -98,6 +99,10 @@ export function ConnectionsPage({ personal = false }: { personal?: boolean }) {
             connections={byConnector.get(opened.id) ?? []}
             all={connections.data ?? []}
             focus={open?.account}
+            onShared={(connection) => {
+              setShared(connection.slug)
+              setOpen(null)
+            }}
             onClose={() => setOpen(null)}
           />
         )}
@@ -206,33 +211,4 @@ function Card({
       </button>
     </li>
   )
-}
-
-/** A vendor that sent the browser back here names the connection it saved, or why it did not. */
-function useReturn(
-  connections: Connection[] | null,
-  setOpen: (open: { id: string; account: string }) => void,
-  setReturned: (returned: { text: string; failed: boolean }) => void,
-) {
-  useEffect(() => {
-    if (!connections) return
-    const search = new URLSearchParams(window.location.search)
-    const connected = search.get('connected')
-    const problem = search.get('sign_in_error')
-    if (!connected && !problem) return
-    window.history.replaceState(null, '', window.location.pathname)
-    const saved = connections.find((c) => c.id === connected)
-    if (saved) {
-      setOpen({ id: saved.connector, account: saved.id })
-      setReturned({
-        text: `Signed in as ${saved.account ?? saved.slug}.`,
-        failed: false,
-      })
-    }
-    if (problem)
-      setReturned({
-        text: RETURNED[problem] ?? RETURNED.unexpected ?? '',
-        failed: true,
-      })
-  }, [connections, setOpen, setReturned])
 }

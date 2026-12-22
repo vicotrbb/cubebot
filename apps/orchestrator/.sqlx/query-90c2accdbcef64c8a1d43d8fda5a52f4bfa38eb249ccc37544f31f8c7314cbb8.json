@@ -1,0 +1,55 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE vault_items\n            SET last_used_at=clock_timestamp()\n            WHERE id=$2 AND (kind='card')=$3 AND NOT (kind='secret' AND site IS NOT NULL)\n                AND id IN (SELECT u.id FROM agent_vault_items($1) u)\n                AND ($4::uuid IS NULL OR NOT personal OR created_by=$4)\n            RETURNING username, ciphertext, name, site, kind, personal\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "username",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "ciphertext",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "site",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "personal",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "90c2accdbcef64c8a1d43d8fda5a52f4bfa38eb249ccc37544f31f8c7314cbb8"
+}

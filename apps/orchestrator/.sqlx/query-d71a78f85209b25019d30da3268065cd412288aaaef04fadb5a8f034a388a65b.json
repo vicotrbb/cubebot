@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE mcp_servers\n            SET oauth = $2, oauth_credential = $3, problem = NULL, updated_at = clock_timestamp(),\n                expires_at = clock_timestamp() + make_interval(secs => $4),\n                refresh_after = CASE WHEN $5 THEN clock_timestamp() + make_interval(secs => $4 - LEAST(600, $4 / 2)) END\n            WHERE id = $1 AND url = $6 AND ($7::bytea IS NULL OR oauth_credential = $7)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Bytea",
+        "Float8",
+        "Bool",
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d71a78f85209b25019d30da3268065cd412288aaaef04fadb5a8f034a388a65b"
+}

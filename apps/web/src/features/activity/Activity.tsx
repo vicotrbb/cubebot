@@ -49,6 +49,14 @@ const KINDS: Record<string, [string, LucideIcon]> = {
   turn_failed: ['Failed', CircleAlert],
 }
 
+/** Which tab of the person's own things names what stopped. */
+function tab(item: Item) {
+  if (item.kind !== 'connection_paused') return {}
+  if (item.text.startsWith('Your MCP server')) return { tab: 'mcp' as const }
+  if (item.text.startsWith('Your vault item')) return { tab: 'vault' as const }
+  return {}
+}
+
 function destination(item: Item) {
   if (item.kind === 'watchdog') return '/watchdog'
   if (item.kind === 'connection_paused') return '/connections'
@@ -307,7 +315,7 @@ function Need({
       <Face agent={agent} item={item} />
       <div className="need__body">
         <p className="need__head">
-          <Link to={to} className="need__name">
+          <Link to={to} search={tab(item)} className="need__name">
             {agent?.name ?? (item.agent ? 'An agent' : 'Installation')}
           </Link>
           <span className="need__tag">
@@ -332,6 +340,7 @@ function Need({
         )}
         <Link
           to={to}
+          search={tab(item)}
           className={
             item.kind === 'attention'
               ? 'btn btn--primary btn--sm'
@@ -509,7 +518,11 @@ function Updates({
           const agent = item.agent ? named.get(item.agent) : undefined
           return (
             <li key={keyOf(item)} data-new={fresh.has(keyOf(item))}>
-              <Link to={destination(item)} className="update">
+              <Link
+                to={destination(item)}
+                search={tab(item)}
+                className="update"
+              >
                 <span className="update__icon" aria-hidden="true">
                   <Icon />
                 </span>

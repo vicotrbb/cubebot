@@ -1,6 +1,9 @@
 //! Secrets are Credentials bound to their item's id and leave this module only as one fill's text.
 //! Callers authorize people; runtime calls name the authenticated agent.
-use super::{Access, Connections, ProviderAccess, validate_access};
+use super::{
+    Access, ConnectError, Connections, ProviderAccess,
+    given::{chosen, first_access, may_change, unclaimed},
+};
 use crate::{
     agents::AgentId,
     identity::{
@@ -20,10 +23,13 @@ use uuid::Uuid;
 #[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SaveVaultItem {
-    /// On create, the agent whose own item this is; an installation item when absent. An update
-    /// keeps the item's scope.
+    /// On create, the agent whose own item this is. An update keeps whose it is.
     #[serde(default)]
     pub agent: Option<Uuid>,
+    /// Without an agent, the person's own item, for agents they manage and choose, unless false:
+    /// then it is shared with everyone, which only administrators do.
+    #[serde(default)]
+    pub personal: Option<bool>,
     pub kind: VaultKind,
     pub name: String,
     #[serde(default)]
@@ -33,7 +39,8 @@ pub struct SaveVaultItem {
     /// Required on create; an update without it keeps the current secret.
     #[serde(default)]
     pub secret: Option<String>,
-    /// Installation items only: all agents when absent on create, unchanged on update.
+    /// Not for an agent's own item. When absent on create, no agent for a personal item and every
+    /// agent for a shared one; unchanged on update.
     #[serde(default)]
     pub access: Option<ProviderAccess>,
     #[serde(default)]
@@ -129,6 +136,9 @@ fn brand(number: &str) -> &'static str {
 #[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ImportVault {
+    /// As for `SaveVaultItem`.
+    #[serde(default)]
+    pub personal: Option<bool>,
     #[serde(default)]
     pub access: Option<ProviderAccess>,
     pub logins: Vec<ImportedLogin>,
@@ -156,8 +166,13 @@ const APP_SECRETS: usize = 16;
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct VaultSummary {
     pub id: Uuid,
-    /// The agent whose own item this is; an installation item when absent.
+    /// The agent whose own item this is.
     pub agent: Option<Uuid>,
+    /// One person's own item, usable only by agents they manage. Neither an agent's nor personal is
+    /// shared.
+    pub personal: bool,
+    /// Who saved it; `None` when an agent did.
+    pub owner: Option<Uuid>,
     pub kind: VaultKind,
     pub name: String,
     pub site: Option<String>,
@@ -168,11 +183,53 @@ pub struct VaultSummary {
     #[schema(value_type = ProviderAccess)]
     pub access: Access,
     pub last_used_at: Option<String>,
+    /// The agents a personal item was granted to and no longer serves, because its owner stopped
+    /// managing them or may not own things now.
+    pub paused: Vec<Uuid>,
+    /// The agents whose apps use another secret of the same name instead of this one.
+    pub hidden: Vec<Uuid>,
+}
+
+/// An item as one agent's Vault and Connections tabs show it.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct AgentVaultItem {
+    pub id: Uuid,
+    pub kind: VaultKind,
+    pub name: String,
+    /// `None` too for someone else's personal item, as are the username and card details.
+    pub site: Option<String>,
+    pub username: Option<String>,
+    pub brand: Option<String>,
+    pub last4: Option<String>,
+    pub expires: Option<String>,
+    pub last_used_at: Option<String>,
+    /// The agent's own item.
+    pub own: bool,
+    pub personal: bool,
+    pub owner: Option<Uuid>,
+    /// Every agent may use it; access is changed on the item, not per agent.
+    pub all_agents: bool,
+    /// This agent may use it.
+    pub enabled: bool,
+    /// It was granted, but its owner does not manage this agent now, so it stopped working.
+    pub paused: bool,
+    /// This agent's apps use another secret of the same name instead.
+    pub hidden: bool,
+}
+
+/// Whose an item is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItemScope {
+    Agent(AgentId),
+    Shared,
+    Personal(Uuid),
 }
 
 struct Row {
     id: Uuid,
     agent_id: Option<Uuid>,
+    personal: bool,
+    owner: Option<Uuid>,
     kind: String,
     name: String,
     site: Option<String>,
@@ -182,6 +239,8 @@ struct Row {
     card_expires: Option<String>,
     access: Access,
     last_used_at: Option<String>,
+    paused: Vec<Uuid>,
+    hidden: Vec<Uuid>,
 }
 
 impl From<Row> for VaultSummary {
@@ -189,6 +248,8 @@ impl From<Row> for VaultSummary {
         Self {
             id: row.id,
             agent: row.agent_id,
+            personal: row.personal,
+            owner: row.owner,
             kind: kind(&row.kind),
             name: row.name,
             site: row.site,
@@ -198,6 +259,8 @@ impl From<Row> for VaultSummary {
             expires: row.card_expires,
             access: row.access,
             last_used_at: row.last_used_at,
+            paused: row.paused,
+            hidden: row.hidden,
         }
     }
 }
@@ -303,13 +366,18 @@ pub fn problem(
     None
 }
 
+/// An update never changes whose an item is, and an agent's `own` has no access to change.
+fn moved(input: &SaveVaultItem, own: bool, personal: bool) -> bool {
+    (own && input.access.is_some()) || input.personal.is_some_and(|wanted| wanted != personal)
+}
+
 fn invalid(input: &SaveVaultItem) -> bool {
     let (site, username) = (input.site.as_deref(), input.username.as_deref());
     let card = matches!(input.kind, VaultKind::Card);
     let secret = input.secret.as_deref();
     let details = input.card.as_ref().map(CardDetails::normalized);
     problem(input.kind, &input.name, site, username, secret).is_some()
-        || (input.agent.is_some() && input.access.is_some())
+        || (input.agent.is_some() && (input.access.is_some() || input.personal == Some(true)))
         || (card && secret.is_some())
         || (!card && details.is_some())
         || details.is_some_and(|card| card.is_none())
@@ -371,31 +439,49 @@ impl Connections {
     }
 
     #[tracing::instrument(skip_all, fields(item = %item))]
-    pub async fn vault_scope(&self, item: Uuid) -> Result<Option<Option<AgentId>>, IdentityError> {
-        let agent = sqlx::query_scalar!(
-            "
-            SELECT agent_id
-            FROM vault_items
-            WHERE id=$1
-            ",
+    pub async fn vault_scope(&self, item: Uuid) -> Result<ItemScope, IdentityError> {
+        let row = sqlx::query!(
+            "SELECT agent_id, personal, created_by FROM vault_items WHERE id=$1",
             item,
         )
         .fetch_optional(&self.pool)
-        .await?;
-        Ok(agent.map(|agent| agent.map(AgentId)))
+        .await?
+        .ok_or(IdentityError::NotFound)?;
+        Ok(match (row.agent_id, row.created_by) {
+            (Some(agent), _) => ItemScope::Agent(AgentId(agent)),
+            (None, Some(owner)) if row.personal => ItemScope::Personal(owner),
+            _ => ItemScope::Shared,
+        })
     }
 
+    /// `viewer`'s own items, and the shared ones for administrators. Agents' own are in
+    /// [`Self::agent_vault`].
     #[tracing::instrument(skip_all)]
-    pub async fn installation_vault(&self) -> Result<Vec<VaultSummary>, IdentityError> {
+    pub async fn vault(&self, viewer: Uuid) -> Result<Vec<VaultSummary>, IdentityError> {
+        self.vault_summaries(None, Some(viewer)).await
+    }
+
+    async fn vault_summaries(
+        &self,
+        one: Option<Uuid>,
+        viewer: Option<Uuid>,
+    ) -> Result<Vec<VaultSummary>, IdentityError> {
         Ok(sqlx::query_as!(
             Row,
             r#"
-            SELECT id, agent_id, kind, name, site, username, card_brand, card_last4, card_expires,
-                access AS "access!: Access", (to_jsonb(last_used_at) #>> '{}') AS last_used_at
-            FROM vault_items
-            WHERE agent_id IS NULL
+            SELECT id, agent_id, personal, created_by AS owner, kind, name, site, username, card_brand, card_last4,
+                card_expires, access AS "access!: Access", (to_jsonb(last_used_at) #>> '{}') AS last_used_at,
+                COALESCE(paused_agents(access, personal, created_by), '{}') AS "paused!",
+                ARRAY(SELECT g.id FROM agents g CROSS JOIN LATERAL agent_vault_items(g.id) u
+                    WHERE v.personal AND v.access->'agents' @> jsonb_build_array(g.id) AND u.id = v.id AND NOT u.used
+                    ORDER BY g.name, g.id) AS "hidden!"
+            FROM vault_items v
+            WHERE ($1::uuid IS NULL OR id = $1) AND ($2::uuid IS NULL OR agent_id IS NULL AND CASE WHEN personal THEN created_by = $2
+                ELSE EXISTS(SELECT 1 FROM human_accounts a WHERE a.id = $2 AND a.active AND a.role = 'administrator') END)
             ORDER BY name
             "#,
+            one,
+            viewer,
         )
         .fetch_all(&self.pool)
         .await?
@@ -404,32 +490,74 @@ impl Connections {
         .collect())
     }
 
+    async fn vault_summary(&self, item: Uuid) -> Result<VaultSummary, IdentityError> {
+        self.vault_summaries(Some(item), None)
+            .await?
+            .pop()
+            .ok_or(IdentityError::NotFound)
+    }
+
+    /// The agent's own items and those it was given. With a `viewer`, also what is theirs to give
+    /// it, and other people's personal items by name only.
     #[tracing::instrument(skip_all, fields(agent = %agent.0))]
-    pub async fn agent_vault(&self, agent: AgentId) -> Result<Vec<VaultSummary>, IdentityError> {
-        Ok(sqlx::query_as!(
-            Row,
+    pub async fn agent_vault(
+        &self,
+        agent: AgentId,
+        viewer: Option<Uuid>,
+    ) -> Result<Vec<AgentVaultItem>, IdentityError> {
+        let rows = sqlx::query!(
             r#"
-            SELECT id, agent_id, kind, name, site, username, card_brand, card_last4, card_expires,
-                access AS "access!: Access", (to_jsonb(last_used_at) #>> '{}') AS last_used_at
-            FROM vault_items
-            WHERE agent_id=$1
-                OR (agent_id IS NULL AND (access->>'mode' = 'all_agents'
-                    OR access->'agents' @> jsonb_build_array($1::uuid)))
-            ORDER BY agent_id IS NULL, name
+            SELECT v.id, v.kind, v.name, agent_id IS NOT NULL AS "own!", personal, created_by AS owner,
+                CASE WHEN t.shown THEN site END AS site, CASE WHEN t.shown THEN username END AS username,
+                CASE WHEN t.shown THEN card_brand END AS card_brand, CASE WHEN t.shown THEN card_last4 END AS card_last4,
+                CASE WHEN t.shown THEN card_expires END AS card_expires,
+                CASE WHEN t.shown THEN to_jsonb(last_used_at) #>> '{}' END AS last_used_at,
+                agent_id IS NULL AND access->>'mode' = 'all_agents' AS "all_agents!",
+                u.id IS NOT NULL AS "enabled!", g.granted AND u.id IS NULL AS "paused!", NOT COALESCE(u.used, true) AS "hidden!"
+            FROM vault_items v
+            CROSS JOIN LATERAL (SELECT NOT personal OR $2::uuid IS NULL OR created_by = $2 AS shown) t
+            CROSS JOIN LATERAL (SELECT COALESCE(access->'agents' @> jsonb_build_array($1::uuid), false) AS granted) g
+            LEFT JOIN agent_vault_items($1) u ON u.id = v.id
+            WHERE agent_id = $1 OR (agent_id IS NULL AND (u.id IS NOT NULL
+                OR ($2 IS NOT NULL AND CASE WHEN personal THEN created_by = $2 OR g.granted
+                    ELSE EXISTS(SELECT 1 FROM human_accounts a WHERE a.id = $2 AND a.active AND a.role = 'administrator') END)))
+            ORDER BY agent_id IS NULL, personal, v.name
             "#,
             agent.0,
+            viewer,
         )
         .fetch_all(&self.pool)
-        .await?
-        .into_iter()
-        .map(VaultSummary::from)
-        .collect())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| AgentVaultItem {
+                id: row.id,
+                kind: kind(&row.kind),
+                name: row.name,
+                site: row.site,
+                username: row.username,
+                brand: row.card_brand,
+                last4: row.card_last4,
+                expires: row.card_expires,
+                last_used_at: row.last_used_at,
+                own: row.own,
+                personal: row.personal,
+                owner: row.owner,
+                all_agents: row.all_agents,
+                enabled: row.enabled,
+                paused: row.paused,
+                hidden: row.hidden,
+            })
+            .collect())
     }
 
+    /// What `vault_list` shows the agent. A secret that apps would not get, because another has its
+    /// name, is left out.
     pub async fn runtime_vault(&self, agent: AgentId) -> Result<Vec<VaultItem>, IdentityError> {
-        let items = self.agent_vault(agent).await?;
+        let items = self.agent_vault(agent, None).await?;
         Ok(items
             .into_iter()
+            .filter(|item| !item.hidden)
             .map(|item| VaultItem {
                 id: item.id,
                 kind: item.kind,
@@ -437,7 +565,7 @@ impl Connections {
                 site: item.site,
                 username: item.username,
                 last4: item.last4,
-                own: item.agent.is_some(),
+                own: item.own,
             })
             .collect())
     }
@@ -447,23 +575,25 @@ impl Connections {
         &self,
         actor: Uuid,
         input: &SaveVaultItem,
-    ) -> Result<VaultSummary, IdentityError> {
+    ) -> Result<VaultSummary, ConnectError> {
         let sealed = sealing(input);
         let Some(secret) = sealed.secret.as_deref().filter(|_| !invalid(input)) else {
-            return Err(IdentityError::InvalidInput);
+            return Err(IdentityError::InvalidInput.into());
         };
-        let access = input.access.clone().unwrap_or_default();
-        let mut tx = self.pool.begin().await?;
-        validate_access(&mut tx, &access).await?;
+        let personal = input.agent.is_none() && self.personal(actor, input.personal).await?;
         let id = Uuid::new_v4();
+        let mut tx = self.pool.begin().await?;
+        let owner = personal.then_some(actor);
+        let access = first_access(&mut tx, owner, input.access.clone()).await?;
+        if personal {
+            let clashes = (stored(input.kind), id);
+            unclaimed(&mut tx, clashes, &input.name, chosen(&access)?).await?;
+        }
         let ciphertext = self.seal(&mut *tx, id, secret).await?;
-        let row = sqlx::query_as!(
-            Row,
+        sqlx::query!(
             r#"
-            INSERT INTO vault_items (id, agent_id, kind, name, site, username, ciphertext, access, created_by, card_brand, card_last4, card_expires)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-            RETURNING id, agent_id, kind, name, site, username, card_brand, card_last4, card_expires,
-                access AS "access!: Access", NULL::text AS last_used_at
+            INSERT INTO vault_items (id, agent_id, kind, name, site, username, ciphertext, access, created_by, card_brand, card_last4, card_expires, personal)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
             "#,
             id,
             input.agent,
@@ -477,11 +607,12 @@ impl Connections {
             sealed.brand,
             sealed.last4,
             sealed.expires,
+            personal,
         )
-        .fetch_one(&mut *tx)
+        .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        Ok(row.into())
+        Ok(self.vault_summary(id).await?)
     }
 
     #[tracing::instrument(skip_all, fields(actor = %actor, logins = input.logins.len()))]
@@ -504,15 +635,17 @@ impl Connections {
         if input.logins.len() > MOST_IMPORTED || input.logins.iter().any(refused) {
             return Err(IdentityError::InvalidInput);
         }
-        let access = input.access.clone().unwrap_or_default();
+        let personal = self.personal(actor, input.personal).await?;
+        let owner = personal.then_some(actor);
         let mut tx = self.pool.begin().await?;
-        validate_access(&mut tx, &access).await?;
+        let access = first_access(&mut tx, owner, input.access.clone()).await?;
         let mut saved: HashSet<(String, String)> = sqlx::query!(
             r#"
             SELECT site AS "site!", username AS "username!"
             FROM vault_items
-            WHERE agent_id IS NULL AND kind = 'login'
+            WHERE agent_id IS NULL AND kind = 'login' AND personal = ($1::uuid IS NOT NULL) AND ($1 IS NULL OR created_by = $1)
             "#,
+            owner,
         )
         .fetch_all(&mut *tx)
         .await?
@@ -520,7 +653,10 @@ impl Connections {
         .map(|row| (host(&row.site), row.username))
         .collect();
         let mut names: HashSet<String> =
-            sqlx::query_scalar!("SELECT name FROM vault_items WHERE agent_id IS NULL")
+            sqlx::query_scalar!(
+                "SELECT name FROM vault_items WHERE agent_id IS NULL AND personal = ($1::uuid IS NOT NULL) AND ($1 IS NULL OR created_by = $1)",
+                owner,
+            )
                 .fetch_all(&mut *tx)
                 .await?
                 .into_iter()
@@ -535,8 +671,8 @@ impl Connections {
             let ciphertext = self.seal(&mut *tx, id, &login.secret).await?;
             sqlx::query!(
                 r#"
-                INSERT INTO vault_items (id, kind, name, site, username, ciphertext, access, created_by)
-                VALUES ($1, 'login', $2, $3, $4, $5, $6, $7)
+                INSERT INTO vault_items (id, kind, name, site, username, ciphertext, access, created_by, personal)
+                VALUES ($1, 'login', $2, $3, $4, $5, $6, $7, $8)
                 "#,
                 id,
                 name,
@@ -545,6 +681,7 @@ impl Connections {
                 ciphertext,
                 sqlx::types::Json(&access) as _,
                 actor,
+                personal,
             )
             .execute(&mut *tx)
             .await?;
@@ -560,50 +697,60 @@ impl Connections {
         &self,
         item: Uuid,
         input: &SaveVaultItem,
-    ) -> Result<VaultSummary, IdentityError> {
+    ) -> Result<VaultSummary, ConnectError> {
         if invalid(input) {
-            return Err(IdentityError::InvalidInput);
+            return Err(IdentityError::InvalidInput.into());
         }
         let mut tx = self.pool.begin().await?;
-        if let Some(access) = &input.access {
-            validate_access(&mut tx, access).await?;
-        }
-        let sealed = sealing(input);
-        let ciphertext = match &sealed.secret {
-            Some(secret) => Some(self.seal(&mut *tx, item, secret).await?),
-            None => None,
-        };
-        let row = sqlx::query_as!(
-            Row,
-            r#"
-            UPDATE vault_items
-            SET kind=$2, name=$3, site=$4, username=$5,
-                ciphertext=COALESCE($6, ciphertext),
-                access=CASE WHEN agent_id IS NULL THEN COALESCE($7, access) ELSE access END,
-                card_brand=CASE WHEN $2='card' THEN COALESCE($8, card_brand) END,
-                card_last4=CASE WHEN $2='card' THEN COALESCE($9, card_last4) END,
-                card_expires=CASE WHEN $2='card' THEN COALESCE($10, card_expires) END,
-                updated_at=clock_timestamp()
-            WHERE id=$1 AND ($7::jsonb IS NULL OR agent_id IS NULL) AND (kind=$2 OR $6::bytea IS NOT NULL)
-            RETURNING id, agent_id, kind, name, site, username, card_brand, card_last4, card_expires,
-                access AS "access!: Access", (to_jsonb(last_used_at) #>> '{}') AS last_used_at
-            "#,
+        let current = sqlx::query!(
+            r#"SELECT agent_id, kind, name, personal, created_by, access AS "access!: Access" FROM vault_items WHERE id=$1 FOR UPDATE"#,
             item,
-            stored(input.kind),
-            input.name,
-            input.site,
-            input.username,
-            ciphertext,
-            input.access.as_ref().map(sqlx::types::Json) as _,
-            sealed.brand,
-            sealed.last4,
-            sealed.expires,
         )
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(IdentityError::NotFound)?;
+        let sealed = sealing(input);
+        let kind = stored(input.kind);
+        // A new kind needs its own secret.
+        let bare = current.kind != kind && sealed.secret.is_none();
+        if moved(input, current.agent_id.is_some(), current.personal) | bare {
+            return Err(IdentityError::InvalidInput.into());
+        }
+        let access = input.access.as_ref().unwrap_or(&current.access);
+        let owner = current.created_by.filter(|_| current.personal);
+        let renamed = current.name != input.name || current.kind != kind;
+        let change = (&*current.access, access);
+        may_change(&mut tx, owner, change, (kind, item), (&input.name, renamed)).await?;
+        let ciphertext = match &sealed.secret {
+            Some(secret) => Some(self.seal(&mut *tx, item, secret).await?),
+            None => None,
+        };
+        sqlx::query!(
+            r#"
+            UPDATE vault_items
+            SET kind=$2, name=$3, site=$4, username=$5,
+                ciphertext=COALESCE($6, ciphertext), access=$7,
+                card_brand=CASE WHEN $2='card' THEN COALESCE($8, card_brand) END,
+                card_last4=CASE WHEN $2='card' THEN COALESCE($9, card_last4) END,
+                card_expires=CASE WHEN $2='card' THEN COALESCE($10, card_expires) END,
+                updated_at=clock_timestamp()
+            WHERE id=$1
+            "#,
+            item,
+            kind,
+            input.name,
+            input.site,
+            input.username,
+            ciphertext,
+            sqlx::types::Json(access) as _,
+            sealed.brand,
+            sealed.last4,
+            sealed.expires,
+        )
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
-        Ok(row.into())
+        Ok(self.vault_summary(item).await?)
     }
 
     #[tracing::instrument(skip_all, fields(item = %item))]
@@ -630,9 +777,7 @@ impl Connections {
             "
             SELECT name
             FROM vault_items
-            WHERE id=$2 AND kind='card' AND (agent_id=$1
-                OR (agent_id IS NULL AND (access->>'mode' = 'all_agents'
-                    OR access->'agents' @> jsonb_build_array($1::uuid))))
+            WHERE id=$2 AND kind='card' AND id IN (SELECT u.id FROM agent_vault_items($1) u)
             ",
             agent.0,
             item,
@@ -650,9 +795,7 @@ impl Connections {
             "
             UPDATE vault_items
             SET last_tried_at=clock_timestamp()
-            WHERE id=$2 AND kind='login' AND (agent_id=$1
-                OR (agent_id IS NULL AND (access->>'mode' = 'all_agents'
-                    OR access->'agents' @> jsonb_build_array($1::uuid))))
+            WHERE id=$2 AND kind='login' AND id IN (SELECT u.id FROM agent_vault_items($1) u)
             RETURNING site
             ",
             agent.0,
@@ -663,7 +806,8 @@ impl Connections {
         Ok(site.flatten())
     }
 
-    /// Never log the returned text. A secret with a site goes only to that site, through apps
+    /// Never log the returned text. An agent fills whatever it may use; a person (`person`) no one
+    /// else's personal item. A secret with a site goes only to that site, through apps
     /// (`app_secrets`): typed at the desktop, the agent could read it.
     #[tracing::instrument(skip_all, fields(agent = %agent.0, item = %item))]
     pub async fn vault_fill_text(
@@ -678,14 +822,14 @@ impl Connections {
             UPDATE vault_items
             SET last_used_at=clock_timestamp()
             WHERE id=$2 AND (kind='card')=$3 AND NOT (kind='secret' AND site IS NOT NULL)
-                AND (agent_id=$1
-                OR (agent_id IS NULL AND (access->>'mode' = 'all_agents'
-                    OR access->'agents' @> jsonb_build_array($1::uuid))))
-            RETURNING username, ciphertext, name, site, kind
+                AND id IN (SELECT u.id FROM agent_vault_items($1) u)
+                AND ($4::uuid IS NULL OR NOT personal OR created_by=$4)
+            RETURNING username, ciphertext, name, site, kind, personal
             ",
             agent.0,
             item,
             field.card(),
+            person,
         )
         .fetch_optional(&self.pool)
         .await?;
@@ -696,7 +840,12 @@ impl Connections {
             Some(person) => Event::by(person, "vault.fill"),
             None => Event::by_agent(agent.0, "vault.fill"),
         };
-        let detail = json!({"agent": agent.0, "field": field, "name": row.name, "site": row.site, "page": page.map(host), "amount": amount});
+        let mut detail = json!({"agent": agent.0, "field": field, "name": row.name});
+        if !row.personal {
+            detail["site"] = json!(row.site);
+            detail["page"] = json!(page.map(host));
+            detail["amount"] = json!(amount);
+        }
         if let Err(error) = record(&self.pool, &event.on(item).detail(detail)).await {
             tracing::error!(%error, "vault fill not recorded in the audit log");
         }
@@ -734,16 +883,11 @@ impl Connections {
         }
         let mut secrets = Vec::with_capacity(input.names.len());
         for name in &input.names {
-            // The agent's own item shadows an installation item of the same name.
             let row = sqlx::query!(
                 "
-                SELECT id, ciphertext, site
-                FROM vault_items
-                WHERE kind='secret' AND name=$2 AND (agent_id=$1
-                    OR (agent_id IS NULL AND (access->>'mode' = 'all_agents'
-                        OR access->'agents' @> jsonb_build_array($1::uuid))))
-                ORDER BY agent_id IS NULL
-                LIMIT 1
+                SELECT v.id, v.ciphertext, v.site, v.personal
+                FROM agent_vault_items($1) u JOIN vault_items v ON v.id=u.id
+                WHERE u.kind='secret' AND u.name=$2 AND u.used
                 ",
                 agent.0,
                 name,
@@ -761,7 +905,11 @@ impl Connections {
                 )));
             };
             // The viewer is the runtime's word, as for app.call, so it is detail and not the actor.
-            let detail = json!({"app": input.app, "name": name, "site": site, "host": input.host, "viewer": input.viewer});
+            let mut detail = json!({"app": input.app, "name": name, "viewer": input.viewer});
+            if !row.personal {
+                detail["site"] = json!(site);
+                detail["host"] = json!(input.host);
+            }
             let event = Event::by_agent(agent.0, "vault.app_use");
             let mut tx = self.pool.begin().await?;
             sqlx::query!(

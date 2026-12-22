@@ -17,11 +17,11 @@ interface Props {
 const { connector: c } = Astro.props
 const related = connectors.filter((o) => o.category === c.category && o.slug !== c.slug).slice(0, 3)
 const steps = [
-  'Open Settings › Connections in the console and pick ' + c.name + '.',
+  'Open Settings › Your connections in the console, or Shared accounts to connect it for everyone, and pick ' + c.name + '.',
   // An acronym such as API keeps its case.
   `Follow the guided setup: ${/^[A-Z]{2}/.test(c.signIn) ? c.signIn : c.signIn.charAt(0).toLowerCase() + c.signIn.slice(1)}.`,
   `Keep the default level (${c.level}) or change it, and switch off any tool you do not want offered.`,
-  'Leave it for every agent, or choose the agents that may use it.',
+  'Choose the agents you manage that may use it. A shared one is open to every agent unless you limit it.',
 ]
 if (c.selfHosted) {
   steps.push('On Kubernetes, grant the sandbox your server’s private address under sandbox.networkPolicy.privateDestinations.')

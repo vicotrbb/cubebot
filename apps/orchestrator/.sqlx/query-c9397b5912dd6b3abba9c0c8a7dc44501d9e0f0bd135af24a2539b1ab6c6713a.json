@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE mcp_servers SET refresh_after = clock_timestamp() + interval '2 minutes'\n            WHERE id = $1 AND refresh_after <= clock_timestamp()\n            RETURNING oauth AS \"oauth!\", oauth_credential AS \"credential!\", url AS \"url!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "oauth!",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 1,
+        "name": "credential!",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 2,
+        "name": "url!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "c9397b5912dd6b3abba9c0c8a7dc44501d9e0f0bd135af24a2539b1ab6c6713a"
+}

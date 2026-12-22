@@ -4,7 +4,7 @@ use crate::support;
 use axum::Router;
 use cubebot_orchestrator::{
     agents::{AgentId, Agents, CreateAgent},
-    connections::{Connections, Credentials, ProviderAccess, SavePersonalProvider},
+    connections::{Connections, Credentials, SavePersonalProvider},
     identity::{
         Actor, Identity, IdentityError, Role,
         groups::{CreateGroup, GroupId, GroupRole, GroupSource, MembershipChange},
@@ -294,18 +294,18 @@ async fn personal_connections_serve_only_their_owners_agents() {
         .with_vendor_for_loopback_tests(&origin);
     let rss = |slug: &str, access: serde_json::Value| {
         serde_json::from_value(json!({"connector": "rss", "slug": slug, "auth": "public",
-            "config": {"feeds": [feed]}, "secrets": {}, "access": access}))
+            "config": {"feeds": [feed]}, "secrets": {}, "personal": access["mode"] != "all_agents",
+            "access": access}))
         .unwrap()
     };
     // A member's connection never opens to every agent, nor reaches someone else's.
-    let everyone = connections
-        .create_connection(ada.id, rss("everyone", json!({"mode": "all_agents"})))
-        .await
-        .unwrap();
-    assert!(matches!(
-        &everyone.access.0,
-        ProviderAccess::ExplicitGrants { agents } if agents.is_empty()
-    ));
+    for personal in [true, false] {
+        let mut every = json!({"connector": "rss", "slug": "everyone", "auth": "public",
+            "config": {"feeds": [feed]}, "secrets": {}, "access": {"mode": "all_agents"}});
+        every["personal"] = personal.into();
+        let every = serde_json::from_value(every).unwrap();
+        assert!(connections.create_connection(ada.id, every).await.is_err());
+    }
     assert!(
         connections
             .create_connection(
@@ -505,7 +505,8 @@ async fn connections_and_keys_stay_with_those_who_may_use_them() {
         Connections::new(pool.clone(), credentials.clone()).with_vendor_for_loopback_tests(&origin);
     let rss = |slug: &str, access: serde_json::Value| {
         serde_json::from_value(json!({"connector": "rss", "slug": slug, "auth": "public",
-            "config": {"feeds": [feed]}, "secrets": {}, "access": access}))
+            "config": {"feeds": [feed]}, "secrets": {}, "personal": access["mode"] != "all_agents",
+            "access": access}))
         .unwrap()
     };
     let company = connections

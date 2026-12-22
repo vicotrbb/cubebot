@@ -245,7 +245,7 @@ async fn pasted_secrets_are_checked_sealed_and_reach_only_agents_with_access() {
     assert!(catalog["connectors"][1]["tools"][0].get("input").is_none());
 
     let crm = |secret: &str| {
-        json!({"connector": "http-api", "slug": "crm", "auth": "api_key",
+        json!({"connector": "http-api", "slug": "crm", "auth": "api_key", "personal": false,
             "config": {"base_url": format!("{origin}api/"), "allowed_paths": ["/v1"]},
             "secrets": {"token": secret}})
     };
@@ -263,7 +263,7 @@ async fn pasted_secrets_are_checked_sealed_and_reach_only_agents_with_access() {
         json!([]),
         "a refused check saves nothing"
     );
-    let smuggled = json!({"connector": "http-api", "slug": "crm", "auth": "api_key",
+    let smuggled = json!({"connector": "http-api", "slug": "crm", "auth": "api_key", "personal": false,
         "config": {"base_url": format!("{origin}api/"), "token": TOKEN}, "secrets": {"token": TOKEN}});
     assert_eq!(
         api.json("POST", "/api/connections", Some(smuggled)).await.0,
@@ -362,7 +362,7 @@ async fn pasted_secrets_are_checked_sealed_and_reach_only_agents_with_access() {
 
 fn google_sign_in(slug: &str) -> StartSignIn {
     serde_json::from_value(json!({
-        "connector": "google", "slug": slug, "auth": "oauth2",
+        "connector": "google", "slug": slug, "auth": "oauth2", "personal": false,
         "config": {"client_id": "client-1.apps.googleusercontent.com", "products": ["gmail"]},
         "secrets": {"client_secret": "GOCSPX-secret"},
     }))
@@ -808,7 +808,7 @@ async fn polled_events_start_the_routines_waiting_for_them_once() {
         200,
         json!({"ok": true, "result": {"id": 1, "is_bot": true, "username": "cubebot_bot"}}),
     );
-    let telegram = serde_json::from_value(json!({"connector": "telegram", "slug": "phone", "auth": "api_key", "secrets": {"token": "123:secret"}})).unwrap();
+    let telegram = serde_json::from_value(json!({"connector": "telegram", "slug": "phone", "auth": "api_key", "personal": false, "secrets": {"token": "123:secret"}})).unwrap();
     let connection = connections
         .create_connection(admin.id, telegram)
         .await
@@ -1010,8 +1010,10 @@ async fn a_connection_with_nothing_to_sign_in_with_still_checks_its_settings() {
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     let connections = Connections::new(f.pool.clone(), Credentials::new([7; 32]));
     let rss = |feeds: Value, secrets: Value| {
-        serde_json::from_value(json!({"connector": "rss", "slug": "news", "auth": "public",
-            "config": {"feeds": feeds}, "secrets": secrets}))
+        serde_json::from_value(
+            json!({"connector": "rss", "slug": "news", "auth": "public", "personal": false,
+            "config": {"feeds": feeds}, "secrets": secrets}),
+        )
         .unwrap()
     };
 

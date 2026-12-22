@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT s.id, s.name, transport, access->>'mode' = 'all_agents' AS \"all_agents!\", personal, created_by AS owner,\n                u.id IS NOT NULL AS \"enabled!\", g.granted AND u.id IS NULL AS \"paused!\", NOT COALESCE(u.used, true) AS \"hidden!\"\n            FROM mcp_servers s\n            CROSS JOIN LATERAL (SELECT COALESCE(access->'agents' @> jsonb_build_array($2::uuid), false) AS granted) g\n            LEFT JOIN agent_mcp_servers($2) u ON u.id = s.id\n            WHERE NOT personal OR created_by = $1 OR g.granted\n            ORDER BY s.name, personal\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "transport",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "all_agents!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "personal",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 5,
+        "name": "owner",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "enabled!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 7,
+        "name": "paused!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 8,
+        "name": "hidden!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "30a771904c36363f83c9391ae6e1b1c1beb5f2eab932a1e8947416cd894cd4ba"
+}

@@ -1727,7 +1727,7 @@
     "/api/agents/{id}/mcp-servers": {
       "get": {
         "tags": [],
-        "summary": "Every server with whether this agent may use it; needs `agent.manage` on the agent.",
+        "summary": "The shared servers and the caller's own with whether this agent may use each, and the names of\nother people's it was given; needs `agent.manage` on the agent.",
         "operationId": "agent_mcp_servers",
         "parameters": [
           {
@@ -1760,7 +1760,7 @@
     "/api/agents/{id}/mcp-servers/{server}": {
       "put": {
         "tags": [],
-        "summary": "Grants or withdraws the agent's use of a server with explicit grants, for administrators;\n409 for a server every agent may use, whose access is changed on the server.",
+        "summary": "Grants or withdraws the agent's use of a server with explicit grants: a shared one for\nadministrators, a personal one for its owner, on agents they manage. An administrator may\nwithdraw someone's personal one. 409 for a server every agent may use, whose access is changed on\nthe server; 422 when the agent already uses a server of that name.",
         "operationId": "grant_mcp_server",
         "parameters": [
           {
@@ -1797,6 +1797,9 @@
             "description": ""
           },
           "409": {
+            "description": ""
+          },
+          "422": {
             "description": ""
           }
         }
@@ -1908,7 +1911,7 @@
     "/api/agents/{id}/vault": {
       "get": {
         "tags": [],
-        "summary": "The items the agent may fill: its own, then the installation's it has access to.",
+        "summary": "The agent's own items, the shared and personal ones it was given, and those the caller could\ngive it. Someone else's personal item is only named.",
         "operationId": "agent_vault",
         "parameters": [
           {
@@ -1929,7 +1932,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/VaultSummary"
+                    "$ref": "#/components/schemas/AgentVaultItem"
                   }
                 }
               }
@@ -1938,10 +1941,58 @@
         }
       }
     },
+    "/api/agents/{id}/vault/{item}": {
+      "put": {
+        "tags": [],
+        "summary": "Gives the agent an item with explicit grants or takes it away: a shared one for\nadministrators, a personal one for its owner, on agents they manage. An administrator may take\nsomeone's personal one away. 409 for an item every agent may use, whose access is changed on\nthe item; 422 when the agent already uses a secret of that name.",
+        "operationId": "grant_vault_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultGrant"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          },
+          "422": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/agents/{id}/vault/{item}/fill": {
       "post": {
         "tags": [],
-        "summary": "Types the field at the desktop's focus for the caller, who must hold control; a refusal is\n409 with the arbiter's reason.",
+        "summary": "Types the field at the desktop's focus for the caller, who must hold control; a refusal is\n409 with the arbiter's reason. Someone else's personal item is not found.",
         "operationId": "fill_vault_item",
         "parameters": [
           {
@@ -5959,6 +6010,7 @@
     "/api/mcp-servers": {
       "get": {
         "tags": [],
+        "summary": "The caller's own servers, and the shared ones for administrators.",
         "operationId": "list_mcp_servers",
         "responses": {
           "200": {
@@ -5978,7 +6030,7 @@
       },
       "post": {
         "tags": [],
-        "summary": "409 when another server has the name.",
+        "summary": "Adds a server of the caller's own, or a shared one for administrators. 409 when one of the same\nowner has the name; 422 when an agent already uses a server of that name.",
         "operationId": "create_mcp_server",
         "requestBody": {
           "content": {
@@ -6003,6 +6055,55 @@
           },
           "409": {
             "description": ""
+          },
+          "422": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/mcp-servers/sign-ins/{sign_in}": {
+      "post": {
+        "tags": [],
+        "summary": "Finishes with the pasted address the browser landed on.",
+        "operationId": "finish_mcp_sign_in",
+        "parameters": [
+          {
+            "name": "sign_in",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishSignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpServerSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "422": {
+            "description": ""
           }
         }
       }
@@ -6010,7 +6111,7 @@
     "/api/mcp-servers/{server}": {
       "put": {
         "tags": [],
-        "summary": "409 when another server has the name.",
+        "summary": "409 when one of the same owner has the name; 422 when an agent already uses a server of that\nname.",
         "operationId": "update_mcp_server",
         "parameters": [
           {
@@ -6046,11 +6147,15 @@
           },
           "409": {
             "description": ""
+          },
+          "422": {
+            "description": ""
           }
         }
       },
       "delete": {
         "tags": [],
+        "summary": "An administrator may delete someone's personal server too.",
         "operationId": "delete_mcp_server",
         "parameters": [
           {
@@ -6065,6 +6170,42 @@
         ],
         "responses": {
           "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/mcp-servers/{server}/sign-in": {
+      "post": {
+        "tags": [],
+        "summary": "Starts signing in to an HTTP server with OAuth and answers the consent page to open.",
+        "operationId": "start_mcp_sign_in",
+        "parameters": [
+          {
+            "name": "server",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInStarted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "422": {
             "description": ""
           }
         }
@@ -7435,6 +7576,28 @@
         }
       }
     },
+    "/api/shared-services": {
+      "get": {
+        "tags": [],
+        "summary": "The shared accounts, MCP servers and vault items the caller's agents may use: names and kinds,\nnever settings or secrets.",
+        "operationId": "shared_services",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SharedService"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/situation": {
       "get": {
         "tags": [],
@@ -7903,7 +8066,7 @@
     "/api/vault": {
       "get": {
         "tags": [],
-        "summary": "Installation items, for administrators.",
+        "summary": "The caller's own items, and the shared ones for administrators.",
         "operationId": "list_vault",
         "responses": {
           "200": {
@@ -7923,6 +8086,7 @@
       },
       "post": {
         "tags": [],
+        "summary": "Saves an item of the caller's own, an agent's, or a shared one for administrators. 409 when\none of the same owner has the name; 422 when an agent already uses a secret of that name.",
         "operationId": "create_vault_item",
         "requestBody": {
           "content": {
@@ -7944,6 +8108,12 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": ""
+          },
+          "422": {
+            "description": ""
           }
         }
       }
@@ -8014,11 +8184,18 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": ""
+          },
+          "422": {
+            "description": ""
           }
         }
       },
       "delete": {
         "tags": [],
+        "summary": "An administrator may delete someone's personal item too.",
         "operationId": "delete_vault_item",
         "parameters": [
           {
@@ -8451,6 +8628,7 @@
           "creates",
           "activity",
           "capabilities",
+          "manages",
           "avatar",
           "desktop_active",
           "pending_login",
@@ -8527,6 +8705,10 @@
             "type": "integer",
             "format": "int64",
             "description": "The highest turn sequence in the agent's conversation, 0 without turns."
+          },
+          "manages": {
+            "type": "boolean",
+            "description": "The caller owns the agent or was given Manage on it, which being an administrator is not:\ntheir own accounts, MCP servers and vault items may serve it."
           },
           "name": {
             "type": "string"
@@ -8671,7 +8853,17 @@
       "AgentMcpServer": {
         "type": "object",
         "description": "A server as one agent's Connections tab shows it.",
-        "required": ["id", "name", "transport", "all_agents", "enabled"],
+        "required": [
+          "id",
+          "name",
+          "transport",
+          "all_agents",
+          "enabled",
+          "personal",
+          "owner",
+          "paused",
+          "hidden"
+        ],
         "properties": {
           "all_agents": {
             "type": "boolean",
@@ -8681,12 +8873,27 @@
             "type": "boolean",
             "description": "This agent may use it."
           },
+          "hidden": {
+            "type": "boolean",
+            "description": "This agent uses another server of the same name instead."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
           },
           "name": {
             "type": "string"
+          },
+          "owner": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "It was granted, but its owner does not manage this agent now, so it stopped working."
+          },
+          "personal": {
+            "type": "boolean"
           },
           "transport": {
             "$ref": "#/components/schemas/McpTransport"
@@ -8967,6 +9174,79 @@
           },
           "week": {
             "$ref": "#/components/schemas/Spend"
+          }
+        }
+      },
+      "AgentVaultItem": {
+        "type": "object",
+        "description": "An item as one agent's Vault and Connections tabs show it.",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "own",
+          "personal",
+          "all_agents",
+          "enabled",
+          "paused",
+          "hidden"
+        ],
+        "properties": {
+          "all_agents": {
+            "type": "boolean",
+            "description": "Every agent may use it; access is changed on the item, not per agent."
+          },
+          "brand": {
+            "type": ["string", "null"]
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "This agent may use it."
+          },
+          "expires": {
+            "type": ["string", "null"]
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "This agent's apps use another secret of the same name instead."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/VaultKind"
+          },
+          "last4": {
+            "type": ["string", "null"]
+          },
+          "last_used_at": {
+            "type": ["string", "null"]
+          },
+          "name": {
+            "type": "string"
+          },
+          "own": {
+            "type": "boolean",
+            "description": "The agent's own item."
+          },
+          "owner": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "It was granted, but its owner does not manage this agent now, so it stopped working."
+          },
+          "personal": {
+            "type": "boolean"
+          },
+          "site": {
+            "type": ["string", "null"],
+            "description": "`None` too for someone else's personal item, as are the username and card details."
+          },
+          "username": {
+            "type": ["string", "null"]
           }
         }
       },
@@ -9677,6 +9957,11 @@
           },
           "name": {
             "type": "string"
+          },
+          "owner": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Whose personal card it is: only they approve or decline. `None` for a shared or agent's own."
           }
         }
       },
@@ -11276,6 +11561,20 @@
         },
         "additionalProperties": false
       },
+      "GivenTo": {
+        "type": "object",
+        "description": "An agent that was given something personal.",
+        "required": ["id", "name"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "GoogleSettings": {
         "type": "object",
         "required": ["enabled", "customer", "has_key", "can_store_key"],
@@ -11572,6 +11871,10 @@
             "items": {
               "$ref": "#/components/schemas/ImportedLogin"
             }
+          },
+          "personal": {
+            "type": ["boolean", "null"],
+            "description": "As for `SaveVaultItem`."
           }
         },
         "additionalProperties": false
@@ -12061,7 +12364,12 @@
           "transport",
           "args",
           "secret_names",
-          "access"
+          "access",
+          "personal",
+          "owner",
+          "paused",
+          "hidden",
+          "signed_in"
         ],
         "properties": {
           "access": {
@@ -12076,6 +12384,18 @@
           "command": {
             "type": ["string", "null"]
           },
+          "expires_at": {
+            "type": ["string", "null"],
+            "description": "When the current access token expires."
+          },
+          "hidden": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The agents that use another server of the same name instead of this one."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -12083,12 +12403,37 @@
           "name": {
             "type": "string"
           },
+          "owner": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Who added it."
+          },
+          "paused": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The agents a personal server was granted to and no longer serves, because its owner\nstopped managing them or may not own things now."
+          },
+          "personal": {
+            "type": "boolean",
+            "description": "One person's own server, usable only by agents they manage."
+          },
+          "problem": {
+            "type": ["string", "null"],
+            "description": "Why the sign-in stopped working or is being retried."
+          },
           "secret_names": {
             "type": "array",
             "items": {
               "type": "string"
             },
             "description": "The environment variable or header names; their values are never returned."
+          },
+          "signed_in": {
+            "type": "boolean",
+            "description": "It signs in with OAuth; the orchestrator renews its token."
           },
           "transport": {
             "$ref": "#/components/schemas/McpTransport"
@@ -13128,7 +13473,7 @@
       },
       "OwnedResource": {
         "type": "object",
-        "description": "One agent, room, team or connection and its owner.",
+        "description": "One agent, room, team, connection, MCP server or vault item and its owner.",
         "required": [
           "kind",
           "id",
@@ -13137,12 +13482,16 @@
           "owner_login",
           "owner_active",
           "shares",
-          "personal"
+          "personal",
+          "agents"
         ],
         "properties": {
-          "connector": {
-            "type": ["string", "null"],
-            "description": "A connection's connector, such as `google`."
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GivenTo"
+            },
+            "description": "The agents something personal was given to."
           },
           "id": {
             "type": "string",
@@ -13150,7 +13499,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`agent`, `room`, `team` or `connection`."
+            "description": "`agent`, `room`, `team`, `connection`, `mcp_server` or `vault_item`."
           },
           "name": {
             "type": "string"
@@ -13168,12 +13517,16 @@
           },
           "personal": {
             "type": "boolean",
-            "description": "A personal connection; installation connections are shared by administrators."
+            "description": "One person's own connection, MCP server or vault item, not one shared with everyone."
           },
           "shares": {
             "type": "integer",
             "format": "int64",
-            "description": "Grants that share it with people or groups; for a personal connection, agents it is given to."
+            "description": "Grants that share it with people or groups."
+          },
+          "sort": {
+            "type": ["string", "null"],
+            "description": "A connection's connector, such as `google`; an MCP server's transport; a vault item's kind."
           }
         }
       },
@@ -13472,7 +13825,8 @@
             "type": "boolean"
           },
           "members_create_connections": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Their own accounts and MCP servers."
           },
           "members_create_rooms": {
             "type": "boolean"
@@ -14510,7 +14864,7 @@
               },
               {
                 "$ref": "#/components/schemas/ProviderAccess",
-                "description": "All agents when absent."
+                "description": "When absent, no agent for a personal connection and every agent for a shared one."
               }
             ]
           },
@@ -14539,6 +14893,10 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "A linked sign-in's connection, such as the Google account Email signs in with."
+          },
+          "personal": {
+            "type": ["boolean", "null"],
+            "description": "The person's own account, for agents they manage and choose, unless false: then it is shared\nwith everyone, which only administrators do."
           },
           "secrets": {
             "type": "object",
@@ -14594,7 +14952,7 @@
               },
               {
                 "$ref": "#/components/schemas/ProviderAccess",
-                "description": "All agents when absent on create, unchanged on update."
+                "description": "When absent on create, no agent for a personal server and every agent for a shared one;\nunchanged on update."
               }
             ]
           },
@@ -14612,6 +14970,10 @@
           "name": {
             "type": "string",
             "description": "Letters, digits or hyphens, at most 32; the server's tools are offered as `<name>__<tool>`."
+          },
+          "personal": {
+            "type": ["boolean", "null"],
+            "description": "The person's own server, for agents they manage and choose, unless false: then it is shared\nwith everyone, which only administrators do. An update keeps it as it is."
           },
           "secrets": {
             "type": ["object", "null"],
@@ -14872,14 +15234,14 @@
               },
               {
                 "$ref": "#/components/schemas/ProviderAccess",
-                "description": "Installation items only: all agents when absent on create, unchanged on update."
+                "description": "Not for an agent's own item. When absent on create, no agent for a personal item and every\nagent for a shared one; unchanged on update."
               }
             ]
           },
           "agent": {
             "type": ["string", "null"],
             "format": "uuid",
-            "description": "On create, the agent whose own item this is; an installation item when absent. An update\nkeeps the item's scope."
+            "description": "On create, the agent whose own item this is. An update keeps whose it is."
           },
           "card": {
             "oneOf": [
@@ -14896,6 +15258,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "personal": {
+            "type": ["boolean", "null"],
+            "description": "Without an agent, the person's own item, for agents they manage and choose, unless false:\nthen it is shared with everyone, which only administrators do."
           },
           "secret": {
             "type": ["string", "null"],
@@ -15221,6 +15587,36 @@
       "SharePermission": {
         "type": "string",
         "enum": ["read", "write"]
+      },
+      "SharedService": {
+        "type": "object",
+        "description": "A shared account, MCP server or vault item, as someone whose agents may use it sees it.",
+        "required": ["id", "kind", "name", "sort", "agents"],
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The caller's agents that may use it."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`connection`, `mcp_server` or `vault_item`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "sort": {
+            "type": "string",
+            "description": "The connector, such as `google`; an MCP server's transport; a vault item's kind."
+          }
+        }
       },
       "SignInStarted": {
         "oneOf": [
@@ -15774,6 +16170,10 @@
                 "$ref": "#/components/schemas/Level"
               }
             ]
+          },
+          "personal": {
+            "type": ["boolean", "null"],
+            "description": "As for `SaveConnection`; a connection signing in again stays as it is."
           },
           "secrets": {
             "type": "object",
@@ -16913,6 +17313,17 @@
           "cvc"
         ]
       },
+      "VaultGrant": {
+        "type": "object",
+        "required": ["enabled"],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the agent may use the item."
+          }
+        },
+        "additionalProperties": false
+      },
       "VaultImported": {
         "type": "object",
         "required": ["imported", "skipped"],
@@ -16933,7 +17344,15 @@
       },
       "VaultSummary": {
         "type": "object",
-        "required": ["id", "kind", "name", "access"],
+        "required": [
+          "id",
+          "personal",
+          "kind",
+          "name",
+          "access",
+          "paused",
+          "hidden"
+        ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/ProviderAccess"
@@ -16941,13 +17360,21 @@
           "agent": {
             "type": ["string", "null"],
             "format": "uuid",
-            "description": "The agent whose own item this is; an installation item when absent."
+            "description": "The agent whose own item this is."
           },
           "brand": {
             "type": ["string", "null"]
           },
           "expires": {
             "type": ["string", "null"]
+          },
+          "hidden": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The agents whose apps use another secret of the same name instead of this one."
           },
           "id": {
             "type": "string",
@@ -16964,6 +17391,23 @@
           },
           "name": {
             "type": "string"
+          },
+          "owner": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Who saved it; `None` when an agent did."
+          },
+          "paused": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The agents a personal item was granted to and no longer serves, because its owner stopped\nmanaging them or may not own things now."
+          },
+          "personal": {
+            "type": "boolean",
+            "description": "One person's own item, usable only by agents they manage. Neither an agent's nor personal is\nshared."
           },
           "site": {
             "type": ["string", "null"]

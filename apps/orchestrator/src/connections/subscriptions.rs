@@ -137,6 +137,7 @@ pub(super) enum Flow {
         next: Instant,
     },
     Connection(Box<super::native::SignIn>),
+    Mcp(Box<super::mcp::SignIn>),
 }
 
 impl Pending {
@@ -228,7 +229,7 @@ pub(super) async fn post(url: Url, form: &[(&str, &str)]) -> Result<Vec<u8>, Fai
     posted(http()?.post(url), form).await
 }
 
-async fn posted(
+pub(super) async fn posted(
     request: reqwest::RequestBuilder,
     form: &[(&str, &str)],
 ) -> Result<Vec<u8>, Failure> {
@@ -239,12 +240,9 @@ async fn posted(
         .await
         .map_err(|error| Failure::Unavailable(Some(error.without_url().into())))?;
     let status = response.status();
-    let body = response
-        .bytes()
-        .await
-        .map_err(|error| Failure::Unavailable(Some(error.without_url().into())))?;
+    let body = bounded(response).await?;
     if status.is_success() {
-        return Ok(body.to_vec());
+        return Ok(body);
     }
     if status.is_client_error() && status.as_u16() != 429 {
         #[derive(Deserialize)]
@@ -254,7 +252,7 @@ async fn posted(
         }
         if let Ok(refusal) = serde_json::from_slice::<Refusal>(&body) {
             return Err(Failure::Oauth {
-                code: bounded(refusal.error),
+                code: plain_code(refusal.error),
                 detail: refusal.error_description.and_then(described),
             });
         }
@@ -266,8 +264,25 @@ async fn posted(
     Err(Failure::Unavailable(None))
 }
 
+/// An answer's body. A person may have chosen the server, so it cannot fill the memory.
+pub(super) async fn bounded(mut response: reqwest::Response) -> Result<Vec<u8>, Failure> {
+    const MOST: usize = 1024 * 1024;
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| Failure::Unavailable(Some(error.without_url().into())))?
+    {
+        body.extend_from_slice(&chunk);
+        if body.len() > MOST {
+            return Err(Failure::Unavailable(Some("the answer was too long".into())));
+        }
+    }
+    Ok(body)
+}
+
 /// Vendor error codes reach logs, so a hostile answer cannot flood them.
-fn bounded(mut code: String) -> String {
+fn plain_code(mut code: String) -> String {
     code.retain(|character| character.is_ascii_alphanumeric() || "_-.".contains(character));
     code.truncate(64);
     code
@@ -335,7 +350,7 @@ pub(super) async fn client_token(
 }
 
 /// Tokens become HTTP headers and form fields: bounded, printable, no spaces.
-fn token_valid(token: &str) -> bool {
+pub(super) fn token_valid(token: &str) -> bool {
     (1..=16 * 1024).contains(&token.len()) && token.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
@@ -353,6 +368,19 @@ pub(super) fn landed(
     redirect: &Url,
     state: &str,
 ) -> Result<HashMap<String, String>, SignInError> {
+    let fields = returned(landed, redirect, state)?;
+    if fields.contains_key("error") {
+        return Err(SignInError::Refused("sign_in_denied"));
+    }
+    Ok(fields)
+}
+
+/// [`landed`], with a vendor's refusal still among the fields.
+pub(super) fn returned(
+    landed: &str,
+    redirect: &Url,
+    state: &str,
+) -> Result<HashMap<String, String>, SignInError> {
     let url = Url::parse(landed.trim()).map_err(|_| IdentityError::InvalidInput)?;
     if landed.len() > 8192
         || url.scheme() != redirect.scheme()
@@ -365,9 +393,6 @@ pub(super) fn landed(
     let fields: HashMap<String, String> = url.query_pairs().into_owned().collect();
     if fields.get("state").map(String::as_str) != Some(state) {
         return Err(IdentityError::InvalidInput.into());
-    }
-    if fields.contains_key("error") {
-        return Err(SignInError::Refused("sign_in_denied"));
     }
     Ok(fields)
 }
@@ -859,15 +884,37 @@ async fn refresh_subscriptions(connections: &Connections) {
     }
 }
 
-/// Renews due subscriptions and tends native connections every half minute, ahead of agents
-/// needing them.
-pub async fn keep_fresh(connections: Connections, mut stop: watch::Receiver<bool>) {
-    loop {
-        refresh_subscriptions(&connections).await;
-        connections.tend().await;
-        tokio::select! {
-            _ = stop.changed() => return,
-            () = tokio::time::sleep(Duration::from_secs(30)) => (),
+/// Renews due subscriptions and MCP sign-ins and tends native connections every half minute, ahead
+/// of agents needing them. MCP servers are people's choice, so theirs wait for no one else's.
+pub async fn keep_fresh(connections: Connections, stop: watch::Receiver<bool>) {
+    let vendors = async {
+        let mut stop = stop.clone();
+        loop {
+            refresh_subscriptions(&connections).await;
+            connections.tend().await;
+            if stopped(&mut stop).await {
+                return;
+            }
         }
+    };
+    let servers = async {
+        let mut stop = stop.clone();
+        loop {
+            if let Err(error) = connections.renew_mcp_due().await {
+                tracing::warn!(?error, "MCP sign-in renewals not started");
+            }
+            if stopped(&mut stop).await {
+                return;
+            }
+        }
+    };
+    tokio::join!(vendors, servers);
+}
+
+/// Waits half a minute; true when told to stop meanwhile.
+async fn stopped(stop: &mut watch::Receiver<bool>) -> bool {
+    tokio::select! {
+        _ = stop.changed() => true,
+        () = tokio::time::sleep(Duration::from_secs(30)) => false,
     }
 }

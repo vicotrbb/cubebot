@@ -1,6 +1,7 @@
 mod agent_model;
 mod chatgpt;
 mod credentials;
+mod given;
 mod mcp;
 mod models;
 mod native;
@@ -11,7 +12,10 @@ mod vault;
 pub use agent_model::{AgentModel, ModelRef, SetAgentModel};
 pub use chatgpt::ChatgptSignIn;
 pub use credentials::{CredentialError, Credentials};
-pub use mcp::{AgentMcpServer, McpServerSummary, McpTransport, SaveMcpServer};
+pub use given::{Authority, Kind, SharedService};
+pub use mcp::{
+    AgentMcpServer, McpServerSummary, McpTransport, SaveMcpServer, callback as mcp_callback_address,
+};
 pub use models::{ListModels, ModelChoice, ModelsError};
 pub(crate) use native::granted;
 pub use native::{
@@ -24,8 +28,8 @@ pub(crate) use subscriptions::For;
 pub use subscriptions::{PlanKey, SignInError, SubscriptionSummary, keep_fresh};
 pub use supergrok::SupergrokSignIn;
 pub use vault::{
-    CardDetails, ImportVault, ImportedLogin, MOST_IMPORTED, SaveVaultItem, VaultImported,
-    VaultSummary,
+    AgentVaultItem, CardDetails, ImportVault, ImportedLogin, ItemScope, MOST_IMPORTED,
+    SaveVaultItem, VaultImported, VaultSummary,
 };
 pub(crate) use vault::{host, same_site};
 
@@ -35,25 +39,6 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
-
-/// What a person may do to something agents are given: a shared one is every administrator's to
-/// manage, a personal one its owner's alone. An administrator may still take a personal one away.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Authority {
-    Manage,
-    Withdraw,
-}
-
-impl Authority {
-    /// `None` when it does not exist as far as `actor` may know; `owner` is a personal one's.
-    fn of(actor: Uuid, administrator: bool, owner: Option<Uuid>) -> Option<Self> {
-        match owner {
-            Some(owner) if owner == actor => Some(Self::Manage),
-            Some(_) => administrator.then_some(Self::Withdraw),
-            None => administrator.then_some(Self::Manage),
-        }
-    }
-}
 
 #[derive(Clone)]
 pub struct Connections {

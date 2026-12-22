@@ -219,18 +219,17 @@ fn text(result: &Value) -> String {
     }
 }
 
+/// Each server's tools, in order; `None` for one that could not be connected.
 pub(super) async fn tools(
     sandbox: &Sandbox,
     configs: Vec<Config>,
-) -> Result<(Vec<Box<dyn Tool>>, bool), &'static str> {
-    let mut names: Vec<&str> = configs.iter().map(Config::name).collect();
-    names.sort_unstable();
-    names.dedup();
-    if names.len() != configs.len() || !configs.iter().all(|config| server_name(config.name())) {
-        return Err("MCP server names must be unique letters, digits or hyphens");
-    }
-    let connected = futures_util::future::join_all(configs.into_iter().map(|config| async move {
+) -> Vec<Option<Vec<Box<dyn Tool>>>> {
+    futures_util::future::join_all(configs.into_iter().map(|config| async move {
         let name = config.name().to_owned();
+        if !server_name(&name) {
+            eprintln!("MCP server refused: a name is letters, digits or hyphens");
+            return None;
+        }
         match tokio::time::timeout(CONNECT, connect(sandbox, config)).await {
             Ok(Ok(tools)) => Some(tools),
             Ok(Err(error)) => {
@@ -243,9 +242,7 @@ pub(super) async fn tools(
             }
         }
     }))
-    .await;
-    let all = connected.iter().all(Option::is_some);
-    Ok((connected.into_iter().flatten().flatten().collect(), all))
+    .await
 }
 
 fn server_name(name: &str) -> bool {
