@@ -424,27 +424,28 @@ async fn retext(
     Ok(())
 }
 
-/// Replaces the roster, where a stopped seat stays stopped until it is taken out; the deferred lines are checked when the transaction commits.
+/// Replaces the roster, where whoever seated an agent that stays still answers for it; the deferred lines are checked when the transaction commits.
 async fn seat(
     tx: &mut Transaction<'_, Postgres>,
     id: Uuid,
     members: &[SaveMember],
 ) -> Result<(), sqlx::Error> {
-    let stopped = sqlx::query_scalar!(
-        "DELETE FROM team_members WHERE team_id=$1 RETURNING CASE WHEN stopped THEN agent_id END",
+    let seated = sqlx::query!(
+        "DELETE FROM team_members WHERE team_id=$1 RETURNING agent_id, added_by",
         id,
     )
     .fetch_all(&mut **tx)
     .await?;
     for member in members {
+        let before = seated.iter().find(|seat| seat.agent_id == member.agent);
         sqlx::query!(
-            "INSERT INTO team_members (team_id, agent_id, title, role, reports_to, stopped) VALUES ($1, $2, $3, $4, $5, $6)",
+            "INSERT INTO team_members (team_id, agent_id, title, role, reports_to, added_by) VALUES ($1, $2, $3, $4, $5, COALESCE($6, (SELECT created_by FROM teams WHERE id=$1)))",
             id,
             member.agent,
             member.title.trim(),
             member.role.trim(),
             member.reports_to,
-            stopped.contains(&Some(member.agent)),
+            before.and_then(|seat| seat.added_by),
         )
         .execute(&mut **tx)
         .await?;
@@ -468,10 +469,7 @@ async fn sync_rooms(tx: &mut Transaction<'_, Postgres>) -> Result<(), sqlx::Erro
         r#"
         INSERT INTO room_members (room_id, agent_id)
         SELECT room_id AS "room_id!", agent_id AS "agent_id!" FROM team_room_agents
-        ON CONFLICT (room_id, agent_id) DO UPDATE SET stopped=false
-        WHERE room_members.stopped AND EXISTS(
-            SELECT 1 FROM team_members m JOIN teams t ON t.id=m.team_id JOIN rooms r ON r.id=t.room_id AND r.created_by=t.created_by
-            WHERE t.room_id=excluded.room_id AND m.agent_id=excluded.agent_id AND NOT m.stopped)
+        ON CONFLICT DO NOTHING
         "#
     )
     .execute(&mut **tx)

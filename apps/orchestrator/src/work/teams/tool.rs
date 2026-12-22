@@ -180,11 +180,11 @@ async fn chosen(
             let Some(agent) = reachable(tx, person, name).await? else {
                 return Ok(Err(format!("no agent you may add is named exactly {name}")));
             };
-            let sits =
-                sqlx::query_scalar!(r#"SELECT sits_in_team($1, $2) AS "sits!""#, agent, team.id)
+            let may =
+                sqlx::query_scalar!(r#"SELECT may_enlist($1, $2) AS "may!""#, team.owner, agent)
                     .fetch_one(&mut **tx)
                     .await?;
-            sits.then_some(agent).ok_or_else(|| {
+            may.then_some(agent).ok_or_else(|| {
                 format!("the team's owner does not manage {name}, so it cannot join")
             })
         }

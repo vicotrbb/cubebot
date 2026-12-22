@@ -424,7 +424,7 @@ async fn a_seat_counts_for_whoever_gave_it_and_the_room_names_an_agent_that_may_
     };
     let room = work.create_room(&admin, &create).await.unwrap().id;
     // A seat for Carol's agent that she never gave.
-    sqlx::query("INSERT INTO room_members (room_id, agent_id) VALUES ($1, $2)")
+    sqlx::query("INSERT INTO room_members (room_id, agent_id, added_by) SELECT id, $2, created_by FROM rooms WHERE id=$1")
         .bind(room)
         .bind(dot)
         .execute(&pool)
@@ -487,7 +487,7 @@ async fn a_seat_counts_for_whoever_gave_it_and_the_room_names_an_agent_that_may_
         .await
         .unwrap();
     assert!(!sits(cara).await);
-    // Given to Dot's owner, the room does not bring back a seat she never gave; adding it again does.
+    // Given to Dot's owner, the room keeps the seat she gave Cara and not Dot's; adding it again does.
     let given = Transfer {
         request_id: Uuid::new_v4(),
         kind: Owned::Room,
@@ -495,7 +495,7 @@ async fn a_seat_counts_for_whoever_gave_it_and_the_room_names_an_agent_that_may_
         to: carol.id,
     };
     identity.transfer(&admin, &given).await.unwrap();
-    assert!(!sits(dot).await && !sits(cara).await);
+    assert!(!sits(dot).await && sits(cara).await);
     work.set_room_members(&carol, room, &seats).await.unwrap();
     assert!(!sits(dot).await, "saving the list as it was seats nobody");
     let without = RoomMembers {

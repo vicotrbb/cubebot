@@ -477,7 +477,7 @@ impl Identity {
             // Handing agents to another member must not get round the member agent limit.
             may_create(&mut *transaction, input.to, Creation::Agent).await?;
         }
-        stop_seats(&mut transaction, input.id, input.to).await?;
+        hand_over_seats(&mut transaction, input.id, input.to).await?;
         let moved = move_owned(&mut transaction, actor.id, input, administrator).await?;
         let id = moved.ok_or(IdentityError::NotFound)?;
         command
@@ -504,7 +504,7 @@ impl Identity {
             return Err(IdentityError::Forbidden);
         }
         may_own(&mut transaction, input.to).await?;
-        stop_seats(&mut transaction, input.from, input.to).await?;
+        hand_over_seats(&mut transaction, input.from, input.to).await?;
         sqlx::query!(
             "UPDATE agents SET created_by = $2 WHERE created_by = $1 AND desired_state <> 'retired'",
             input.from,
@@ -582,21 +582,18 @@ async fn suspended(
     Ok(active == Some(false))
 }
 
-/// Marks the seats its new owner would vouch for unasked in a room or team about to change hands, or
-/// in all of a person's: those that do not work, and those of agents they may seat, which would
-/// outlive the share they came from. A seat the agent's own owner gave stays.
-async fn stop_seats(
+/// A new owner answers for the seats the old one gave their own agents, and for no others: those of
+/// someone else's agent stop unless whoever gave them still runs the room.
+async fn hand_over_seats(
     transaction: &mut Transaction<'_, Postgres>,
     moving: Uuid,
     to: Uuid,
 ) -> Result<(), IdentityError> {
     sqlx::query!(
         "
-        UPDATE room_members m SET stopped = true
+        UPDATE room_members m SET added_by = $2
         FROM rooms r, agents g
-        WHERE r.id = m.room_id AND g.id = m.agent_id AND r.created_by <> $2
-          AND (NOT sits_in_room(g.id, r.id) OR (may_seat($2, g.id) AND m.added_by IS DISTINCT FROM $2
-            AND g.created_by IS DISTINCT FROM r.created_by AND g.created_by IS DISTINCT FROM m.added_by))
+        WHERE r.id = m.room_id AND g.id = m.agent_id AND m.added_by = r.created_by AND g.created_by = r.created_by
           AND (r.id = $1 OR r.created_by = $1 OR r.id = (SELECT room_id FROM teams WHERE id = $1))
         ",
         moving,
@@ -606,11 +603,9 @@ async fn stop_seats(
     .await?;
     sqlx::query!(
         "
-        UPDATE team_members m SET stopped = true
+        UPDATE team_members m SET added_by = $2
         FROM teams t, agents g
-        WHERE t.id = m.team_id AND g.id = m.agent_id AND t.created_by <> $2
-          AND (NOT sits_in_team(g.id, t.id) OR (g.created_by IS DISTINCT FROM t.created_by
-            AND may_seat($2, g.id)))
+        WHERE t.id = m.team_id AND g.id = m.agent_id AND m.added_by = t.created_by AND g.created_by = t.created_by
           AND (t.id = $1 OR t.created_by = $1)
         ",
         moving,
@@ -621,18 +616,12 @@ async fn stop_seats(
     Ok(())
 }
 
-/// Rewrites the owner of one agent, room or team (a team's room moves with it); `None` when it
-/// is not there or the actor may not move it: an administrator who could take an agent from someone
-/// still here could read it.
 async fn move_owned(
     transaction: &mut Transaction<'_, Postgres>,
     actor: Uuid,
     input: &Transfer,
     administrator: bool,
 ) -> Result<Option<Uuid>, IdentityError> {
-    if matches!(input.kind, Owned::Room) && is_team_room(transaction, input.id).await? {
-        return Err(IdentityError::Conflict);
-    }
     Ok(match input.kind {
         Owned::Agent => sqlx::query_scalar!(
             "UPDATE agents SET created_by = $3 WHERE id = $1 AND desired_state <> 'retired' AND (created_by = $2 OR ($4 AND created_by IN (SELECT id FROM human_accounts WHERE NOT active))) RETURNING id",
@@ -648,19 +637,6 @@ async fn move_owned(
         .await?,
         Owned::Team => move_team(transaction, actor, input, administrator).await?,
     })
-}
-
-/// A team's room goes with its team: alone, the team would go on seating agents in someone else's room.
-async fn is_team_room(
-    transaction: &mut Transaction<'_, Postgres>,
-    room: Uuid,
-) -> Result<bool, IdentityError> {
-    Ok(sqlx::query_scalar!(
-        r#"SELECT EXISTS(SELECT 1 FROM teams WHERE room_id = $1 AND deleted_at IS NULL) AS "team!""#,
-        room,
-    )
-    .fetch_one(&mut **transaction)
-    .await?)
 }
 
 async fn move_team(

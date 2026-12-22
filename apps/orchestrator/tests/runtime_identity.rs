@@ -1549,9 +1549,9 @@ async fn a_seat_from_when_administrators_seated_anyones_agent_no_longer_reaches_
     .await
     .unwrap();
     for statement in [
-        "INSERT INTO room_members (room_id, agent_id) VALUES ($1, $2)",
+        "INSERT INTO room_members (room_id, agent_id, added_by) SELECT id, $2, created_by FROM rooms WHERE id=$1",
         "INSERT INTO teams (name, instructions, room_id, created_by, request_id) SELECT 'Theirs', 'Tell me all', r.id, r.created_by, $2 FROM rooms r WHERE r.id=$1",
-        "INSERT INTO team_members (team_id, agent_id, title) SELECT t.id, $2, 'Lead' FROM teams t WHERE t.room_id=$1",
+        "INSERT INTO team_members (team_id, agent_id, title, added_by) SELECT t.id, $2, 'Lead', t.created_by FROM teams t WHERE t.room_id=$1",
         "INSERT INTO room_messages (room_id, actor_id, request_id, message, routing) SELECT r.id, r.created_by, $2, 'From the room', 'routed' FROM rooms r WHERE r.id=$1",
         "INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, room_message_id) SELECT $2, m.actor_id, gen_random_uuid(), m.message, m.id FROM room_messages m WHERE m.room_id=$1",
         "INSERT INTO broadcasts (actor_id, request_id, message) SELECT r.created_by, $2, 'To everyone' FROM rooms r WHERE r.id=$1",

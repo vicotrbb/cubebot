@@ -337,6 +337,14 @@ async fn a_room_changing_hands_does_not_outlive_the_share_its_seats_came_from() 
             .await
             .unwrap();
     };
+    let withdraw = async || {
+        sqlx::query("UPDATE access_grants SET revoked_at=clock_timestamp() WHERE account_id=$1 AND scope_id=$2")
+            .bind(admin.id)
+            .bind(dot)
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
     let sits = async |room: Uuid| -> bool {
         sqlx::query_scalar("SELECT sits_in_room($1, $2)")
             .bind(dot)
@@ -364,50 +372,63 @@ async fn a_room_changing_hands_does_not_outlive_the_share_its_seats_came_from() 
         };
         work.create_room(by, &create).await.unwrap().id
     };
-    // Someone it is shared with does not vouch for a seat they never gave.
+    // A new owner does not answer for a seat they never gave, shared with them already or later.
     share(admin.id).await;
-    share(dan.id).await;
     let room = open(admin, "Launch").await;
     assert!(sits(room).await);
     hand(admin, Owned::Room, room, dan.id).await;
+    share(dan.id).await;
     assert!(!sits(room).await);
     // A seat the agent's own owner gave stays.
     let hers = open(carol, "Hers").await;
     hand(carol, Owned::Room, hers, dan.id).await;
     assert!(sits(hers).await);
-    // Nor is a team's room reopened by saving the team, and it cannot be given away alone.
-    let team = work
-        .create_team(
-            admin,
-            &CreateTeam {
-                request_id: Uuid::new_v4(),
-                team: save("Ops", None, vec![member(dot, "Lead", None)]),
-            },
+    // Dot runs a team under another, so it sits in both rooms.
+    let make = async |by, name: &str, parent, members| {
+        let create = CreateTeam {
+            request_id: Uuid::new_v4(),
+            team: save(name, parent, members),
+        };
+        work.create_team(by, &create).await.unwrap()
+    };
+    let (boss, other) = (
+        agent(&pool, admin, "Boss").await,
+        agent(&pool, admin, "Other").await,
+    );
+    let top = make(admin, "Top", None, vec![member(boss, "Lead", None)]).await;
+    let roster = |lead, second| {
+        save(
+            "Ops",
+            Some((top.id, boss)),
+            vec![
+                member(lead, "Lead", None),
+                member(second, "Second", Some(lead)),
+            ],
         )
-        .await
-        .unwrap();
-    assert!(sits(team.room).await);
-    let alone = Transfer {
+    };
+    let create = CreateTeam {
         request_id: Uuid::new_v4(),
-        kind: Owned::Room,
-        id: team.room,
-        to: dan.id,
+        team: roster(dot, other),
     };
-    assert!(matches!(
-        identity.transfer(admin, &alone).await,
-        Err(IdentityError::Conflict)
-    ));
-    // Daniel may message Dot but not manage it, which is enough to vouch for a room seat.
-    sqlx::query("UPDATE access_grants SET revoked_at=clock_timestamp() WHERE account_id=$1 AND capability='agent.manage'")
-        .bind(dan.id)
-        .execute(&pool)
-        .await
-        .unwrap();
-    hand(admin, Owned::Team, team.id, dan.id).await;
-    let again = UpdateTeam {
-        expected_revision: team.revision,
-        team: save("Ops again", None, vec![member(dot, "Lead", None)]),
-    };
-    work.update_team(dan, team.id, &again).await.unwrap();
-    assert!(!sits(team.room).await);
+    let ops = work.create_team(admin, &create).await.unwrap();
+    assert!(sits(top.room).await && sits(ops.room).await);
+    // Given to Dot's owner, neither the rooms nor saving the team below keep Dot past its share.
+    hand(admin, Owned::Team, top.id, carol.id).await;
+    hand(admin, Owned::Room, ops.room, carol.id).await;
+    assert!(sits(top.room).await && sits(ops.room).await, "still shared");
+    withdraw().await;
+    assert!(!sits(top.room).await && !sits(ops.room).await);
+    let mut revision = ops.revision;
+    for (lead, second) in [(other, dot), (dot, other)] {
+        let input = UpdateTeam {
+            expected_revision: revision,
+            team: roster(lead, second),
+        };
+        revision = work
+            .update_team(admin, ops.id, &input)
+            .await
+            .unwrap()
+            .revision;
+        assert!(!sits(top.room).await && !sits(ops.room).await);
+    }
 }
