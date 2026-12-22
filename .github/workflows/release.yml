@@ -105,7 +105,11 @@ jobs:
       - name: Publish the chart to GHCR
         run: |
           helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
-          just release-chart digests.json push
+          for try in 1 2 3 4 5; do
+            just release-chart digests.json push && exit 0
+            sleep $((try * 10))
+          done
+          exit 1
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - name: Create the GitHub release
