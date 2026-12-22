@@ -1584,7 +1584,7 @@ async fn a_seat_from_when_administrators_seated_anyones_agent_no_longer_reaches_
         assert_eq!(next["message"], message);
         assert!(!next.to_string().contains("Tell me all"), "{next}");
         if message == "To everyone" {
-            // What the agent plans from an administrator's broadcast is its own, so it runs for its owner.
+            // What the agent plans while answering a broadcast is judged as the broadcast, below.
             let wake = json!({"call": Uuid::new_v4(), "tool": "wake_set", "input": {"instructions": "Look again", "delay_minutes": 60}});
             let set = openidconnect::reqwest::Client::new()
                 .post(format!(
@@ -1597,15 +1597,27 @@ async fn a_seat_from_when_administrators_seated_anyones_agent_no_longer_reaches_
                 .await
                 .unwrap();
             assert_eq!(set.status(), 200, "{:?}", set.text().await);
-            let runs_for: Uuid = sqlx::query_scalar("SELECT created_by FROM wakes")
-                .fetch_one(&f.pool)
-                .await
-                .unwrap();
-            assert_eq!(runs_for, admin.id);
         }
         let done = json!({"kind":"done","response":"Done"});
         event(&mut channel, &next["turn"], 1, done).await;
     }
+    // The wake runs on the broadcast's authority, still in the administrator's name.
+    sqlx::query("UPDATE wakes SET next_at=now()")
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let woken = cubebot_orchestrator::work::wakes::tick(&f.pool).await;
+    assert_eq!(woken.unwrap(), 1);
+    let next = next_turn(&mut channel).await;
+    let text = next["message"].as_str().unwrap();
+    assert!(text.ends_with("Look again"), "{next}");
+    let runs_for: Uuid = sqlx::query_scalar("SELECT actor_id FROM chat_turns WHERE origin='wake'")
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(runs_for, other);
+    let done = json!({"kind":"done","response":"Done"});
+    event(&mut channel, &next["turn"], 1, done).await;
     // Writing in the room neither offers the agent the message nor starts it again.
     let stopped = "UPDATE agents SET desired_state='stopped' WHERE id=$1";
     sqlx::query(stopped)

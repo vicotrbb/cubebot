@@ -90,7 +90,7 @@ async fn family(
     }
     if tool.starts_with("wake_") {
         return Ok(Some(
-            crate::work::wakes::tool(tx, actor.agent, human, call).await?,
+            crate::work::wakes::tool(tx, actor.agent, (turn, human), call).await?,
         ));
     }
     if tool == "request_attention" {

@@ -18,8 +18,9 @@ UPDATE room_members m SET added_by = (
     WHERE k.scope_kind = 'room' AND k.scope_id = m.room_id AND k.capability = 'room.manage'
     ORDER BY k.actor_id = (SELECT created_by FROM agents WHERE id = m.agent_id) DESC, k.actor_id LIMIT 1);
 
--- A seat that no longer worked when its room or team changed hands. The new owner may have every
--- right to the agent and never chose to seat it, so only taking it out and adding it again does.
+-- A seat the new owner never gave when its room or team changed hands: one that no longer worked, or
+-- of an agent of theirs. Owning both would vouch for it, so only taking the agent out and adding it
+-- again does.
 ALTER TABLE room_members ADD COLUMN stopped boolean NOT NULL DEFAULT false;
 ALTER TABLE team_members ADD COLUMN stopped boolean NOT NULL DEFAULT false;
 
@@ -67,13 +68,14 @@ LANGUAGE sql STABLE AS $$
           AND (g.created_by = t.created_by OR was_given(t.created_by, 'agent', g.id, 'agent.manage')))
 $$;
 
--- An agent's own wakes run for its owner where an administrator's broadcast led to them.
-UPDATE wakes w SET created_by = g.created_by
-FROM agents g, human_accounts a
-WHERE g.id = w.agent_id AND a.id = w.created_by AND w.set_by = 'agent' AND a.role = 'administrator'
-  AND g.created_by IS NOT NULL
-  AND NOT EXISTS(SELECT 1 FROM effective_human_grants p WHERE p.actor_id = a.id
-    AND p.scope_kind = 'conversation' AND p.scope_id = g.id AND p.capability = 'conversation.send');
+-- The broadcast an agent was answering when it set itself this wake, on whose authority it then runs.
+ALTER TABLE wakes ADD COLUMN follows_id uuid REFERENCES chat_turns(id);
+UPDATE wakes w SET follows_id = (
+    SELECT t.id FROM chat_turns t
+    WHERE t.conversation_id = w.agent_id AND t.actor_id = w.created_by AND t.broadcast_id IS NOT NULL
+      AND t.created_at <= w.created_at
+    ORDER BY t.sequence DESC LIMIT 1)
+WHERE w.set_by = 'agent';
 
 -- Whoever signs in as an auditor reads everything, so only the owner resets one, as for administrators.
 CREATE OR REPLACE FUNCTION reset_still_authorized(account uuid, maker uuid) RETURNS boolean

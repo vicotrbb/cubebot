@@ -468,7 +468,10 @@ async fn sync_rooms(tx: &mut Transaction<'_, Postgres>) -> Result<(), sqlx::Erro
         r#"
         INSERT INTO room_members (room_id, agent_id)
         SELECT room_id AS "room_id!", agent_id AS "agent_id!" FROM team_room_agents
-        ON CONFLICT DO NOTHING
+        ON CONFLICT (room_id, agent_id) DO UPDATE SET stopped=false
+        WHERE room_members.stopped AND EXISTS(
+            SELECT 1 FROM team_members m JOIN teams t ON t.id=m.team_id
+            WHERE t.room_id=excluded.room_id AND m.agent_id=excluded.agent_id AND NOT m.stopped)
         "#
     )
     .execute(&mut **tx)

@@ -83,7 +83,7 @@ function Answer({ item }: { item: Delivery }) {
       {item.status === 'failed' && item.error && (
         <p className="small run__error">
           {item.error === 'sender_access_revoked'
-            ? 'Did not answer: this agent is not shared with whoever runs this room, or with whoever wrote. Once its owner shares it, take it out of the room and add it again.'
+            ? 'Did not answer: this agent is not shared with whoever runs this room, or with whoever wrote. Once its owner shares it, take it out of the room, or of its team, and add it again.'
             : item.error.replaceAll('_', ' ')}
         </p>
       )}

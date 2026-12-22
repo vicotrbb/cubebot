@@ -509,7 +509,33 @@ async fn a_seat_counts_for_whoever_gave_it_and_the_room_names_an_agent_that_may_
     };
     work.set_room_members(&carol, room, &again).await.unwrap();
     assert!(sits(dot).await && sits(cara).await);
-    // Whom a suspended person's room was shared with still get answers from agents shared with them.
+    // A seat that still worked, but that someone else gave, does not become the new owner's either.
+    let back = Transfer {
+        request_id: Uuid::new_v4(),
+        kind: Owned::Room,
+        id: room,
+        to: admin.id,
+    };
+    identity.transfer(&carol, &back).await.unwrap();
+    assert!(!sits(ada).await, "Carol seated it");
+    let given = Transfer {
+        request_id: Uuid::new_v4(),
+        ..given
+    };
+    sqlx::query("UPDATE room_members SET added_by=$1")
+        .bind(admin.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO access_grants (account_id, scope_kind, scope_id, capability) VALUES ($1, 'conversation', $2, 'conversation.send')")
+        .bind(admin.id)
+        .bind(dot)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(sits(dot).await);
+    identity.transfer(&admin, &given).await.unwrap();
+    assert!(!sits(dot).await);
     let shared = GrantRequest {
         request_id: Uuid::new_v4(),
         recipient: Recipient::User { id: carol.id },
@@ -517,6 +543,14 @@ async fn a_seat_counts_for_whoever_gave_it_and_the_room_names_an_agent_that_may_
         capability: Capability::ConversationSend,
     };
     identity.grant(&admin, &shared).await.unwrap();
+    let only = RoomMembers {
+        agents: vec![cara],
+        lead: None,
+    };
+    work.set_room_members(&carol, room, &only).await.unwrap();
+    work.set_room_members(&carol, room, &again).await.unwrap();
+    assert!(sits(dot).await);
+    // Whom a suspended person's room was shared with still get answers from agents shared with them.
     assert!(sits(ada).await);
     sqlx::query("UPDATE human_accounts SET active=false WHERE id=$1")
         .bind(carol.id)

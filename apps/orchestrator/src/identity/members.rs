@@ -477,7 +477,7 @@ impl Identity {
             // Handing agents to another member must not get round the member agent limit.
             may_create(&mut *transaction, input.to, Creation::Agent).await?;
         }
-        stop_dead_seats(&mut transaction, input.id).await?;
+        stop_seats(&mut transaction, input.id, input.to).await?;
         let moved = move_owned(&mut transaction, actor.id, input, administrator).await?;
         let id = moved.ok_or(IdentityError::NotFound)?;
         command
@@ -504,7 +504,7 @@ impl Identity {
             return Err(IdentityError::Forbidden);
         }
         may_own(&mut transaction, input.to).await?;
-        stop_dead_seats(&mut transaction, input.from).await?;
+        stop_seats(&mut transaction, input.from, input.to).await?;
         sqlx::query!(
             "UPDATE agents SET created_by = $2 WHERE created_by = $1 AND desired_state <> 'retired'",
             input.from,
@@ -582,31 +582,37 @@ async fn suspended(
     Ok(active == Some(false))
 }
 
-/// Marks the seats that do not work in a room or team about to change hands, or in all of a
-/// person's: its new owner could ask the agent, and would bring back a seat they never gave.
-async fn stop_dead_seats(
+/// Marks the seats its new owner would vouch for unasked in a room or team about to change hands, or
+/// in all of a person's: those that do not work, and those of the new owner's own agents, which
+/// would outlive the share they came from.
+async fn stop_seats(
     transaction: &mut Transaction<'_, Postgres>,
     moving: Uuid,
+    to: Uuid,
 ) -> Result<(), IdentityError> {
     sqlx::query!(
         "
         UPDATE room_members m SET stopped = true
-        FROM rooms r
-        WHERE r.id = m.room_id AND NOT sits_in_room(m.agent_id, m.room_id)
+        FROM rooms r, agents g
+        WHERE r.id = m.room_id AND g.id = m.agent_id AND r.created_by <> $2
+          AND (NOT sits_in_room(g.id, r.id) OR (g.created_by = $2 AND m.added_by IS DISTINCT FROM $2))
           AND (r.id = $1 OR r.created_by = $1 OR r.id = (SELECT room_id FROM teams WHERE id = $1))
         ",
         moving,
+        to,
     )
     .execute(&mut **transaction)
     .await?;
     sqlx::query!(
         "
         UPDATE team_members m SET stopped = true
-        FROM teams t
-        WHERE t.id = m.team_id AND NOT sits_in_team(m.agent_id, m.team_id)
+        FROM teams t, agents g
+        WHERE t.id = m.team_id AND g.id = m.agent_id AND t.created_by <> $2
+          AND (NOT sits_in_team(g.id, t.id) OR g.created_by = $2)
           AND (t.id = $1 OR t.created_by = $1)
         ",
         moving,
+        to,
     )
     .execute(&mut **transaction)
     .await?;

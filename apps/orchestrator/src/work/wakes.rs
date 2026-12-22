@@ -81,7 +81,7 @@ impl Work {
         let mut tx = self.pool.begin().await?;
         access::lock_actor(&mut tx, actor).await?;
         authorize(&mut tx, actor, agent, "conversation.send").await?;
-        let made = (actor.id, "person", input.request_id);
+        let made = (actor.id, None, input.request_id);
         let id = insert(&mut tx, agent, made, &input.wake)
             .await?
             .map_err(|_| IdentityError::Conflict)?;
@@ -149,14 +149,14 @@ impl Work {
 pub(crate) async fn tool(
     tx: &mut Transaction<'_, Postgres>,
     agent: AgentId,
-    human: Uuid,
+    asked: (Uuid, Uuid),
     call: &RoutineCall,
 ) -> Result<Answer, IdentityError> {
     match call.tool.as_str() {
         "wake_list" => Ok(Ok(
             serde_json::to_string(&list(tx, agent).await?).unwrap_or_default()
         )),
-        "wake_set" => set(tx, agent, human, call).await,
+        "wake_set" => set(tx, agent, asked, call).await,
         "wake_cancel" => cancel(tx, agent, &call.input).await,
         _ => Ok(Err("no wake tool has this name".into())),
     }
@@ -165,13 +165,13 @@ pub(crate) async fn tool(
 async fn set(
     tx: &mut Transaction<'_, Postgres>,
     agent: AgentId,
-    human: Uuid,
+    (turn, human): (Uuid, Uuid),
     call: &RoutineCall,
 ) -> Result<Answer, IdentityError> {
     let Ok(input) = SaveWake::deserialize(&call.input) else {
         return Ok(Err(INVALID.into()));
     };
-    let id = match insert(tx, agent, (human, "agent", call.call), &input).await {
+    let id = match insert(tx, agent, (human, Some(turn), call.call), &input).await {
         Ok(Ok(id)) => id,
         Ok(Err(reason)) => return Ok(Err(reason.into())),
         Err(IdentityError::InvalidInput) => return Ok(Err(INVALID.into())),
@@ -190,9 +190,9 @@ pub(crate) async fn reach_out(
     delay_minutes: i64,
     intent: &str,
 ) -> Result<bool, IdentityError> {
-    let human = sqlx::query_scalar!(
+    let last = sqlx::query!(
         "
-        SELECT actor_id
+        SELECT id, actor_id
         FROM chat_turns
         WHERE conversation_id=$1
         ORDER BY sequence DESC
@@ -202,7 +202,7 @@ pub(crate) async fn reach_out(
     )
     .fetch_optional(&mut **tx)
     .await?;
-    let Some(human) = human else {
+    let Some(last) = last else {
         return Ok(false);
     };
     let input = SaveWake {
@@ -213,7 +213,13 @@ pub(crate) async fn reach_out(
         time_zone: None,
     };
     Ok(matches!(
-        insert(tx, agent, (human, "agent", Uuid::new_v4()), &input).await,
+        insert(
+            tx,
+            agent,
+            (last.actor_id, Some(last.id), Uuid::new_v4()),
+            &input
+        )
+        .await,
         Ok(Ok(_))
     ))
 }
@@ -307,8 +313,8 @@ async fn fire(
     }
     sqlx::query!(
         "
-        INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, origin, wake_id)
-        VALUES ($1, $2, gen_random_uuid(), $3, 'wake', $4)
+        INSERT INTO chat_turns (conversation_id, actor_id, request_id, message, origin, wake_id, follows_id)
+        VALUES ($1, $2, gen_random_uuid(), $3, 'wake', $4, (SELECT follows_id FROM wakes WHERE id=$4))
         ",
         agent.0,
         actor,
@@ -350,10 +356,11 @@ fn next_at(now: i64, input: &SaveWake) -> Option<i64> {
     (at > now && at <= now + YEAR).then_some(at)
 }
 
+/// `during` is the turn an agent sets its own wake from; a person's has none.
 async fn insert(
     tx: &mut Transaction<'_, Postgres>,
     agent: AgentId,
-    (human, set_by, request_id): (Uuid, &str, Uuid),
+    (human, during, request_id): (Uuid, Option<Uuid>, Uuid),
     input: &SaveWake,
 ) -> Result<Result<Uuid, &'static str>, IdentityError> {
     let next = next_at(now(tx).await?, input).ok_or(IdentityError::InvalidInput)?;
@@ -362,16 +369,15 @@ async fn insert(
         Ok(None) => (),
         Err(reason) => return Ok(Err(reason)),
     }
-    // What an agent sets after an administrator's broadcast is its own, so it runs for its owner.
+    // What an agent plans while answering a broadcast is judged as that broadcast.
     let id = sqlx::query_scalar!(
         "
-        INSERT INTO wakes (agent_id, instructions, schedule, time_zone, next_at, set_by, created_by, request_id)
-        SELECT $1, $2, $3, $4, to_timestamp($5), $6, CASE WHEN $6='agent' AND a.role='administrator' AND NOT EXISTS(
-                SELECT 1 FROM effective_human_grants p
-                WHERE p.actor_id=a.id AND p.scope_kind='conversation' AND p.scope_id=g.id AND p.capability='conversation.send')
-            THEN COALESCE(g.created_by, a.id) ELSE a.id END, $8
-        FROM agents g, human_accounts a
-        WHERE g.id=$1 AND a.id=$7
+        INSERT INTO wakes (agent_id, instructions, schedule, time_zone, next_at, set_by, created_by, request_id, follows_id)
+        VALUES ($1, $2, $3, $4, to_timestamp($5), $6, $7, $8, (
+            SELECT f.id FROM chat_turns t
+            JOIN chat_turns f ON f.id=COALESCE(t.follows_id, t.id) AND f.broadcast_id IS NOT NULL
+            WHERE t.id=$9
+        ))
         RETURNING id
         ",
         agent.0,
@@ -379,9 +385,10 @@ async fn insert(
         input.schedule.as_deref().map(str::trim),
         zone_name(input),
         next as f64,
-        set_by,
+        if during.is_some() { "agent" } else { "person" },
         human,
         request_id,
+        during,
     )
     .fetch_one(&mut **tx)
     .await?;
