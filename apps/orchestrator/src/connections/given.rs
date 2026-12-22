@@ -53,7 +53,8 @@ impl Connections {
         let row = sqlx::query!(
             r#"
             SELECT i.personal AS "personal!", i.owner IS NOT DISTINCT FROM a.id AS "own!",
-                a.role = 'administrator' AS "administrator!"
+                a.role = 'administrator' AS "administrator!",
+                a.role NOT IN ('administrator', 'member') AS "guest!"
             FROM (
                 SELECT id, personal, created_by AS owner FROM connections
                 UNION ALL SELECT id, personal, created_by FROM mcp_servers
@@ -68,6 +69,8 @@ impl Connections {
         .await?
         .ok_or(IdentityError::NotFound)?;
         match (row.personal, row.own, row.administrator) {
+            // Someone made a guest keeps nothing in use, and may still remove what they had.
+            (true, true, _) if row.guest => Ok(Authority::Withdraw),
             (true, true, _) | (false, _, true) => Ok(Authority::Manage),
             (true, false, true) => Ok(Authority::Withdraw),
             _ => Err(IdentityError::NotFound),
@@ -297,7 +300,15 @@ pub(super) async fn may_change(
         .filter(|agent| renamed || !kept.contains(agent))
         .copied()
         .collect();
-    unclaimed(tx, clashes, name, &new).await
+    // The refusal says what an agent uses, so only agents the owner manages are looked at.
+    let managed = sqlx::query_scalar!(
+        r#"SELECT n.id AS "id!" FROM unnest($2::uuid[]) n(id) WHERE personal_usable($1, n.id)"#,
+        owner,
+        &new,
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    unclaimed(tx, clashes, name, &managed).await
 }
 
 /// The agents explicit grants name; a personal item never opens to every agent.

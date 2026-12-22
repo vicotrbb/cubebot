@@ -5,9 +5,12 @@ use super::{
     ConnectError, ConnectionSummary, Draft, LOOPBACK, Sealed, callback, connector, method,
     settings, slug,
 };
-use crate::connections::{
-    Connections, ProviderAccess,
-    subscriptions::{self, Failure, Flow, Grant, SignInError, Waiting},
+use crate::{
+    connections::{
+        Connections, ProviderAccess,
+        subscriptions::{self, Failure, Flow, Grant, SignInError, Waiting},
+    },
+    identity::{Creation, members::may_create},
 };
 use cubebot_connectors::{Auth, Credential, Level, OAuth2, github};
 use openidconnect::{CsrfToken, PkceCodeChallenge};
@@ -561,6 +564,7 @@ impl Connections {
         signed: Signed,
     ) -> Result<ConnectionSummary, ConnectError> {
         let Some(id) = sign_in.replacing else {
+            may_create(&self.pool, actor, Creation::Connection).await?;
             let draft = Draft {
                 config: signed.config,
                 ..sign_in.draft.copy()

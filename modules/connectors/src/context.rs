@@ -134,8 +134,12 @@ fn public(ip: IpAddr) -> bool {
 }
 
 fn public_v4(ip: Ipv4Addr) -> bool {
-    let [a, b, ..] = ip.octets();
-    let reserved = a == 0 || a >= 240 || (a == 100 && (64..128).contains(&b));
+    let [a, b, c, _] = ip.octets();
+    let reserved = a == 0
+        || a >= 240
+        || (a == 100 && (64..128).contains(&b))
+        || (a == 198 && (18..20).contains(&b))
+        || (a, b, c) == (192, 0, 0);
     !(reserved
         || ip.is_private()
         || ip.is_loopback()
@@ -145,10 +149,15 @@ fn public_v4(ip: Ipv4Addr) -> bool {
 }
 
 fn public_v6(ip: Ipv6Addr) -> bool {
-    // NAT64, 6to4 and the old IPv4-compatible form carry an IPv4 address that a gateway would reach.
+    // NAT64, 6to4, Teredo and the old IPv4-compatible form carry an IPv4 address that a gateway
+    // would reach; fec0::/10 is the old site-local range.
     let carries_v4 = matches!(
         ip.segments(),
-        [0x64, 0xff9b, ..] | [0x2002, ..] | [0, 0, 0, 0, 0, 0, ..]
+        [0x64, 0xff9b, ..]
+            | [0x2002, ..]
+            | [0x2001, 0, ..]
+            | [0xfec0..=0xfeff, ..]
+            | [0, 0, 0, 0, 0, 0, ..]
     );
     !(carries_v4
         || ip.is_loopback()
@@ -546,6 +555,10 @@ mod tests {
             "http://[64:ff9b::a00:1]/",
             "http://[2002:a00:1::]/",
             "http://[::10.0.0.1]/",
+            "http://[2001:0:a00:1::]/",
+            "http://[fec0::1]/",
+            "http://198.18.0.1/",
+            "http://192.0.0.1/",
         ] {
             assert_eq!(cx.url(url), Err(Error::Invalid(PRIVATE.into())), "{url}");
         }

@@ -45,6 +45,8 @@ fn with_payment(mut detail: Value, personal: bool, domain: &str, amount: &str) -
 }
 
 impl Work {
+    /// An approval covers a card at a site for a while. Of someone's own card it covers only the
+    /// payment they saw: that amount, for whoever asked for it.
     #[tracing::instrument(skip_all, fields(agent = %actor.agent.0, item = %ask.item, call = %ask.call))]
     pub async fn card_gate(
         &self,
@@ -62,12 +64,18 @@ impl Work {
         .ok_or(IdentityError::NotFound)?;
         let approved = sqlx::query_scalar!(
             "
-            SELECT domain
-            FROM card_fills
-            WHERE agent_id=$1 AND item_id=$2 AND status='approved' AND approved_until > clock_timestamp()
+            SELECT f.domain
+            FROM card_fills f
+            JOIN vault_items v ON v.id=f.item_id
+            JOIN chat_turns asked ON asked.id=f.turn_id
+            WHERE f.agent_id=$1 AND f.item_id=$2 AND f.status='approved' AND f.approved_until > clock_timestamp()
+                AND (NOT v.personal OR (f.amount=$3 AND asked.actor_id IS NOT DISTINCT FROM
+                    (SELECT actor_id FROM chat_turns WHERE id=$4 AND conversation_id=$1)))
             ",
             actor.agent.0,
             ask.item,
+            ask.amount,
+            ask.turn,
         )
         .fetch_all(&mut *tx)
         .await?;
@@ -188,11 +196,19 @@ impl Work {
             Some(last4) => format!("{} ending {last4}", settled.card_name),
             None => settled.card_name.clone(),
         };
+        let covers = if settled.personal {
+            format!(
+                "this payment only, with the amount given as {}",
+                settled.amount
+            )
+        } else {
+            "this card".into()
+        };
         let (kind, message) = match declined {
             None => (
                 "vault.card_approve",
                 format!(
-                    "A person approved paying {} with the card {card} on {}. Fill it now with vault_fill, one field per call: click each field first, then take a screenshot to check. The approval covers this card on {} for {APPROVAL_MINUTES} minutes. If the bank asks for a 3-D Secure check, call request_login for {} so a person completes it.",
+                    "A person approved paying {} with the card {card} on {}. Fill it now with vault_fill, one field per call: click each field first, then take a screenshot to check. The approval covers {covers} on {} for {APPROVAL_MINUTES} minutes. If the bank asks for a 3-D Secure check, call request_login for {} so a person completes it.",
                     settled.amount, settled.domain, settled.domain, settled.domain
                 ),
             ),

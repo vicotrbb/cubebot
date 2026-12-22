@@ -248,7 +248,7 @@ async fn finish(
     Path(sign_in): Path<Uuid>,
     Json(input): Json<FinishSignIn>,
 ) -> Result<Response, ConnectError> {
-    let actor = connector(&api, &headers).await?;
+    let actor = super::identity::actor(&api.identity, &headers).await?;
     let finished = api
         .connections
         .finish_connection_sign_in(actor.id, sign_in, input)
@@ -272,7 +272,7 @@ async fn callback(
     let (Some(origin), Some(query)) = (api.identity.browser_origin.clone(), query) else {
         return refused("unexpected");
     };
-    let Ok(actor) = connector(&api, &headers).await else {
+    let Ok(actor) = super::identity::actor(&api.identity, &headers).await else {
         return refused("signed_out");
     };
     let landed = format!("{}?{query}", crate::connections::callback_address(&origin));

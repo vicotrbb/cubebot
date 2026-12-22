@@ -23,6 +23,14 @@ use std::{
 };
 use uuid::Uuid;
 
+/// Finding the way in and registering, however many addresses that takes.
+const ASKING: Duration = Duration::from_secs(45);
+/// Waits between tries at saving a renewal, whose old refresh token may no longer work.
+const SAVING: [Duration; 3] = [
+    Duration::from_millis(200),
+    Duration::from_secs(1),
+    Duration::from_secs(5),
+];
 /// A renewal gets this long, within the two minutes it is claimed for.
 const RENEWAL: Duration = Duration::from_secs(60);
 /// A token whose server names no lifetime but gives a way to renew is renewed hourly.
@@ -175,8 +183,15 @@ impl Connections {
             .ok_or(IdentityError::NotFound)?
             .ok_or_else(|| ConnectError::Invalid("only an HTTP server signs in".into()))?;
         let redirect = landing(origin)?;
-        let found = self.discover(&self.callable(&url)?).await?;
-        let (id, method, client_secret) = self.registered(&found, &redirect, origin).await?;
+        let server_url = self.callable(&url)?;
+        let asking = async {
+            let found = self.discover(&server_url).await?;
+            let client = self.registered(&found, &redirect, origin).await?;
+            Ok::<_, ConnectError>((found, client))
+        };
+        let (found, (id, method, client_secret)) = tokio::time::timeout(ASKING, asking)
+            .await
+            .map_err(|_| refused("The server took too long to say how to sign in; try again."))??;
         let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
         let state = CsrfToken::new_random().secret().clone();
         let consent = consent(&found, &id, &redirect, (&state, challenge.as_str()));
@@ -333,7 +348,14 @@ impl Connections {
                 form.extend(secret.map(|secret| ("client_secret", secret)));
             }
         }
-        let body = subscriptions::posted(request, &form).await?;
+        // The server is a stranger's choice and may echo what it was sent, so its words are dropped.
+        let body =
+            subscriptions::posted(request, &form)
+                .await
+                .map_err(|failure| match failure {
+                    Failure::Oauth { code, .. } => Failure::Oauth { code, detail: None },
+                    other => other,
+                })?;
         let answer: TokenAnswer = serde_json::from_slice(&body)
             .map_err(|_| Failure::Unavailable(Some("the token answer was malformed".into())))?;
         let valid = answer.token_type.eq_ignore_ascii_case("bearer")
@@ -471,9 +493,16 @@ impl Connections {
                 sealed.access_token = tokens.access;
                 sealed.refresh_token = tokens.refresh.or(sealed.refresh_token);
                 let before = (row.url.as_str(), Some(row.credential.as_slice()));
-                self.keep(server, before, (&settings, &sealed), tokens.lasts)
-                    .await?;
-                Ok(())
+                let keep = || self.keep(server, before, (&settings, &sealed), tokens.lasts);
+                let mut saved = keep().await;
+                for wait in SAVING {
+                    if saved.is_ok() {
+                        break;
+                    }
+                    tokio::time::sleep(wait).await;
+                    saved = keep().await;
+                }
+                saved.map(|_| ())
             }
             Err(failure) => {
                 self.not_renewed(server, &row.credential, &failure).await?;

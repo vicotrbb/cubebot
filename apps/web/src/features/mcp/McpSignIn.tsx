@@ -52,6 +52,11 @@ export function McpSignIn({
         <ol className="finish__steps">
           <li>
             <ConsentLink url={started.url} callback={callback} />
+            <span className="small faint">
+              {server.name} signs people in at{' '}
+              <strong>{new URL(started.url).host}</strong>. Continue only if you
+              know that address.
+            </span>
           </li>
           {!callback && (
             <li>

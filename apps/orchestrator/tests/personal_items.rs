@@ -2,13 +2,13 @@
 //! `personal_access`.
 use crate::personal_access::{Town, only};
 use cubebot_orchestrator::{
-    agents::AgentId,
+    agents::{AgentId, kubernetes::AttemptId, runtime::RuntimeActor},
     connections::{CardDetails, SaveVaultItem},
     identity::{
         Actor, Role,
         access::{Capability, GrantRequest, Recipient, Scope},
     },
-    work::Work,
+    work::{CardAsk, CardGate, Work},
 };
 use cubebot_protocol::runtime::{AppSecrets, VaultField, VaultKind};
 use serde_json::{Value, json};
@@ -344,6 +344,50 @@ async fn the_policy_covers_servers_and_never_vault_items() {
     );
 }
 
+/// Someone made a guest changes nothing they had, and may still remove it; and a refusal over a name
+/// says nothing about an agent its reader no longer manages.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn a_guest_only_removes_and_a_former_manager_learns_no_names() {
+    let town = Town::new().await;
+    let ada = town.add("ada", Role::Member).await;
+    let bob = town.add("bob", Role::Member).await;
+    let hers = town.agent(&ada, "Hers").await;
+    town.manage(&ada, &bob, hers).await;
+    let (her, his) = (town.console("ada").await, town.console("bob").await);
+    for kind in [Kind::Mcp, Kind::Vault] {
+        let item = |name: &str| match kind {
+            Kind::Mcp => server(name),
+            Kind::Vault => secret(name),
+        };
+        let given = with(item("taken"), "access", only(&[hers]));
+        assert_eq!(her.json("POST", kind.all(), Some(given)).await.0, 200);
+        let given = with(item("mine"), "access", only(&[hers]));
+        let (status, saved) = his.json("POST", kind.all(), Some(given.clone())).await;
+        assert_eq!(status, 200, "{saved}");
+        let path = format!("{}/{}", kind.all(), id(&saved));
+        let renamed = with(given.clone(), "name", json!("taken"));
+        let refused = his.json("PUT", &path, Some(renamed.clone())).await;
+        assert_eq!(refused.0, 422, "{kind:?}: {refused:?}");
+        sqlx::query(
+            "UPDATE access_grants SET revoked_at = clock_timestamp() WHERE account_id = $1",
+        )
+        .bind(bob.id)
+        .execute(&town.pool)
+        .await
+        .unwrap();
+        let answer = his.json("PUT", &path, Some(renamed)).await;
+        assert_eq!(answer.0, 200, "{kind:?}: {answer:?}");
+        town.manage(&ada, &bob, hers).await;
+
+        town.becomes(&bob, "guest").await;
+        let edit = his.json("PUT", &path, Some(given)).await;
+        assert_eq!(edit.0, 403, "{kind:?}: {edit:?}");
+        assert_eq!(his.json("DELETE", &path, None).await.0, 204, "{kind:?}");
+        town.becomes(&bob, "member").await;
+    }
+}
+
 /// Tools and apps go by name, so two of one name on an agent never silently replace each other.
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL; run just integration"]
@@ -509,6 +553,34 @@ async fn only_its_owner_approves_a_payment_with_a_personal_card() {
             .await
             .unwrap();
     assert_eq!(written.len(), 1);
+    // What she approved is that payment: not another amount, nor one somebody else asks for.
+    let chat = Scope::Conversation { id: hers.0 };
+    let to = Recipient::User { id: bob.id };
+    town.share(to, chat, Capability::ConversationSend).await;
+    let buy = serde_json::from_value(json!({"request_id": Uuid::new_v4(), "message": "And mine"}));
+    let his = work.send(&bob, hers.0, &buy.unwrap()).await.unwrap().id;
+    let actor = RuntimeActor {
+        agent: hers,
+        attempt: AttemptId(Uuid::new_v4()),
+        epoch: 0,
+        version: 0,
+    };
+    for (turn, amount, covered) in [
+        (sent, "12.00 USD", true),
+        (sent, "500.00 USD", false),
+        (his, "12.00 USD", false),
+    ] {
+        let ask = CardAsk {
+            item: card.id,
+            name: "Visa",
+            turn,
+            call: Uuid::new_v4(),
+            page: "https://shop.example.com/pay",
+            amount,
+        };
+        let gate = work.card_gate(&actor, &ask).await.unwrap();
+        assert_eq!(gate == Ok(CardGate::Approved), covered, "{amount}");
+    }
     let written = json!(written).to_string();
     assert!(
         !written.contains("shop.example") && !written.contains("12.00"),

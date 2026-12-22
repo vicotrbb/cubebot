@@ -674,10 +674,10 @@ async fn a_slow_token_server_delays_no_other_renewal() {
     }
     // The slow one is claimed: the next pass neither waits for it nor asks it twice.
     assert!(desk.connections.renew_mcp_due().await.unwrap().is_empty());
-    assert_eq!(slow.0.lock().unwrap().tokens.len(), 2);
     for renewal in renewals {
         renewal.await.unwrap();
     }
+    assert_eq!(slow.0.lock().unwrap().tokens.len(), 2);
     assert_eq!(
         desk.delivered().await["late"]["Authorization"],
         "Bearer access-2"
@@ -724,4 +724,86 @@ async fn a_token_without_an_end_and_a_client_with_a_secret_work_too() {
         desk.delivered().await["notes"],
         json!({"authorization": "Bearer pasted"})
     );
+}
+
+/// A server that rotates refresh tokens has already dropped the old one when it answers.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn a_renewed_token_survives_a_failed_save_and_a_shutdown() {
+    let (desk, fake) = (Desk::new().await, Fake::serve().await);
+    let server = desk.server("notes", &fake).await;
+    desk.sign_in(server).await;
+    // The first save of the renewal fails; the sequence keeps count across the rollback.
+    for step in [
+        "CREATE SEQUENCE saves",
+        "CREATE FUNCTION first_fails() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+            IF nextval('saves') = 1 THEN RAISE EXCEPTION 'no'; END IF; RETURN NEW; END $$",
+        "CREATE TRIGGER first_fails BEFORE UPDATE OF oauth_credential ON mcp_servers
+            FOR EACH ROW EXECUTE FUNCTION first_fails()",
+    ] {
+        sqlx::query(step).execute(&desk.town.pool).await.unwrap();
+    }
+    desk.due(server).await;
+    desk.renew().await;
+    assert_eq!(
+        desk.delivered().await["notes"]["Authorization"],
+        "Bearer access-2"
+    );
+
+    // Told to stop while the server is still answering, renewal waits for the answer.
+    fake.says(|says| says.slow = Duration::from_millis(600));
+    desk.due(server).await;
+    let (stop, stopping) = tokio::sync::watch::channel(false);
+    let keeping = cubebot_orchestrator::connections::keep_fresh(desk.connections.clone(), stopping);
+    let keeping = tokio::spawn(keeping);
+    while fake.0.lock().unwrap().tokens.len() < 3 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    stop.send(true).unwrap();
+    keeping.await.unwrap();
+    assert_eq!(
+        desk.delivered().await["notes"]["Authorization"],
+        "Bearer access-3"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL; run just integration"]
+async fn one_person_cannot_use_up_everyones_sign_ins() {
+    let (desk, fake) = (Desk::new().await, Fake::serve().await);
+    let server = desk.server("notes", &fake).await;
+    let bob = desk.town.add("bob", Role::Member).await;
+    let new = json!({"name": "his", "transport": "http", "url": format!("{}/mcp", fake.origin()),
+        "secrets": {}});
+    let new = serde_json::from_value(new).unwrap();
+    let his = desk.connections.create_mcp_server(bob.id, &new).await;
+    let his = his.unwrap().id;
+    let waiting = desk.connections.start_mcp_sign_in(bob.id, his, None).await;
+    assert!(waiting.is_ok());
+    let first = desk.start(server).await.unwrap();
+    let mut last = None;
+    for _ in 0..40 {
+        last = Some(desk.start(server).await.unwrap());
+    }
+    // Their own oldest gave way, and Bob's is still there.
+    assert!(why(desk.finish(&first, json!({})).await).contains("expired"));
+    desk.finish(&last.unwrap(), json!({})).await.unwrap();
+    let Ok(SignInStarted::Redirect { sign_in, url, .. }) = waiting else {
+        panic!("a redirect sign-in");
+    };
+    let url = Url::parse(&url).unwrap();
+    let query: Fields = url.query_pairs().into_owned().collect();
+    let redirect = query["redirect_uri"].clone();
+    let consent = Consent {
+        sign_in,
+        url,
+        query,
+        redirect,
+    };
+    let landed = consent.landed(json!({}));
+    let finished = desk
+        .connections
+        .finish_mcp_sign_in(bob.id, sign_in, landed)
+        .await;
+    assert!(finished.unwrap().signed_in);
 }

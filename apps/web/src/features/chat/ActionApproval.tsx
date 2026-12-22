@@ -257,9 +257,12 @@ function Explained({
           ({card.brand} ending {card.last4})
         </span>
       )}
-      . Approving lets it fill this card on {card.domain} for the next 15
-      minutes. The amount is what {name} read on the page; check it there before
-      you approve.
+      .{' '}
+      {card.owner
+        ? `Approving lets it make this payment on ${card.domain} in the next 15 minutes; another amount asks again.`
+        : `Approving lets it fill this card on ${card.domain} for the next 15 minutes.`}{' '}
+      The amount is what {name} read on the page; check it there before you
+      approve.
     </p>
   )
 }

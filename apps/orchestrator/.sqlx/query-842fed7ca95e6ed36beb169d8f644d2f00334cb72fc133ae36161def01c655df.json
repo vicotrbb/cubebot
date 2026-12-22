@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT f.domain\n            FROM card_fills f\n            JOIN vault_items v ON v.id=f.item_id\n            JOIN chat_turns asked ON asked.id=f.turn_id\n            WHERE f.agent_id=$1 AND f.item_id=$2 AND f.status='approved' AND f.approved_until > clock_timestamp()\n                AND (NOT v.personal OR (f.amount=$3 AND asked.actor_id IS NOT DISTINCT FROM\n                    (SELECT actor_id FROM chat_turns WHERE id=$4 AND conversation_id=$1)))\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "domain",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "842fed7ca95e6ed36beb169d8f644d2f00334cb72fc133ae36161def01c655df"
+}

@@ -229,6 +229,15 @@ pub struct MemoryClient {
     token: String,
 }
 impl MemoryClient {
+    #[cfg(test)]
+    pub(crate) fn at(origin: &str) -> Self {
+        Self {
+            http: reqwest::Client::new(),
+            url: format!("{origin}/api/runtime/memories").parse().unwrap(),
+            token: "agent".into(),
+        }
+    }
+
     #[tracing::instrument(skip_all)]
     pub async fn search(&self, query: &str) -> Result<Vec<runtime::Memory>, Error> {
         let response = self

@@ -12,7 +12,7 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
-use tokio::sync::watch;
+use tokio::{sync::watch, task::JoinHandle};
 use uuid::Uuid;
 
 /// Who the work is for; a subscription serves only its owner.
@@ -114,6 +114,9 @@ pub struct SubscriptionSummary {
     pub waiting: i64,
 }
 
+/// Sign-ins one person may have open.
+const EACH: usize = 8;
+
 /// Sign-ins started but not finished, held in the single active orchestrator.
 #[derive(Clone, Default)]
 pub(super) struct Pending(Arc<Mutex<HashMap<Uuid, SignIn>>>);
@@ -148,8 +151,14 @@ impl Pending {
             .map_err(|_| IdentityError::CredentialUnavailable(None))?;
         let now = Instant::now();
         pending.retain(|_, sign_in| sign_in.until > now);
-        if pending.len() >= 32 {
-            return Err(IdentityError::Busy);
+        // Each person has their own few, the oldest giving way, so nobody uses up another's.
+        let own = pending
+            .iter()
+            .filter(|(_, other)| other.actor == sign_in.actor);
+        if own.clone().count() >= EACH
+            && let Some(oldest) = own.min_by_key(|(_, other)| other.until).map(|(id, _)| *id)
+        {
+            pending.remove(&oldest);
         }
         let id = Uuid::new_v4();
         pending.insert(id, sign_in);
@@ -899,14 +908,19 @@ pub async fn keep_fresh(connections: Connections, stop: watch::Receiver<bool>) {
     };
     let servers = async {
         let mut stop = stop.clone();
+        let mut renewals = Vec::new();
         loop {
-            if let Err(error) = connections.renew_mcp_due().await {
-                tracing::warn!(?error, "MCP sign-in renewals not started");
+            renewals.retain(|renewal: &JoinHandle<()>| !renewal.is_finished());
+            match connections.renew_mcp_due().await {
+                Ok(started) => renewals.extend(started),
+                Err(error) => tracing::warn!(?error, "MCP sign-in renewals not started"),
             }
             if stopped(&mut stop).await {
-                return;
+                break;
             }
         }
+        // A server may already have replaced the refresh token: what it answers must be saved.
+        futures_util::future::join_all(renewals).await;
     };
     tokio::join!(vendors, servers);
 }

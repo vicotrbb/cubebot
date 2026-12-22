@@ -564,4 +564,18 @@ async fn an_account_stays_personal_when_its_owner_is_promoted_mid_sign_in() {
         town.becomes(&ada, "member").await;
         assert!(finish(ada.id, started).await.is_err(), "{again:?}");
     }
+
+    // With the policy off she adds nothing new, and what she has can still be signed in to again.
+    sqlx::query("UPDATE installation_settings SET members_create_connections = false")
+        .execute(&town.pool)
+        .await
+        .unwrap();
+    for again in [None, Some(saved.id)] {
+        let started = connections
+            .start_connection_sign_in(ada.id, start("late", again, None), None)
+            .await
+            .unwrap();
+        let finished = finish(ada.id, started).await;
+        assert_eq!(finished.is_ok(), again.is_some());
+    }
 }
